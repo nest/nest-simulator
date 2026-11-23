@@ -332,6 +332,8 @@ public:
    */
   bool is_flush_event();
 
+  const SpikeData& get_sender_spike_data() const;
+
 protected:
   size_t sender_node_id_;        //!< node ID of sender or 0
   SpikeData sender_spike_data_;  //!< spike data of sender node, in some cases required to retrieve node ID
@@ -430,6 +432,42 @@ protected:
   size_t multiplicity_;
 };
 
+class WeightCorrectionEvent : public SpikeEvent
+{
+public:
+  WeightCorrectionEvent();
+  void operator()() override;
+  WeightCorrectionEvent* clone() const override;
+
+  void set_new_weight( double );
+  double get_new_weight() const;
+
+protected:
+  double new_weight_;
+};
+
+inline WeightCorrectionEvent::WeightCorrectionEvent()
+  : new_weight_( 0. )
+{
+}
+
+inline WeightCorrectionEvent*
+WeightCorrectionEvent::clone() const
+{
+  return new WeightCorrectionEvent( *this );
+}
+
+inline void
+WeightCorrectionEvent::set_new_weight( double new_weight )
+{
+  new_weight_ = new_weight;
+}
+
+inline double
+WeightCorrectionEvent::get_new_weight() const
+{
+  return new_weight_;
+}
 
 /**
  * Event for recording the weight of a spike.
@@ -727,6 +765,12 @@ Event::get_receiver_node_id() const
 
 inline void
 SpikeEvent::operator()()
+{
+  receiver_->handle( *this );
+}
+
+inline void
+WeightCorrectionEvent::operator()()
 {
   receiver_->handle( *this );
 }
@@ -1138,6 +1182,11 @@ inline DataLoggingReply::DataLoggingReply( const DataLoggingReply::Container& in
 {
 }
 
+inline const SpikeData&
+Event::get_sender_spike_data() const
+{
+  return sender_spike_data_;
+}
 }
 
 #endif /* EVENT_H */

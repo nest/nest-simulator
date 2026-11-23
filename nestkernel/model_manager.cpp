@@ -490,4 +490,11 @@ ModelManager::get_proxy_node( size_t tid, size_t node_id )
   return proxy;
 }
 
+void
+ModelManager::check_valid_default_delay_parameters( const synindex syn_id, const Dictionary& syn_params )
+{
+  get_connection_model( syn_id, kernel::manager< VPManager >.get_thread_id() )
+    .check_valid_default_delay_parameters( syn_params );
+}
+
 }  // namespace nest

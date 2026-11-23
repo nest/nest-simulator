@@ -32,24 +32,25 @@
 namespace nest
 {
 
-template < typename targetidentifierT >
+template < typename targetidentifierT, typename DelayTypeT >
 void
-Connection< targetidentifierT >::check_connection_( Node& dummy_target,
+Connection< targetidentifierT, DelayTypeT >::check_connection_( Node& dummy_target,
   Node& source,
   Node& target,
+  const synindex syn_id,
   const size_t receptor_type )
 {
   // 1. does this connection support the event type sent by source
   // try to send event from source to dummy_target
   // this line might throw an exception
-  source.send_test_event( dummy_target, receptor_type, get_syn_id(), true );
+  source.send_test_event( dummy_target, receptor_type, syn_id, true );
 
   // 2. does the target accept the event type sent by source
   // try to send event from source to target
   // this returns the port of the incoming connection
   // p must be stored in the base class connection
   // this line might throw an exception
-  target_.set_rport( source.send_test_event( target, receptor_type, get_syn_id(), false ) );
+  target_.set_rport( source.send_test_event( target, receptor_type, syn_id, false ) );
 
   // 3. do the events sent by source mean the same thing as they are
   // interpreted in target?
@@ -63,49 +64,49 @@ Connection< targetidentifierT >::check_connection_( Node& dummy_target,
   target_.set_target( &target );
 }
 
-template < typename targetidentifierT >
+template < typename targetidentifierT, typename DelayTypeT >
 void
-Connection< targetidentifierT >::get_status( Dictionary& d ) const
+Connection< targetidentifierT, DelayTypeT >::get_status( Dictionary& d ) const
 {
-  d[ names::delay ] = syn_id_delay_.get_delay_ms();
+  delay_.get_status( d );
   target_.get_status( d );
 }
 
-template < typename targetidentifierT >
+template < typename targetidentifierT, typename DelayTypeT >
 void
-Connection< targetidentifierT >::set_status( const Dictionary& d, ConnectorModel& )
+Connection< targetidentifierT, DelayTypeT >::set_status( const Dictionary& d, ConnectorModel& cm )
 {
-  double delay;
-  if ( d.update_value( names::delay, delay ) )
-  {
-    kernel::manager< ConnectionManager >.get_delay_checker().assert_valid_delay_ms( delay );
-    syn_id_delay_.set_delay_ms( delay );
-  }
+  delay_.set_status( d, cm );
   // no call to target_.set_status() because target and rport cannot be changed
 }
 
-template < typename targetidentifierT >
+template < typename targetidentifierT, typename DelayTypeT >
 void
-Connection< targetidentifierT >::check_synapse_params( const Dictionary& ) const
+Connection< targetidentifierT, DelayTypeT >::check_synapse_params( const Dictionary& ) const
 {
 }
 
-template < typename targetidentifierT >
+template < typename targetidentifierT, typename DelayTypeT >
 void
-Connection< targetidentifierT >::calibrate( const TimeConverter& tc )
+Connection< targetidentifierT, DelayTypeT >::calibrate( const TimeConverter& tc )
 {
-  Time t = tc.from_old_steps( syn_id_delay_.delay );
-  syn_id_delay_.delay = t.get_steps();
-
-  if ( syn_id_delay_.delay == 0 )
-  {
-    syn_id_delay_.delay = 1;
-  }
+  delay_.calibrate( tc );
 }
 
-template < typename targetidentifierT >
+template < typename targetidentifierT, typename DelayTypeT >
 void
-Connection< targetidentifierT >::trigger_update_weight( const size_t,
+Connection< targetidentifierT, DelayTypeT >::correct_weight_stdp_ax_delay( const size_t,
+  CorrectionEntrySTDPAxDelay&,
+  const double,
+  const double,
+  const CommonSynapseProperties& )
+{
+  throw IllegalConnection( "Connection does not support correction in case of STDP with predominantly axonal delays." );
+}
+
+template < typename targetidentifierT, typename DelayTypeT >
+void
+Connection< targetidentifierT, DelayTypeT >::trigger_update_weight( const size_t,
   const std::vector< spikecounter >&,
   const double,
   const CommonSynapseProperties& )
@@ -113,9 +114,9 @@ Connection< targetidentifierT >::trigger_update_weight( const size_t,
   throw IllegalConnection( "Connection does not support updates that are triggered by a volume transmitter." );
 }
 
-template < typename targetidentifierT >
+template < typename targetidentifierT, typename DelayTypeT >
 std::unique_ptr< SecondaryEvent >
-Connection< targetidentifierT >::get_secondary_event()
+Connection< targetidentifierT, DelayTypeT >::get_secondary_event()
 {
   assert( false and "Non-primary connections have to provide get_secondary_event()" );
   return nullptr;

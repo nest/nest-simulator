@@ -397,6 +397,9 @@ public:
   static double delay_steps_to_ms( long steps );
 
   static long delay_ms_to_steps( double ms );
+
+private:
+  static void throw_bad_delay_( double val );
 };
 
 /////////////////////////////////////////////////////////////
@@ -624,12 +627,20 @@ Time::get_steps() const
 inline double
 Time::delay_steps_to_ms( long steps )
 {
+  if ( steps < 0 )
+  {
+    throw_bad_delay_( steps * Range::MS_PER_STEP );
+  }
   return steps * Range::MS_PER_STEP;
 }
 
 inline long
 Time::delay_ms_to_steps( double ms )
 {
+  if ( ms < 0 )
+  {
+    throw_bad_delay_( ms );
+  }
   return ld_round( ms * Range::STEPS_PER_MS );
 }
 

@@ -23,14 +23,19 @@
 #ifndef CONNECTION_H
 #define CONNECTION_H
 
+#include <type_traits>
+
 // Includes from nestkernel:
+#include "axonal_delay_archiving_node.h"
 #include "connection_label.h"
+#include "delay_checker.h"
+#include "delay_types.h"
 #include "event.h"
 #include "nest_time.h"
 #include "nest_types.h"
 #include "node.h"
 #include "spikecounter.h"
-#include "syn_id_delay.h"
+#include "target_identifier.h"
 
 #include <connector_model.h>
 
@@ -100,11 +105,13 @@ class ConnTestDummyNodeBase : public Node
  * or if needs to be changed, everything has to be reset after sending
  * (i.e. after Event::operator() has been called).
  */
-template < typename targetidentifierT >
+template < typename targetidentifierT, typename DelayTypeT >
 class Connection
 {
 
 public:
+  static constexpr bool requires_axonal_delay_correction = std::is_same< DelayTypeT, AxonalDendriticDelay >::value;
+
   // properties used when registering a connection with the ModelManager
   static constexpr ConnectionModelProperties properties = ConnectionModelProperties::NONE;
 
@@ -113,12 +120,14 @@ public:
 
   Connection()
     : target_()
-    , syn_id_delay_( 1.0 )
+    , more_targets_( false )
+    , disabled_( false )
+    , delay_( 1.0 )
   {
   }
 
-  Connection( const Connection< targetidentifierT >& rhs ) = default;
-  Connection& operator=( const Connection< targetidentifierT >& rhs ) = default;
+  Connection( const Connection< targetidentifierT, DelayTypeT >& rhs ) = default;
+  Connection& operator=( const Connection< targetidentifierT, DelayTypeT >& rhs ) = default;
 
   /**
    * Get a pointer to an instance of a SecondaryEvent if this connection supports secondary events.
@@ -161,12 +170,95 @@ public:
   void calibrate( const TimeConverter& );
 
   /**
+   * Framework for STDP with predominantly axonal delays:
+   * Correct this synapse and the corresponding previously sent spike
+   * taking into account a new post-synaptic spike. The new weight of the synapse is recorded in the correction entry.
+   */
+  void correct_weight_stdp_ax_delay( const size_t tid,
+    CorrectionEntrySTDPAxDelay& entry,
+    const double t_spike_critical_interval_end,
+    const double t_post_spike,
+    const CommonSynapseProperties& );
+
+  /**
+   * Return the proportion of the transmission delay attributed to the dendrite.
+   */
+  double
+  get_dendritic_delay_ms() const
+  {
+    return delay_.get_dendritic_delay_ms();
+  }
+
+  /**
+   * Return the proportion of the transmission delay attributed to the dendrite.
+   */
+  long
+  get_dendritic_delay_steps() const
+  {
+    return delay_.get_dendritic_delay_steps();
+  }
+
+  /**
+   * Set the proportion of the transmission delay attributed to the dendrite.
+   */
+  void
+  set_dendritic_delay_ms( const double d )
+  {
+    delay_.set_dendritic_delay_ms( d );
+  }
+
+  /**
+   * Set the proportion of the transmission delay attributed to the dendrite.
+   */
+  void
+  set_dendritic_delay_steps( const long d )
+  {
+    delay_.set_dendritic_delay_steps( d );
+  }
+
+  /**
+   * Set the proportion of the transmission delay attributed to the axon.
+   */
+  void
+  set_axonal_delay_ms( const double d )
+  {
+    delay_.set_axonal_delay_ms( d );
+  }
+
+  /**
+   * Get the proportion of the transmission delay attributed to the axon.
+   */
+  double
+  get_axonal_delay_ms() const
+  {
+    return delay_.get_axonal_delay_ms();
+  }
+
+  /**
+   * Set the proportion of the transmission delay attributed to the axon.
+   */
+  void
+  set_axonal_delay_steps( const long d )
+  {
+    delay_.set_axonal_delay_steps( d );
+  }
+
+  /**
+   * Get the proportion of the transmission delay attributed to the axon.
+   */
+  double
+  get_axonal_delay_steps() const
+  {
+    return delay_.get_axonal_delay_steps();
+  }
+
+  /**
    * Return the delay of the connection in ms
    */
   double
-  get_delay() const
+  get_delay_ms() const
   {
-    return syn_id_delay_.get_delay_ms();
+    return delay_.get_delay_ms();
   }
 
   /**
@@ -175,43 +267,25 @@ public:
   long
   get_delay_steps() const
   {
-    return syn_id_delay_.delay;
+    return delay_.get_delay_steps();
   }
 
   /**
    * Set the delay of the connection
    */
   void
-  set_delay( const double delay )
+  set_delay_ms( const double d )
   {
-    syn_id_delay_.set_delay_ms( delay );
+    delay_.set_delay_ms( d );
   }
 
   /**
    * Set the delay of the connection in steps
    */
   void
-  set_delay_steps( const long delay )
+  set_delay_steps( const long d )
   {
-    syn_id_delay_.delay = delay;
-  }
-
-  /**
-   * Set the synapse id of the connection
-   */
-  void
-  set_syn_id( synindex syn_id )
-  {
-    syn_id_delay_.syn_id = syn_id;
-  }
-
-  /**
-   * Get the synapse id of the connection
-   */
-  synindex
-  get_syn_id() const
-  {
-    return syn_id_delay_.syn_id;
+    delay_.set_delay_steps( d );
   }
 
   long
@@ -250,7 +324,7 @@ public:
   void
   set_source_has_more_targets( const bool more_targets )
   {
-    syn_id_delay_.set_source_has_more_targets( more_targets );
+    more_targets_ = more_targets;
   }
 
   /**
@@ -262,29 +336,29 @@ public:
   bool
   source_has_more_targets() const
   {
-    return syn_id_delay_.source_has_more_targets();
+    return more_targets_;
   }
 
   /**
-   * Disables the connection.
+   * Disables the synapse.
    *
    * @see is_disabled
    */
   void
   disable()
   {
-    syn_id_delay_.disable();
+    disabled_ = true;
   }
 
   /**
-   * Returns a flag denoting if the connection is disabled.
+   * Returns a flag denoting if the synapse is disabled.
    *
    * @see disable
    */
   bool
   is_disabled() const
   {
-    return syn_id_delay_.is_disabled();
+    return disabled_;
   }
 
 protected:
@@ -297,14 +371,32 @@ protected:
    * \param the last spike produced by the presynaptic neuron (for STDP and
    * maturing connections)
    */
-  void check_connection_( Node& dummy_target, Node& source, Node& target, const size_t receptor_type );
+  void check_connection_( Node& dummy_target,
+    Node& source,
+    Node& target,
+    const synindex syn_id,
+    const size_t receptor_type );
 
-  // The order of the members below is critical as it influcences the size of the object.
-  // Please leave unchanged!
   targetidentifierT target_;
-  // syn_id (9 bit), delay (21 bit) in timesteps of this connection and more_targets and disabled flags (each 1 bit)
-  SynIdDelay syn_id_delay_;
+  bool more_targets_ : 1;
+  bool disabled_ : 1;
+  DelayTypeT delay_;
+  // There are still 14 bits to spare here. If more bits are required, the sizes of the delays in the delay struct could
+  // be reduced even more as well.
 };
+
+// Make sure the Connection template instances are as compact as possible
+using success_connection_target_ptr_size =
+  StaticAssert< sizeof( Connection< TargetIdentifierPtrRport, TotalDelay > ) == 24 >::success;
+using success_connection_target_idx_size =
+  StaticAssert< sizeof( Connection< TargetIdentifierIndex, TotalDelay > ) == 8 >::success;
+using success_connection_target_ptr_size =
+  StaticAssert< sizeof( Connection< TargetIdentifierPtrRport, AxonalDendriticDelay > ) == 24 >::success;
+using success_connection_target_idx_size =
+  StaticAssert< sizeof( Connection< TargetIdentifierIndex, AxonalDendriticDelay > ) == 8 >::success;
+
+template < typename targetidentifierT, typename DelayTypeT >
+constexpr ConnectionModelProperties Connection< targetidentifierT, DelayTypeT >::properties;
 
 }  // namespace nest
 

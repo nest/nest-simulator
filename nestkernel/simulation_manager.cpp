@@ -592,10 +592,24 @@ SimulationManager::prepare()
   }
   prepared_ = true;
 
-  // check whether waveform relaxation is used on any MPI process;
-  // needs to be called before update_connection_intrastructure_since
-  // it resizes coefficient arrays for secondary events
+  // check whether waveform relaxation is used on any MPI process; needs to be called before
+  // update_connection_infrastructure() since it resizes coefficient arrays for secondary events
   kernel::manager< NodeManager >.check_wfr_use();
+
+  // If we simulated already and we use axonal delays, we have to make sure connectivity didn't change, as this would
+  // invalidate the correction entries in the neurons that are required for connections with predominant axonal delays.
+  if ( simulated_ and kernel::manager< ConnectionManager >.have_predominant_axonal_delays()
+    and kernel::manager< ConnectionManager >.connections_have_changed() )
+  {
+    throw KernelException(
+      "Connections have changed during simulation, which is not allowed when using axonal delays!" );
+  }
+
+  if ( kernel::manager< ConnectionManager >.have_predominant_axonal_delays()
+    and kernel::manager< SPManager >.is_structural_plasticity_enabled() )
+  {
+    throw KernelException( "Structural plasticity is not compatible with axonal delays!" );
+  }
 
   if ( kernel::manager< NodeManager >.have_nodes_changed()
     or kernel::manager< ConnectionManager >.connections_have_changed() )
@@ -970,7 +984,7 @@ SimulationManager::update_()
 #endif
         }  // if from_step == 0
 
-        // preliminary update of nodes that use waveform relaxtion, only
+        // preliminary update of nodes that use waveform relaxation, only
         // necessary if secondary connections exist and any node uses
         // wfr
         if ( kernel::manager< ConnectionManager >.secondary_connections_exist()

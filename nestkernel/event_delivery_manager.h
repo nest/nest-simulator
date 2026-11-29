@@ -35,7 +35,7 @@
 // Includes from nestkernel:
 #include "buffer_resize_log.h"
 #include "event.h"
-#include "mpi_manager.h" // OffGridSpike
+#include "mpi_manager.h"  // OffGridSpike
 #include "nest_time.h"
 #include "nest_types.h"
 #include "node.h"
@@ -45,8 +45,6 @@
 #include "target_table.h"
 #include "vp_manager.h"
 
-// Includes from sli:
-#include "dictdatum.h"
 
 namespace nest
 {
@@ -65,8 +63,8 @@ public:
 
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const DictionaryDatum& ) override;
-  void get_status( DictionaryDatum& ) override;
+  void set_status( const Dictionary& ) override;
+  void get_status( Dictionary& ) override;
 
   /**
    * Standard routine for sending events.
@@ -233,21 +231,17 @@ public:
   bool deliver_secondary_events( const size_t tid, const bool called_from_wfr_update );
 
   /**
-   * Update modulo table based on current time settings.
+   * Advance the modulo tables to the current network clock.
    *
-   * This function is called after all nodes have been updated.
-   * We can compute the value of (T+d) mod max_delay without explicit
-   * reference to the network clock, because compute_moduli_ is
-   * called whenever the network clock advances.
-   * The various modulos for all available delays are stored in
-   * a lookup-table and this table is rotated once per time slice.
-   *
-   * Update table of fixed modulos, including slice-based.
+   * This function is called by the master thread whenever the network clock advances (once per time slice). The tables
+   * themselves are fixed (see init_moduli()); only the offsets into them change. The tables are read for every event
+   * written into a ring buffer, by all threads; rewriting them in every slice would force every thread to fetch them
+   * again from the cache of the master thread in every slice.
    */
   void update_moduli();
 
   /**
-   * Initialize modulo table.
+   * Initialize the modulo tables for the present min_delay and max_delay and set the offsets to the network clock.
    *
    * TODO: can probably be private
    */
@@ -267,6 +261,20 @@ public:
    * Set time measurements for internal profiling to zero (reg. sim. dyn.)
    */
   virtual void reset_timers_for_dynamics();
+
+#ifdef CYCLE_TIMERS
+  /**
+   * Returns the elapsed time of sw_communicate_spike_data_
+   * Used in SimulationManager::update_() for cycle timers
+   */
+  Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::MasterOnly > get_sw_communicate_spike_data() const;
+
+  /**
+   * Accumulates the spike counts stored in local_spike_counter_
+   * Used in SimulationManager::update_() for cycle timers
+   */
+  size_t get_local_spike_counter() const;
+#endif
 
 private:
   template < typename SpikeDataT >
@@ -314,22 +322,18 @@ private:
 
 
   /**
-   * Reads spikes from MPI buffers and delivers them to ringbuffer of
-   * nodes.
+   * Reads spikes from MPI buffers and delivers them to ringbuffer of nodes.
    */
   template < typename SpikeDataT >
   void deliver_events_( const size_t tid, const std::vector< SpikeDataT >& recv_buffer );
 
   /**
-   * Deletes all spikes from spike registers and resets spike
-   * counters.
+   * Deletes all spikes from spike registers and resets spike counters.
    */
   void reset_spike_register_( const size_t tid );
 
   /**
-   * Returns true if spike has been moved to MPI buffer, such that it
-   * can be removed by clean_spike_register. Required static function
-   * by std::remove_if.
+   * Resizes spike registers according minimal delay so it can accommodate all possible lags.
    */
   static bool is_marked_for_removal_( const Target& target );
 
@@ -347,22 +351,19 @@ private:
     TargetSendBufferPosition& send_buffer_position );
 
   /**
-   * Sets marker in MPI buffer that signals end of communication
-   * across MPI ranks.
+   * Sets marker in MPI buffer that signals end of communication across MPI ranks.
    */
   void set_complete_marker_target_data_( const AssignedRanks& assigned_ranks,
     const TargetSendBufferPosition& send_buffer_position );
 
   /**
-   * Reads TargetData objects from MPI buffers and creates Target
-   * objects on TargetTable (presynaptic part of connection
-   * infrastructure).
+   * Reads TargetData objects from MPI buffers and creates Target objects on TargetTable (presynaptic part of
+   * connection infrastructure).
    */
   bool distribute_target_data_buffers_( const size_t tid );
 
   /**
-   * Sends event e to all targets of node source. Delivers events from
-   * devices directly to targets.
+   * Sends event e to all targets of node source. Delivers events from devices directly to targets.
    */
   template < class EventT >
   void send_local_( Node& source, EventT& e, const long lag );
@@ -370,16 +371,15 @@ private:
 
   //--------------------------------------------------//
 
-  bool off_grid_spiking_; //!< indicates whether spikes are not constrained to
-                          //!< the grid
+  bool off_grid_spiking_;  //!< indicates whether spikes are not constrained to the grid
 
   /**
    * Table of pre-computed modulos.
    *
-   * This table is used to map time steps, given as offset from now,
-   * to ring-buffer bins.  There are min_delay+max_delay bins in a ring buffer,
-   * and the moduli_ array is rotated by min_delay elements after
-   * each slice is completed.
+   * This table is used to map time steps, given as offset from now, to ring-buffer bins. There are
+   * n = min_delay + max_delay bins in a ring buffer. The table holds i mod n for i = 0, ..., 2n - 1 and does not change
+   * during a simulation; the bin of offset d is moduli_[ moduli_offset_ + d ], with moduli_offset_ = T mod n for the
+   * network clock T (see CycleOffsets_).
    * @see RingBuffer
    */
   std::vector< long > moduli_;
@@ -387,15 +387,32 @@ private:
   /**
    * Table of pre-computed slice-based modulos.
    *
-   * This table is used to map time steps, give as offset from now,
-   * to slice-based ring-buffer bins.  There are ceil(max_delay/min_delay)
-   * bins in a slice-based ring buffer, one per slice within max_delay.
-   * Since max_delay may not be a multiple of min_delay, we cannot simply
-   * rotate the table content after each slice, but have to recompute
-   * the table anew.
+   * This table is used to map time steps, given as offset from now, to slice-based ring-buffer bins. There are
+   * nbuff = ceil( ( min_delay + max_delay ) / min_delay ) bins in a slice-based ring buffer, one per slice. The value
+   * for the step T + d is ( ( T + d ) / min_delay ) mod nbuff, which is periodic in T with the period
+   * p = min_delay * nbuff. The table holds ( i / min_delay ) mod nbuff for i = 0, ..., p + min_delay + max_delay - 1
+   * and does not change during a simulation; the bin of offset d is slice_moduli_[ slice_moduli_offset_ + d ], with
+   * slice_moduli_offset_ = T mod p.
    * @see SliceRingBuffer
    */
   std::vector< long > slice_moduli_;
+
+  //! Number of entries of a ring buffer, min_delay + max_delay (the valid offsets d are 0, ..., num_moduli_ - 1).
+  long num_moduli_;
+
+  /**
+   * Offsets into the modulo tables, the only part that changes when the network clock advances.
+   *
+   * They have a cache line of their own, so that the rest of the object, which all threads read for every event, is
+   * not invalidated in every time slice.
+   */
+  struct alignas( 64 ) CycleOffsets_
+  {
+    long moduli_offset_ = 0;
+    long slice_moduli_offset_ = 0;
+  };
+  CycleOffsets_ offsets_;
+  long slice_moduli_period_;  //!< min_delay * nbuff, period of the slice-based modulos
 
   /**
    * Register of emitted spikes.
@@ -453,9 +470,9 @@ private:
    */
   size_t global_max_spikes_per_rank_;
 
-  double send_recv_buffer_shrink_limit_; //!< shrink buffer only if below this limit
-  double send_recv_buffer_shrink_spare_; //!< leave this fraction more space than minimally needed
-  double send_recv_buffer_grow_extra_;   //!< when growing, add this fraction extra space
+  double send_recv_buffer_shrink_limit_;  //!< shrink buffer only if below this limit
+  double send_recv_buffer_shrink_spare_;  //!< leave this fraction more space than minimally needed
+  double send_recv_buffer_grow_extra_;    //!< when growing, add this fraction extra space
 
   /**
    * Log all resize events.
@@ -516,9 +533,9 @@ EventDeliveryManager::get_modulo( long d )
 {
   // Note, here d may be 0, since bin 0 represents the "current" time
   // when all events due are read out.
-  assert( static_cast< std::vector< long >::size_type >( d ) < moduli_.size() );
+  assert( 0 <= d and d < num_moduli_ );
 
-  return moduli_[ d ];
+  return moduli_[ offsets_.moduli_offset_ + d ];
 }
 
 inline long
@@ -526,11 +543,11 @@ EventDeliveryManager::get_slice_modulo( long d )
 {
   // Note, here d may be 0, since bin 0 represents the "current" time
   // when all events due are read out.
-  assert( static_cast< std::vector< long >::size_type >( d ) < slice_moduli_.size() );
+  assert( 0 <= d and d < num_moduli_ );
 
-  return slice_moduli_[ d ];
+  return slice_moduli_[ offsets_.slice_moduli_offset_ + d ];
 }
 
-} // namespace nest
+}  // namespace nest
 
 #endif /* EVENT_DELIVERY_MANAGER_H */

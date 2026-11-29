@@ -23,14 +23,17 @@
 #include "delay_checker.h"
 
 // C++ includes:
-#include <algorithm> // min, max
+#include <algorithm>  // min, max
 
 // Includes from nestkernel:
 #include "exceptions.h"
 #include "kernel_manager.h"
 #include "nest_timeconverter.h"
 
-nest::DelayChecker::DelayChecker()
+
+namespace nest
+{
+DelayChecker::DelayChecker()
   : min_delay_( Time::pos_inf() )
   , max_delay_( Time::neg_inf() )
   , user_set_delay_extrema_( false )
@@ -38,18 +41,18 @@ nest::DelayChecker::DelayChecker()
 {
 }
 
-nest::DelayChecker::DelayChecker( const DelayChecker& cr )
+DelayChecker::DelayChecker( const DelayChecker& cr )
   : min_delay_( cr.min_delay_ )
   , max_delay_( cr.max_delay_ )
   , user_set_delay_extrema_( cr.user_set_delay_extrema_ )
   , freeze_delay_update_( cr.freeze_delay_update_ )
 {
-  min_delay_.calibrate(); // in case of change in resolution
+  min_delay_.calibrate();  // in case of change in resolution
   max_delay_.calibrate();
 }
 
 void
-nest::DelayChecker::calibrate( const TimeConverter& tc )
+DelayChecker::calibrate( const TimeConverter& tc )
 {
   // Calibrate will be called after a change in resolution, when there are no
   // network elements present.
@@ -69,7 +72,7 @@ nest::DelayChecker::calibrate( const TimeConverter& tc )
 }
 
 void
-nest::DelayChecker::set_min_max_delay_( const double min_d, const double max_d )
+DelayChecker::set_min_max_delay_( const double min_d, const double max_d )
 {
   // For the minimum delay, we always round down. The easiest way to do this,
   // is to round up and then subtract one step. The only remaining edge case
@@ -103,25 +106,25 @@ nest::DelayChecker::set_min_max_delay_( const double min_d, const double max_d )
 
     std::string msg = String::compose(
       "Minimum and maximum delays were changed to %1 ms and %2 ms.", min_delay_.get_ms(), max_delay_.get_ms() );
-    LOG( M_INFO, "DelayChecker::set_min_max_delay_", msg );
+    LOG( VerbosityLevel::INFO, "DelayChecker::set_min_max_delay_", msg );
   }
 }
 
 void
-nest::DelayChecker::get_status( DictionaryDatum& d ) const
+DelayChecker::get_status( Dictionary& d ) const
 {
-  ( *d )[ names::min_delay ] = get_min_delay().get_ms();
-  ( *d )[ names::max_delay ] = get_max_delay().get_ms();
+  d[ names::min_delay ] = get_min_delay().get_ms();
+  d[ names::max_delay ] = get_max_delay().get_ms();
 }
 
 void
-nest::DelayChecker::set_status( const DictionaryDatum& d )
+DelayChecker::set_status( const Dictionary& d )
 {
   double min_d_tmp = 0.0;
-  bool min_delay_updated = updateValue< double >( d, names::min_delay, min_d_tmp );
+  bool min_delay_updated = d.update_value( names::min_delay, min_d_tmp );
 
   double max_d_tmp = 0.0;
-  bool max_delay_updated = updateValue< double >( d, names::max_delay, max_d_tmp );
+  bool max_delay_updated = d.update_value( names::max_delay, max_d_tmp );
 
   if ( min_delay_updated xor max_delay_updated )
   {
@@ -143,7 +146,7 @@ nest::DelayChecker::set_status( const DictionaryDatum& d )
 }
 
 void
-nest::DelayChecker::assert_valid_delay_ms( double requested_new_delay )
+DelayChecker::assert_valid_delay_ms( double requested_new_delay )
 {
   const long new_delay = Time::delay_ms_to_steps( requested_new_delay );
   const double new_delay_ms = Time::delay_steps_to_ms( new_delay );
@@ -161,9 +164,7 @@ nest::DelayChecker::assert_valid_delay_ms( double requested_new_delay )
     const bool bad_max_delay = new_delay > kernel().connection_manager.get_max_delay();
     if ( bad_min_delay or bad_max_delay )
     {
-      throw BadDelay( new_delay_ms,
-        "Minimum and maximum delay cannot be changed "
-        "after Simulate has been called." );
+      throw BadDelay( new_delay_ms, "Minimum and maximum delay cannot be changed after Simulate has been called." );
     }
   }
 
@@ -175,8 +176,7 @@ nest::DelayChecker::assert_valid_delay_ms( double requested_new_delay )
     if ( user_set_delay_extrema_ )
     {
       throw BadDelay( new_delay_ms,
-        "Delay must be greater than or equal to min_delay. "
-        "You may set min_delay before creating connections." );
+        "Delay must be greater than or equal to min_delay. You may set min_delay before creating connections." );
     }
     else
     {
@@ -192,8 +192,7 @@ nest::DelayChecker::assert_valid_delay_ms( double requested_new_delay )
     if ( user_set_delay_extrema_ )
     {
       throw BadDelay( new_delay_ms,
-        "Delay must be smaller than or equal to max_delay. "
-        "You may set min_delay before creating connections." );
+        "Delay must be smaller than or equal to max_delay. You may set min_delay before creating connections." );
     }
     else
     {
@@ -206,7 +205,7 @@ nest::DelayChecker::assert_valid_delay_ms( double requested_new_delay )
 }
 
 void
-nest::DelayChecker::assert_two_valid_delays_steps( long new_delay1, long new_delay2 )
+DelayChecker::assert_two_valid_delays_steps( long new_delay1, long new_delay2 )
 {
   const long ldelay = std::min( new_delay1, new_delay2 );
   const long hdelay = std::max( new_delay1, new_delay2 );
@@ -240,8 +239,7 @@ nest::DelayChecker::assert_two_valid_delays_steps( long new_delay1, long new_del
     if ( user_set_delay_extrema_ )
     {
       throw BadDelay( Time::delay_steps_to_ms( ldelay ),
-        "Delay must be greater than or equal to min_delay. "
-        "You may set min_delay before creating connections." );
+        "Delay must be greater than or equal to min_delay. You may set min_delay before creating connections." );
     }
     else
     {
@@ -257,8 +255,7 @@ nest::DelayChecker::assert_two_valid_delays_steps( long new_delay1, long new_del
     if ( user_set_delay_extrema_ )
     {
       throw BadDelay( Time::delay_steps_to_ms( hdelay ),
-        "Delay must be smaller than or equal to max_delay. "
-        "You may set max_delay before creating connections." );
+        "Delay must be smaller than or equal to max_delay. You may set max_delay before creating connections." );
     }
     else
     {
@@ -269,3 +266,5 @@ nest::DelayChecker::assert_two_valid_delays_steps( long new_delay1, long new_del
     }
   }
 }
+
+}  // namespace nest

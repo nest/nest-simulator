@@ -37,29 +37,30 @@
 
 // Includes from nestkernel:
 #include "common_synapse_properties.h"
+#include "connection_id.h"
 #include "connection_label.h"
 #include "connector_model.h"
 #include "event.h"
-#include "nest_datums.h"
 #include "nest_names.h"
 #include "node.h"
+#include "node_collection.h"
 #include "source.h"
+#include "source_table.h"
 #include "spikecounter.h"
 
-// Includes from sli:
-#include "arraydatum.h"
-#include "dictutils.h"
 
 namespace nest
 {
 
+class CorrectionEntrySTDPAxDelay;
+
 /**
- * Base class to allow storing Connectors for different synapse types
- * in vectors. We define the interface here to avoid casting.
+ * Base class to allow storing Connectors for different synapse types in vectors. We define the interface here to avoid
+ * casting.
  *
- * @note If any member functions need to do something special for a given connection type,
- * declare specializations in the corresponding header file and define them in the corresponding
- * source file. For an example, see `eprop_synapse_bsshslm_2020`.
+ * @note If any member functions need to do something special for a given connection type, declare specializations in
+ * the corresponding header file and define them in the corresponding source file. For an example, see
+ * `eprop_synapse_bsshslm_2020`.
  */
 class ConnectorBase
 {
@@ -71,8 +72,7 @@ public:
   virtual ~ConnectorBase() {};
 
   /**
-   * Return syn_id_ of the synapse type of this Connector (index in
-   * list of synapse prototypes).
+   * Return syn_id_ of the synapse type of this Connector (size_t in list of synapse prototypes).
    */
   virtual synindex get_syn_id() const = 0;
 
@@ -82,21 +82,18 @@ public:
   virtual size_t size() const = 0;
 
   /**
-   * Write status of the connection at position lcid to the dictionary
-   * dict.
+   * Write status of the connection at position lcid to the dictionary dict.
    */
-  virtual void get_synapse_status( const size_t tid, const size_t lcid, DictionaryDatum& dict ) const = 0;
+  virtual void get_synapse_status( const size_t tid, const size_t lcid, Dictionary& dict ) const = 0;
 
   /**
-   * Set status of the connection at position lcid according to the
-   * dictionary dict.
+   * Set status of the connection at position lcid according to the dictionary dict.
    */
-  virtual void set_synapse_status( const size_t lcid, const DictionaryDatum& dict, ConnectorModel& cm ) = 0;
+  virtual void set_synapse_status( const size_t tid, const Dictionary& dict, ConnectorModel& cm ) = 0;
 
   /**
-   * Add ConnectionID with given source_node_id and lcid to conns. If
-   * target_node_id is given, only add connection if target_node_id matches
-   * the node_id of the target of the connection.
+   * Add ConnectionID with given source_node_id and lcid to conns. If target_node_id is given, only add connection if
+   * target_node_id matches the node_id of the target of the connection.
    */
   virtual void get_connection( const size_t source_node_id,
     const size_t target_node_id,
@@ -106,21 +103,22 @@ public:
     std::deque< ConnectionID >& conns ) const = 0;
 
   /**
-   * Add ConnectionID with given source_node_id and lcid to conns. If
-   * target_neuron_node_ids is given, only add connection if
-   * target_neuron_node_ids contains the node ID of the target of the connection.
+   * Add Connections with given source_node_id and lcid to conns. If target is given, only add connection if
+   * target contains the node ID of the target of the connection.
+   *
+   * @note target must be passed as const& to NodeCollectionPTR, because otherwise reference counting on
+   * the shared_ptr in a thread-parallel context will lead to significant thread contention.
    */
   virtual void get_connection_with_specified_targets( const size_t source_node_id,
-    const std::vector< size_t >& target_neuron_node_ids,
+    const NodeCollectionPTR& target,
     const size_t tid,
     const size_t lcid,
     const long synapse_label,
     std::deque< ConnectionID >& conns ) const = 0;
 
   /**
-   * Add ConnectionIDs with given source_node_id to conns, looping over
-   * all lcids. If target_node_id is given, only add connection if
-   * target_node_id matches the node ID of the target of the connection.
+   * Add ConnectionIDs with given source_node_id to conns, looping over all lcids. If target_node_id is given, only add
+   * connection if target_node_id matches the node ID of the target of the connection.
    */
   virtual void get_all_connections( const size_t source_node_id,
     const size_t target_node_id,
@@ -129,15 +127,13 @@ public:
     std::deque< ConnectionID >& conns ) const = 0;
 
   /**
-   * For a given target_node_id add lcids of all connections with matching
-   * node ID of target to source_lcids.
+   * For a given target_node_id add lcids of all connections with matching node ID of target to source_lcids.
    */
   virtual void
   get_source_lcids( const size_t tid, const size_t target_node_id, std::vector< size_t >& source_lcids ) const = 0;
 
   /**
-   * For a given start_lcid add node IDs of all targets that belong to the
-   * same source to target_node_ids.
+   * For a given start_lcid add node IDs of all targets that belong to the same source to target_node_ids.
    */
   virtual void get_target_node_ids( const size_t tid,
     const size_t start_lcid,
@@ -155,11 +151,27 @@ public:
   virtual void send_to_all( const size_t tid, const std::vector< ConnectorModel* >& cm, Event& e ) = 0;
 
   /**
-   * Send the event e to the connection at position lcid. Return bool
-   * indicating whether the following connection belongs to the same
-   * source.
+   * Send the event e to the connection at position lcid. Return bool indicating whether the following connection
+   * belongs to the same source.
    */
   virtual size_t send( const size_t tid, const size_t lcid, const std::vector< ConnectorModel* >& cm, Event& e ) = 0;
+
+  /**
+   * On occurrence of a post-synaptic spike, correct the weight update of a previous pre-synaptic spike which was
+   * processed before the current post-synaptic spike, but had to be processed after it, if it was known at this point
+   * in time. The new weight of the synapse is recorded in the correction entry.
+   *
+   * @param tid The thread storing the synapse.
+   * @param entry Correction entry of the pre-synaptic spike which needs a correction. It identifies the synapse
+   * (synapse type and local connection index) and holds the data required for the correction.
+   * @param t_spike_critical_interval_end End of the critical interval of the pre-synaptic spike which needs a
+   * correction.
+   * @param t_post_spike Time of the current post-synaptic spike.
+   */
+  virtual void correct_weight_stdp_ax_delay( const size_t tid,
+    CorrectionEntrySTDPAxDelay& entry,
+    const double t_spike_critical_interval_end,
+    const double t_post_spike ) = 0;
 
   virtual void
   send_weight_event( const size_t tid, const unsigned int lcid, Event& e, const CommonSynapseProperties& cp ) = 0;
@@ -179,31 +191,30 @@ public:
   virtual void sort_connections( BlockVector< Source >& ) = 0;
 
   /**
-   * Set a flag in the connection indicating whether the following
-   * connection belongs to the same source.
+   * Set a flag in the connection indicating whether the following connection belongs to the same source.
    */
   virtual void set_source_has_more_targets( const size_t lcid, const bool has_more_targets ) = 0;
 
   /**
-   * Return lcid of the first connection after start_lcid (inclusive)
-   * where the node_id of the target matches target_node_id. If there are no matches,
-   * the function returns invalid_index.
+   * Return lcid of the first connection after start_lcid (inclusive) where the node_id of the target matches
+   * target_node_id. If there are no matches, the function returns invalid_index.
    */
   virtual size_t find_first_target( const size_t tid, const size_t start_lcid, const size_t target_node_id ) const = 0;
 
   /**
-   * Return lcid of first connection where the node ID of the target
-   * matches target_node_id; consider only the connections with lcids
-   * given in matching_lcids. If there is no match, the function returns
-   * invalid_index.
+   * Return lcid of first connection matching source and target node id and that
+   * is not disabled.
+   *
+   * Intended for use with unsorted (uncompressed) connections.
    */
-  virtual size_t find_matching_target( const size_t tid,
-    const std::vector< size_t >& matching_lcids,
-    const size_t target_node_id ) const = 0;
+  virtual size_t find_enabled_connection( const size_t tid,
+    const size_t syn_id,
+    const size_t source_node_id,
+    const size_t target_node_id,
+    const SourceTable& source_table ) const = 0;
 
   /**
-   * Disable the transfer of events through the connection at position
-   * lcid.
+   * Disable the transfer of events through the connection at position lcid.
    */
   virtual void disable_connection( const size_t lcid ) = 0;
 
@@ -223,9 +234,25 @@ private:
   BlockVector< ConnectionT > C_;
   const synindex syn_id_;
 
+  /**
+   * Whether any connection held here can ever require a retrospective correction.
+   *
+   * Only a connection whose axonal delay is at least its dendritic delay can be reached by a correction, and only
+   * such a connection needs the receiving neuron to be able to find its way back to it. Keeping this as a flag on the
+   * Connector rather than testing each connection keeps the check out of the per-connection send loop.
+   */
+  bool axonal_delay_correction_required_;
+
+  /**
+   * Fold a newly added or modified connection into axonal_delay_correction_required_ and the kernel-wide
+   * predominant axonal delay flag. Implemented in connector_base_impl.h.
+   */
+  void register_axonal_delay_correction_required_( const ConnectionT& c );
+
 public:
   explicit Connector( const synindex syn_id )
     : syn_id_( syn_id )
+    , axonal_delay_correction_required_( false )
   {
   }
 
@@ -247,7 +274,7 @@ public:
   }
 
   void
-  get_synapse_status( const size_t tid, const size_t lcid, DictionaryDatum& dict ) const override
+  get_synapse_status( const size_t tid, const size_t lcid, Dictionary& dict ) const override
   {
     assert( lcid < C_.size() );
 
@@ -255,26 +282,31 @@ public:
 
     // get target node ID here, where tid is available
     // necessary for hpc synapses using TargetIdentifierIndex
-    def< long >( dict, names::target, C_[ lcid ].get_target( tid )->get_node_id() );
+    dict[ names::target ] = static_cast< long >( C_[ lcid ].get_target( tid )->get_node_id() );
   }
 
   void
-  set_synapse_status( const size_t lcid, const DictionaryDatum& dict, ConnectorModel& cm ) override
+  set_synapse_status( const size_t lcid, const Dictionary& dict, ConnectorModel& cm ) override
   {
     assert( lcid < C_.size() );
 
     C_[ lcid ].set_status( dict, static_cast< GenericConnectorModel< ConnectionT >& >( cm ) );
+
+    // the delays may have changed
+    register_axonal_delay_correction_required_( C_[ lcid ] );
   }
 
   void
   push_back( const ConnectionT& c )
   {
+    register_axonal_delay_correction_required_( c );
     C_.push_back( c );
   }
 
   void
   push_back( ConnectionT&& c )
   {
+    register_axonal_delay_correction_required_( c );
     C_.push_back( std::move( c ) );
   }
 
@@ -291,10 +323,9 @@ public:
       if ( synapse_label == UNLABELED_CONNECTION or C_[ lcid ].get_label() == synapse_label )
       {
         const size_t current_target_node_id = C_[ lcid ].get_target( tid )->get_node_id();
-        if ( current_target_node_id == target_node_id or target_node_id == 0 )
+        if ( target_node_id == 0 or target_node_id == current_target_node_id )
         {
-          conns.push_back(
-            ConnectionDatum( ConnectionID( source_node_id, current_target_node_id, tid, syn_id_, lcid ) ) );
+          conns.push_back( ConnectionID( source_node_id, current_target_node_id, tid, syn_id_, lcid ) );
         }
       }
     }
@@ -302,7 +333,7 @@ public:
 
   void
   get_connection_with_specified_targets( const size_t source_node_id,
-    const std::vector< size_t >& target_neuron_node_ids,
+    const NodeCollectionPTR& target,
     const size_t tid,
     const size_t lcid,
     const long synapse_label,
@@ -313,11 +344,9 @@ public:
       if ( synapse_label == UNLABELED_CONNECTION or C_[ lcid ].get_label() == synapse_label )
       {
         const size_t current_target_node_id = C_[ lcid ].get_target( tid )->get_node_id();
-        if ( std::find( target_neuron_node_ids.begin(), target_neuron_node_ids.end(), current_target_node_id )
-          != target_neuron_node_ids.end() )
+        if ( target->contains( current_target_node_id ) )
         {
-          conns.push_back(
-            ConnectionDatum( ConnectionID( source_node_id, current_target_node_id, tid, syn_id_, lcid ) ) );
+          conns.push_back( ConnectionID( source_node_id, current_target_node_id, tid, syn_id_, lcid ) );
         }
       }
     }
@@ -382,6 +411,11 @@ public:
   void
   send_to_all( const size_t tid, const std::vector< ConnectorModel* >& cm, Event& e ) override
   {
+    if ( not ConnectionT::supports_flush_event and e.is_flush_event() )
+    {
+      return;
+    }
+
     auto const& cp = static_cast< GenericConnectorModel< ConnectionT >* >( cm[ syn_id_ ] )->get_common_properties();
 
     for ( size_t lcid = 0; lcid < C_.size(); ++lcid )
@@ -395,6 +429,11 @@ public:
   size_t
   send( const size_t tid, const size_t lcid, const std::vector< ConnectorModel* >& cm, Event& e ) override
   {
+    if ( not ConnectionT::supports_flush_event and e.is_flush_event() )
+    {
+      return 0;
+    }
+
     typename ConnectionT::CommonPropertiesType const& cp =
       static_cast< GenericConnectorModel< ConnectionT >* >( cm[ syn_id_ ] )->get_common_properties();
 
@@ -408,6 +447,15 @@ public:
       e.set_port( lcid + lcid_offset );
       if ( not conn.is_disabled() )
       {
+        if constexpr ( ConnectionT::requires_axonal_delay_correction )
+        {
+          if ( axonal_delay_correction_required_ )
+          {
+            // non-local sender -> receiver retrieves ID of sender Node from SourceTable based on tid, syn_id, lcid
+            // only if needed, as this is computationally costly
+            e.set_sender_node_id_info( tid, syn_id_, lcid + lcid_offset );
+          }
+        }
         // Some synapses, e.g., bernoulli_synapse, may not send an event after all
         const bool event_sent = conn.send( e, tid, cp );
         if ( event_sent )
@@ -422,8 +470,13 @@ public:
       ++lcid_offset;
     }
 
-    return 1 + lcid_offset; // event was delivered to at least one target
+    return 1 + lcid_offset;  // event was delivered to at least one target
   }
+
+  void correct_weight_stdp_ax_delay( const size_t tid,
+    CorrectionEntrySTDPAxDelay& entry,
+    const double t_spike_critical_interval_end,
+    const double t_post_spike ) override;
 
   // Implemented in connector_base_impl.h
   void
@@ -454,7 +507,7 @@ public:
   void
   sort_connections( BlockVector< Source >& sources ) override
   {
-    nest::sort( sources, C_ );
+    sort( sources, C_ );
   }
 
   void
@@ -466,6 +519,10 @@ public:
   size_t
   find_first_target( const size_t tid, const size_t start_lcid, const size_t target_node_id ) const override
   {
+    // TODO: Once #3544 is merged, activate this assertion. It is currently
+    //       commented out to avoid circular inclusions.
+    // assert( kernel().connection_manager.use_compressed_spikes() );
+
     size_t lcid = start_lcid;
     while ( true )
     {
@@ -484,15 +541,18 @@ public:
   }
 
   size_t
-  find_matching_target( const size_t tid,
-    const std::vector< size_t >& matching_lcids,
-    const size_t target_node_id ) const override
+  find_enabled_connection( const size_t tid,
+    const size_t syn_id,
+    const size_t source_node_id,
+    const size_t target_node_id,
+    const SourceTable& source_table ) const override
   {
-    for ( size_t i = 0; i < matching_lcids.size(); ++i )
+    for ( size_t lcid = 0; lcid < C_.size(); ++lcid )
     {
-      if ( C_[ matching_lcids[ i ] ].get_target( tid )->get_node_id() == target_node_id )
+      if ( source_table.get_node_id( tid, syn_id, lcid ) == source_node_id
+        and C_[ lcid ].get_target( tid )->get_node_id() == target_node_id and not C_[ lcid ].is_disabled() )
       {
-        return matching_lcids[ i ];
+        return lcid;
       }
     }
 
@@ -514,6 +574,6 @@ public:
   }
 };
 
-} // of namespace nest
+}  // of namespace nest
 
 #endif

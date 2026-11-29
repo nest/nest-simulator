@@ -89,6 +89,7 @@ music_rate_in_proxy
 music_rate_out_proxy
 music_message_in_proxy
 noise_generator
+ou_noise_generator
 parrot_neuron
 parrot_neuron_ps
 inhomogeneous_poisson_generator
@@ -118,6 +119,7 @@ stdp_nn_pre_centered_synapse
 stdp_nn_restr_synapse
 stdp_nn_symm_synapse
 stdp_pl_synapse_hom
+stdp_pl_synapse_hom_ax_delay
 stdp_synapse
 stdp_facetshw_synapse_hom
 stdp_synapse_hom

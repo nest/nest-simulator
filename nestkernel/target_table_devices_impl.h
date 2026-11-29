@@ -31,13 +31,16 @@
 #include "target_table_devices.h"
 #include "vp_manager_impl.h"
 
+namespace nest
+{
+
 inline void
-nest::TargetTableDevices::add_connection_to_device( Node& source,
+TargetTableDevices::add_connection_to_device( Node& source,
   Node& target,
   const size_t source_node_id,
   const size_t tid,
   const synindex syn_id,
-  const DictionaryDatum& p,
+  const Dictionary& p,
   const double d,
   const double w )
 {
@@ -47,15 +50,15 @@ nest::TargetTableDevices::add_connection_to_device( Node& source,
 
   kernel()
     .model_manager.get_connection_model( syn_id, tid )
-    .add_connection( source, target, target_to_devices_[ tid ][ lid ], syn_id, p, d, w );
+    .add_connection( source, target, target_to_devices_[ tid ][ lid ], syn_id, p, d, numerics::nan, numerics::nan, w );
 }
 
 inline void
-nest::TargetTableDevices::add_connection_from_device( Node& source,
+TargetTableDevices::add_connection_from_device( Node& source,
   Node& target,
   const size_t tid,
   const synindex syn_id,
-  const DictionaryDatum& p,
+  const Dictionary& p,
   const double d,
   const double w )
 {
@@ -66,22 +69,23 @@ nest::TargetTableDevices::add_connection_from_device( Node& source,
 
   kernel()
     .model_manager.get_connection_model( syn_id, tid )
-    .add_connection( source, target, target_from_devices_[ tid ][ ldid ], syn_id, p, d, w );
+    .add_connection(
+      source, target, target_from_devices_[ tid ][ ldid ], syn_id, p, d, numerics::nan, numerics::nan, w );
 
   // store node ID of sending device
   sending_devices_node_ids_[ tid ][ ldid ] = source.get_node_id();
 }
 
 inline void
-nest::TargetTableDevices::send_to_device( const size_t tid,
+TargetTableDevices::send_to_device( const size_t tid,
   const size_t source_node_id,
   Event& e,
   const std::vector< ConnectorModel* >& cm )
 {
   const size_t lid = kernel().vp_manager.node_id_to_lid( source_node_id );
   for ( std::vector< ConnectorBase* >::iterator it = target_to_devices_[ tid ][ lid ].begin();
-        it != target_to_devices_[ tid ][ lid ].end();
-        ++it )
+    it != target_to_devices_[ tid ][ lid ].end();
+    ++it )
   {
     if ( *it )
     {
@@ -91,7 +95,7 @@ nest::TargetTableDevices::send_to_device( const size_t tid,
 }
 
 inline void
-nest::TargetTableDevices::send_to_device( const size_t tid,
+TargetTableDevices::send_to_device( const size_t tid,
   const size_t source_node_id,
   SecondaryEvent& e,
   const std::vector< ConnectorModel* >& cm )
@@ -107,10 +111,10 @@ nest::TargetTableDevices::send_to_device( const size_t tid,
 }
 
 inline void
-nest::TargetTableDevices::get_synapse_status_to_device( const size_t tid,
+TargetTableDevices::get_synapse_status_to_device( const size_t tid,
   const size_t source_node_id,
   const synindex syn_id,
-  DictionaryDatum& dict,
+  Dictionary& dict,
   const size_t lcid ) const
 {
   const size_t lid = kernel().vp_manager.node_id_to_lid( source_node_id );
@@ -121,11 +125,11 @@ nest::TargetTableDevices::get_synapse_status_to_device( const size_t tid,
 }
 
 inline void
-nest::TargetTableDevices::set_synapse_status_to_device( const size_t tid,
+TargetTableDevices::set_synapse_status_to_device( const size_t tid,
   const size_t source_node_id,
   const synindex syn_id,
   ConnectorModel& cm,
-  const DictionaryDatum& dict,
+  const Dictionary& dict,
   const size_t lcid )
 {
   const size_t lid = kernel().vp_manager.node_id_to_lid( source_node_id );
@@ -134,5 +138,7 @@ nest::TargetTableDevices::set_synapse_status_to_device( const size_t tid,
     target_to_devices_[ tid ][ lid ][ syn_id ]->set_synapse_status( lcid, dict, cm );
   }
 }
+
+}  // namespace nest
 
 #endif /* TARGET_TABLE_DEVICES_IMPL_H */

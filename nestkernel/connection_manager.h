@@ -31,6 +31,7 @@
 #include "stopwatch.h"
 
 // Includes from nestkernel:
+#include "axonal_delay_archiving_node.h"
 #include "conn_builder.h"
 #include "connection_id.h"
 #include "connector_base.h"
@@ -45,10 +46,6 @@
 #include "target_table.h"
 #include "target_table_devices.h"
 
-// Includes from sli:
-#include "arraydatum.h"
-#include "dict.h"
-#include "dictdatum.h"
 
 namespace nest
 {
@@ -64,7 +61,7 @@ class SpikeData;
 
 class ConnectionManager : public ManagerInterface
 {
-  friend class SimulationManager; // update_delay_extrema_
+  friend class SimulationManager;  // update_delay_extrema_
 public:
   enum ConnectionType
   {
@@ -79,8 +76,8 @@ public:
 
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const DictionaryDatum& ) override;
-  void get_status( DictionaryDatum& ) override;
+  void set_status( const Dictionary& ) override;
+  void get_status( Dictionary& ) override;
 
   bool valid_connection_rule( std::string );
 
@@ -106,26 +103,24 @@ public:
     NodeCollectionPTR sources,
     NodeCollectionPTR targets,
     ThirdOutBuilder* third_out,
-    const DictionaryDatum& conn_spec,
-    const std::vector< DictionaryDatum >& syn_specs );
+    const Dictionary& conn_spec,
+    const std::vector< Dictionary >& syn_specs );
 
   //! Obtain builder for bipartite connections
   ThirdOutBuilder* get_third_conn_builder( const std::string& name,
     NodeCollectionPTR sources,
     NodeCollectionPTR targets,
     ThirdInBuilder* third_in,
-    const DictionaryDatum& conn_spec,
-    const std::vector< DictionaryDatum >& syn_specs );
+    const Dictionary& conn_spec,
+    const std::vector< Dictionary >& syn_specs );
 
   /**
    * Create connections.
    */
   void connect( NodeCollectionPTR sources,
     NodeCollectionPTR targets,
-    const DictionaryDatum& conn_spec,
-    const std::vector< DictionaryDatum >& syn_specs );
-
-  void connect( TokenArray sources, TokenArray targets, const DictionaryDatum& syn_spec );
+    const Dictionary& conn_spec,
+    const std::vector< Dictionary >& syn_specs );
 
   /**
    * Connect two nodes.
@@ -145,15 +140,19 @@ public:
    * \param target_thread Thread that hosts the target node.
    * \param syn_id The synapse model to use.
    * \param params Parameter dictionary to configure the synapse.
-   * \param delay Delay of the connection (in ms).
+   * \param delay Total delay of the connection (in ms).
+   * \param dendritic_delay Dendritic delay of the connection (in ms).
+   * \param axonal_delay Axonal delay of the connection (in ms).
    * \param weight Weight of the connection.
    */
   void connect( const size_t snode_id,
     Node* target,
     size_t target_thread,
     const synindex syn_id,
-    const DictionaryDatum& params,
+    const Dictionary& params,
     const double delay = numerics::nan,
+    const double dendritic_delay = numerics::nan,
+    const double axonal_delay = numerics::nan,
     const double weight = numerics::nan );
 
   /**
@@ -168,16 +167,18 @@ public:
    * \param params Parameter dictionary to configure the synapse.
    * \param syn_id The synapse model to use.
    */
-  bool connect( const size_t snode_id, const size_t target, const DictionaryDatum& params, const synindex syn_id );
+  bool connect( const size_t snode_id, const size_t target, const Dictionary& params, const synindex syn_id );
 
-  void connect_arrays( long* sources,
-    long* targets,
-    double* weights,
-    double* delays,
-    std::vector< std::string >& p_keys,
-    double* p_values,
+  void connect_arrays( const long* sources,
+    const long* targets,
+    const double* weights,
+    const double* delays,
+    const double* dendritic_delays,
+    const double* axonal_delays,
+    const std::vector< std::string >& p_keys,
+    const double* p_values,
     size_t n,
-    std::string syn_model );
+    const std::string& syn_model );
 
   /**
    * @brief Connect nodes from SONATA specification.
@@ -188,7 +189,7 @@ public:
    * @param graph_specs Specification dictionary, see PyNEST `SonataNetwork._create_graph_specs` for details.
    * @param hyberslab_size Size of the hyperslab to read in one read operation, applies to all HDF5 datasets.
    */
-  void connect_sonata( const DictionaryDatum& graph_specs, const long hyberslab_size );
+  void connect_sonata( const Dictionary& graph_specs, const long hyberslab_size );
 
   /**
    * @brief Create tripartite connections
@@ -199,10 +200,15 @@ public:
   void connect_tripartite( NodeCollectionPTR sources,
     NodeCollectionPTR targets,
     NodeCollectionPTR third,
-    const DictionaryDatum& connectivity,
-    const DictionaryDatum& third_connectivity,
-    const std::map< Name, std::vector< DictionaryDatum > >& synapse_specs );
+    const Dictionary& connectivity,
+    const Dictionary& third_connectivity,
+    const std::map< std::string, std::vector< Dictionary > >& synapse_specs );
 
+  /**
+   * Find first non-disabled thread-local connection of given synapse type with given source and target node.
+   *
+   * @returns Local connection id (lcid) or `invalid_index`
+   */
   size_t find_connection( const size_t tid, const synindex syn_id, const size_t snode_id, const size_t tnode_id );
 
   void disconnect( const size_t tid, const synindex syn_id, const size_t snode_id, const size_t tnode_id );
@@ -217,7 +223,7 @@ public:
   ConnectionType connection_required( Node*& source, Node*& target, size_t tid );
 
   // aka conndatum GetStatus
-  DictionaryDatum get_synapse_status( const size_t source_node_id,
+  Dictionary get_synapse_status( const size_t source_node_id,
     const size_t target_node_id,
     const size_t tid,
     const synindex syn_id,
@@ -229,7 +235,7 @@ public:
     const size_t tid,
     const synindex syn_id,
     const size_t lcid,
-    const DictionaryDatum& dict );
+    const Dictionary& dict );
 
   /**
    * Return connections between pairs of neurons.
@@ -245,10 +251,13 @@ public:
    * searched.
    * The function then iterates all entries in source and collects the
    * connection IDs to all neurons in target.
+   *
+   * @returns Vector of deques, each containing connections from one thread. May have fewer entries than threads if some
+   * threads have no connections.
    */
-  ArrayDatum get_connections( const DictionaryDatum& params );
+  std::vector< std::deque< ConnectionID > > get_connections( const Dictionary& params );
 
-  void get_connections( std::deque< ConnectionID >& connectome,
+  void get_connections( std::vector< std::deque< ConnectionID > >& connectome,
     NodeCollectionPTR source,
     NodeCollectionPTR target,
     synindex syn_id,
@@ -308,6 +317,23 @@ public:
     Event& e );
 
   /**
+   * On occurrence of a post-synaptic spike, correct the weight update of a previous pre-synaptic spike which was
+   * processed before the current post-synaptic spike, but had to be processed after it, if it was known at this point
+   * in time. The new weight of the synapse is recorded in the correction entry.
+   *
+   * @param tid The thread storing the synapse.
+   * @param entry Correction entry of the pre-synaptic spike which needs a correction. It identifies the synapse
+   * (synapse type and local connection index) and holds the data required for the correction.
+   * @param t_spike_critical_interval_end End of the critical interval of the pre-synaptic spike which needs a
+   * correction.
+   * @param t_post_spike Time of the current post-synaptic spike.
+   */
+  void correct_weight_stdp_ax_delay( size_t tid,
+    CorrectionEntrySTDPAxDelay& entry,
+    double t_spike_critical_interval_end,
+    double t_post_spike );
+
+  /**
    * Send event e to all device targets of source source_node_id
    */
   void send_to_devices( const size_t tid, const size_t source_node_id, Event& e );
@@ -317,11 +343,6 @@ public:
    * Send event e to all targets of source device ldid (local device id)
    */
   void send_from_device( const size_t tid, const size_t ldid, Event& e );
-
-  /**
-   * Send event e to all targets of node source on thread t
-   */
-  void send_local( size_t t, Node& source, Event& e );
 
   /**
    * Resize the structures for the Connector objects if necessary.
@@ -391,36 +412,30 @@ public:
   void sort_connections( const size_t tid );
 
   /**
-   * Removes disabled connections (of structural plasticity)
-   */
-  void remove_disabled_connections( const size_t tid );
-
-  /**
-   * Returns true if connection information needs to be
-   * communicated. False otherwise.
+   * Returns true if connection information needs to be communicated. False otherwise.
    */
   bool connections_have_changed() const;
 
   /**
-   * Sets flag indicating whether connection information needs to be
-   * communicated to true.
+   * Sets flag indicating whether connection information needs to be communicated to true.
    */
   void set_connections_have_changed();
 
   /**
-   * Sets flag indicating whether connection information needs to be
-   * communicated to false.
+   * Sets flag indicating whether connection information needs to be communicated to false.
    */
   void unset_connections_have_changed();
 
+  bool have_predominant_axonal_delays() const;
+
+  void register_predominant_axonal_delay( const size_t tid );
+
   /**
-   * Deletes TargetTable and resets processed flags of
-   * SourceTable.
+   * Deletes TargetTable and resets processed flags of SourceTable.
    *
-   * This function must be called if connections are
-   * created after connections have been communicated previously. It
-   * basically restores the connection infrastructure to a state where
-   * all information only exists on the postsynaptic side.
+   * This function must be called if connections are created after connections have been communicated previously. It
+   * basically restores the connection infrastructure to a state where all information only exists on the postsynaptic
+   * side.
    */
   void restructure_connection_tables( const size_t tid );
 
@@ -475,19 +490,19 @@ private:
 
   //! See get_connections()
   void get_connections_( const size_t tid,
-    std::deque< ConnectionID >& connectome,
+    std::deque< ConnectionID >& conns_in_thread,
     NodeCollectionPTR source,
     NodeCollectionPTR target,
     synindex syn_id,
     long synapse_label ) const;
   void get_connections_to_targets_( const size_t tid,
-    std::deque< ConnectionID >& connectome,
+    std::deque< ConnectionID >& conns_in_thread,
     NodeCollectionPTR source,
     NodeCollectionPTR target,
     synindex syn_id,
     long synapse_label ) const;
   void get_connections_from_sources_( const size_t tid,
-    std::deque< ConnectionID >& connectome,
+    std::deque< ConnectionID >& conns_in_thread,
     NodeCollectionPTR source,
     NodeCollectionPTR target,
     synindex syn_id,
@@ -499,13 +514,9 @@ private:
     std::vector< size_t >& sources );
 
   /**
-   * Splits a TokenArray of node IDs to two vectors containing node IDs of neurons and
-   * node IDs of devices.
+   * Removes disabled connections (of structural plasticity)
    */
-  void split_to_neuron_device_vectors_( const size_t tid,
-    NodeCollectionPTR nodecollection,
-    std::vector< size_t >& neuron_node_ids,
-    std::vector< size_t >& device_node_ids ) const;
+  void remove_disabled_connections_( const size_t tid );
 
   /**
    * Update delay extrema to current values.
@@ -547,7 +558,9 @@ private:
    * \param tid The thread of the target node.
    * \param syn_id The synapse model to use.
    * \param params The parameters for the connection.
-   * \param delay The delay of the connection (optional).
+   * \param delay Total delay of the connection (in ms).
+   * \param dendritic_delay Dendritic delay of the connection (in ms).
+   * \param axonal_delay Axonal delay of the connection (in ms).
    * \param weight The weight of the connection (optional).
    */
   void connect_( Node& source,
@@ -555,8 +568,10 @@ private:
     const size_t s_node_id,
     const size_t tid,
     const synindex syn_id,
-    const DictionaryDatum& params,
+    const Dictionary& params,
     const double delay = numerics::nan,
+    const double dendritic_delay = numerics::nan,
+    const double axonal_delay = numerics::nan,
     const double weight = numerics::nan );
 
   /**
@@ -582,18 +597,18 @@ private:
     const size_t s_node_id,
     const size_t tid,
     const synindex syn_id,
-    const DictionaryDatum& params,
-    const double delay = NAN,
-    const double weight = NAN );
+    const Dictionary& params,
+    const double delay = numerics::nan,
+    const double weight = numerics::nan );
 
   /**
    * connect_from_device_ is used to establish a connection between a sender and
    * receiving node if the sender does not have proxies.
    *
-   * The parameters delay and weight have the default value NAN.
-   * NAN is a special value in cmath, which describes double values that
+   * The parameters delay and weight have the default value numerics::nan.
+   * numerics::nan is a special value in C++, which describes double values that
    * are not a number. If delay or weight is omitted in an connect call,
-   * NAN indicates this and weight/delay are set only, if they are valid.
+   * numerics::nan indicates this and weight/delay are set only, if they are valid.
    *
    * \param source A reference to the sending Node.
    * \param target A reference to the receiving Node.
@@ -608,9 +623,9 @@ private:
     Node& target,
     const size_t tid,
     const synindex syn_id,
-    const DictionaryDatum& params,
-    const double delay = NAN,
-    const double weight = NAN );
+    const Dictionary& params,
+    const double delay = numerics::nan,
+    const double weight = numerics::nan );
 
   /**
    * Increases the connection count.
@@ -664,19 +679,19 @@ private:
    */
   std::vector< std::vector< size_t > > num_connections_;
 
-  DictionaryDatum connruledict_; //!< Dictionary for connection rules.
+  Dictionary connruledict_;  //!< Dictionary for connection rules.
 
   //! ConnBuilder factories, indexed by connruledict_ elements.
   std::vector< GenericBipartiteConnBuilderFactory* > connbuilder_factories_;
 
-  DictionaryDatum thirdconnruledict_; //!< Dictionary for third-factor connection rules.
+  Dictionary thirdconnruledict_;  //!< Dictionary for third-factor connection rules.
 
   //! Third-factor ConnBuilder factories, indexed by thirdconnruledict_ elements.
   std::vector< GenericThirdConnBuilderFactory* > thirdconnbuilder_factories_;
 
-  long min_delay_; //!< Value of the smallest delay in the network.
+  long min_delay_;  //!< Value of the smallest delay in the network.
 
-  long max_delay_; //!< Value of the largest delay in the network in steps.
+  long max_delay_;  //!< Value of the largest delay in the network in steps.
 
   //! Whether to keep source table after connection setup is complete.
   bool keep_source_table_;
@@ -684,6 +699,12 @@ private:
   //! True if new connections have been created since startup or last call to
   //! simulate.
   bool connections_have_changed_;
+
+  //! True if any connection has a predominantly axonal delay, i.e., an axonal delay at least as long as its dendritic
+  //! delay.
+  bool have_predominant_axonal_delays_;
+
+  PerThreadBoolIndicator check_axonal_delays_;
 
   //! true if GetConnections has been called.
   bool get_connections_has_been_called_;
@@ -717,12 +738,22 @@ private:
   //! For each thread, store (syn_id, compressed_spike_data_map_::iterator) pair for next iteration while filling target
   //! buffers
   std::vector< std::pair< size_t, std::map< size_t, CSDMapEntry >::const_iterator > > iteration_state_;
+
+  /**
+   * Number of weight corrections required for STDP synapses with predominant axonal delays during the whole
+   * simulation, counted per thread.
+   *
+   * Corrections are triggered from inside the OpenMP parallel region, so a single shared counter would be a data
+   * race and would undercount by a nondeterministic amount. One entry per thread, summed on read, in the same way
+   * EventDeliveryManager keeps local_spike_counter_.
+   */
+  std::vector< size_t > num_corrections_;
 };
 
 inline bool
 ConnectionManager::valid_connection_rule( std::string rule_name )
 {
-  return connruledict_->known( rule_name );
+  return connruledict_.known( rule_name );
 }
 
 inline long
@@ -827,6 +858,23 @@ ConnectionManager::connections_have_changed() const
   return connections_have_changed_;
 }
 
+inline bool
+ConnectionManager::have_predominant_axonal_delays() const
+{
+  return have_predominant_axonal_delays_;
+}
+
+inline void
+ConnectionManager::register_predominant_axonal_delay( const size_t tid )
+{
+  if ( check_axonal_delays_[ tid ].is_false() )
+  {
+#pragma omp atomic write
+    have_predominant_axonal_delays_ = true;
+    check_axonal_delays_.set_true( tid );
+  }
+}
+
 inline void
 ConnectionManager::add_target( const size_t tid, const size_t target_rank, const TargetData& target_data )
 {
@@ -918,6 +966,17 @@ ConnectionManager::send( const size_t tid,
 }
 
 inline void
+ConnectionManager::correct_weight_stdp_ax_delay( const size_t tid,
+  CorrectionEntrySTDPAxDelay& entry,
+  const double t_spike_critical_interval_end,
+  const double t_post_spike )
+{
+  ++num_corrections_[ tid ];
+  connections_[ tid ][ entry.get_syn_id() ]->correct_weight_stdp_ax_delay(
+    tid, entry, t_spike_critical_interval_end, t_post_spike );
+}
+
+inline void
 ConnectionManager::restructure_connection_tables( const size_t tid )
 {
   assert( not source_table_.is_cleared() );
@@ -946,6 +1005,6 @@ ConnectionManager::clear_compressed_spike_data_map()
   source_table_.clear_compressed_spike_data_map();
 }
 
-} // namespace nest
+}  // namespace nest
 
 #endif /* CONNECTION_MANAGER_H */

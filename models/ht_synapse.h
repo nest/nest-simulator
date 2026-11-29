@@ -29,7 +29,7 @@
 namespace nest
 {
 
-/* BeginUserDocs: synapse, Hill-Tononi plasticity
+/* BeginUserDocs: synapse, chemical, functional, stp, Hill-Tononi
 
 Short description
 +++++++++++++++++
@@ -39,17 +39,22 @@ Synapse with depression after Hill & Tononi (2005)
 Description
 +++++++++++
 
-This synapse implements the depression model described in [1]_, p 1678.
+This synapse implements the depression model described in :footcite:p:`Hill2005`, p 1678.
 
 Synaptic dynamics are given by
 
 .. math::
 
-    P'(t) = ( 1 - P ) / \tau_P  \\
-    P(T+) = (1 - \delta_P) P(T-)    \text{ for T : time of a spike } \\
-    P(t=0) = 1
+    \frac{dP(t)}{dt} &= \frac{1}{\tau_\mathrm{P}} \left( 1 - P \right)  \\
+    P(t=0) &= 1 \\
 
-:math:`w(t) = w_{max} \cdot P(t)`   is the resulting synaptic weight
+Upon the arrival of a presynaptic spike at time :math:`t_\mathrm{sp}`, the value of :math:`P` is updated as follows:
+
+.. math::
+
+    P \leftarrow (1 - \delta_\mathrm{P}) P
+
+:math:`w(t) = w_\mathrm{max} \cdot P(t)` is the resulting synaptic weight.
 
 For implementation details see:
 `HillTononi_model <../model_details/HillTononiModels.ipynb>`_
@@ -70,15 +75,13 @@ The following parameters can be set in the status dictionary:
  tau_P    ms      Synaptic vesicle pool recovery time constant
  delta_P  real    Fractional change in vesicle pool on incoming spikes
                   (unitless)
- P        real    Current size of the vesicle pool [unitless, 0 <= P <= 1]
+ P        real    Current size of the vesicle pool (unitless, 0 <= P <= 1)
 ========  ======  =========================================================
 
 References
 ++++++++++
 
-.. [1] Hill S, Tononi G (2005). Modeling sleep and wakefulness in the
-       thalamocortical system. Journal of Neurophysiology. 93:1671-1698.
-       DOI: https://doi.org/10.1152/jn.00915.2004
+.. footbibliography::
 
 Transmits
 +++++++++
@@ -100,11 +103,11 @@ EndUserDocs */
 void register_ht_synapse( const std::string& name );
 
 template < typename targetidentifierT >
-class ht_synapse : public Connection< targetidentifierT >
+class ht_synapse : public Connection< targetidentifierT, TotalDelay >
 {
 public:
   typedef CommonSynapseProperties CommonPropertiesType;
-  typedef Connection< targetidentifierT > ConnectionBase;
+  typedef Connection< targetidentifierT, TotalDelay > ConnectionBase;
 
   static constexpr ConnectionModelProperties properties = ConnectionModelProperties::HAS_DELAY
     | ConnectionModelProperties::IS_PRIMARY | ConnectionModelProperties::SUPPORTS_HPC
@@ -126,7 +129,7 @@ public:
   // ConnectionBase. This avoids explicit name prefixes in all places these
   // functions are used. Since ConnectionBase depends on the template parameter,
   // they are not automatically found in the base class.
-  using ConnectionBase::get_delay;
+  using ConnectionBase::get_delay_ms;
   using ConnectionBase::get_delay_steps;
   using ConnectionBase::get_rport;
   using ConnectionBase::get_target;
@@ -141,12 +144,12 @@ public:
   /**
    * Get all properties of this connection and put them into a dictionary.
    */
-  virtual void get_status( DictionaryDatum& d ) const;
+  virtual void get_status( Dictionary& d ) const;
 
   /**
    * Set properties of this connection from the values given in dictionary.
    */
-  virtual void set_status( const DictionaryDatum& d, ConnectorModel& cm );
+  virtual void set_status( const Dictionary& d, ConnectorModel& cm );
 
   /**
    * Send an event to the receiver of this connection.
@@ -169,10 +172,10 @@ public:
   };
 
   void
-  check_connection( Node& s, Node& t, size_t receptor_type, const CommonPropertiesType& )
+  check_connection( Node& s, Node& t, const size_t receptor_type, const synindex syn_id, const CommonPropertiesType& )
   {
     ConnTestDummyNode dummy_target;
-    ConnectionBase::check_connection_( dummy_target, s, t, receptor_type );
+    ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
   }
 
   //! allows efficient initialization from ConnectorModel::add_connection()
@@ -183,14 +186,14 @@ public:
   }
 
 private:
-  double weight_; //!< Synaptic weight
+  double weight_;  //!< Synaptic weight
 
-  double tau_P_;   //!< Time constant for recovery [ms]
-  double delta_P_; //!< Fractional decrease in pool size per spike
+  double tau_P_;    //!< Time constant for recovery [ms]
+  double delta_P_;  //!< Fractional decrease in pool size per spike
 
-  double p_; //!< Current pool size
+  double p_;  //!< Current pool size
 
-  double t_lastspike_; //!< Time point of last spike emitted
+  double t_lastspike_;  //!< Time point of last spike emitted
 };
 
 template < typename targetidentifierT >
@@ -238,26 +241,26 @@ ht_synapse< targetidentifierT >::ht_synapse()
 
 template < typename targetidentifierT >
 void
-ht_synapse< targetidentifierT >::get_status( DictionaryDatum& d ) const
+ht_synapse< targetidentifierT >::get_status( Dictionary& d ) const
 {
   ConnectionBase::get_status( d );
-  def< double >( d, names::weight, weight_ );
-  def< double >( d, names::tau_P, tau_P_ );
-  def< double >( d, names::delta_P, delta_P_ );
-  def< double >( d, names::P, p_ );
-  def< long >( d, names::size_of, sizeof( *this ) );
+  d[ names::weight ] = weight_;
+  d[ names::tau_P ] = tau_P_;
+  d[ names::delta_P ] = delta_P_;
+  d[ names::P ] = p_;
+  d[ names::size_of ] = static_cast< long >( sizeof( *this ) );
 }
 
 template < typename targetidentifierT >
 void
-ht_synapse< targetidentifierT >::set_status( const DictionaryDatum& d, ConnectorModel& cm )
+ht_synapse< targetidentifierT >::set_status( const Dictionary& d, ConnectorModel& cm )
 {
   ConnectionBase::set_status( d, cm );
 
-  updateValue< double >( d, names::weight, weight_ );
-  updateValue< double >( d, names::tau_P, tau_P_ );
-  updateValue< double >( d, names::delta_P, delta_P_ );
-  updateValue< double >( d, names::P, p_ );
+  d.update_value( names::weight, weight_ );
+  d.update_value( names::tau_P, tau_P_ );
+  d.update_value( names::delta_P, delta_P_ );
+  d.update_value( names::P, p_ );
 
   if ( tau_P_ <= 0.0 )
   {
@@ -275,6 +278,6 @@ ht_synapse< targetidentifierT >::set_status( const DictionaryDatum& d, Connector
   }
 }
 
-} // namespace
+}  // namespace
 
-#endif // HT_SYNAPSE_H
+#endif  // HT_SYNAPSE_H

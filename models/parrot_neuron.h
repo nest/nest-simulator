@@ -27,6 +27,7 @@
 #include "archiving_node.h"
 #include "connection.h"
 #include "event.h"
+#include "flush_event_mechanism.h"
 #include "nest_types.h"
 #include "ring_buffer.h"
 
@@ -63,6 +64,24 @@ and postsynaptic spike times for STDP protocols by connecting
 two parrot neurons spiking at desired times by, for example, a
 ``stdp_synapse`` onto port 1 on the postsynaptic parrot neuron.
 
+The ``parrot_neuron`` can be the target of STDP synapses with predominantly axonal delays, e.g.,
+``stdp_pl_synapse_hom_ax_delay``. Since the weights of connections *to* the ``parrot_neuron`` are ignored, the weight
+corrections caused by such synapses have no effect on its spiking.
+
+Parameters
+++++++++++
+
+The following parameters can be set in the status dictionary.
+
+============================= ==== ================== =================================
+Parameter                     Unit Default            Description
+============================= ==== ================== =================================
+``flush_event_send_interval`` ms   maximum value      Interval since previous event
+                                   representable by   after which a flush event is sent
+                                   ``double`` type in
+                                   C++
+============================= ==== ================== =================================
+
 Receives
 ++++++++
 
@@ -82,7 +101,7 @@ EndUserDocs */
 
 void register_parrot_neuron( const std::string& name );
 
-class parrot_neuron : public ArchivingNode
+class parrot_neuron : public ArchivingNode, public FlushEventMechanism
 {
 
 public:
@@ -103,17 +122,27 @@ public:
   SignalType receives_signal() const override;
 
   void handle( SpikeEvent& ) override;
+  void handle( WeightCorrectionEvent& ) override;
   size_t handles_test_event( SpikeEvent&, size_t ) override;
+  size_t handles_test_event( WeightCorrectionEvent&, size_t ) override;
 
-  void get_status( DictionaryDatum& ) const override;
-  void set_status( const DictionaryDatum& ) override;
+  bool
+  supports_axonal_delay_corrections() const override
+  {
+    return true;
+  }
+
+  void get_status( Dictionary& ) const override;
+  void set_status( const Dictionary& ) override;
 
 private:
   void init_buffers_() override;
   void
   pre_run_hook() override
   {
-  } // no variables
+    FlushEventMechanism::pre_run_hook();
+    AxonalDelayArchivingNode::pre_run_hook_();
+  }
 
   void update( Time const&, const long, const long ) override;
 
@@ -153,6 +182,21 @@ parrot_neuron::handles_test_event( SpikeEvent&, size_t receptor_type )
   }
 }
 
+inline size_t
+parrot_neuron::handles_test_event( WeightCorrectionEvent&, size_t receptor_type )
+{
+  // Allow connections to port 0 (spikes to be repeated)
+  // and port 1 (spikes to be ignored).
+  if ( receptor_type == 0 or receptor_type == 1 )
+  {
+    return receptor_type;
+  }
+  else
+  {
+    throw UnknownReceptorType( receptor_type, get_name() );
+  }
+}
+
 inline SignalType
 parrot_neuron::sends_signal() const
 {
@@ -165,6 +209,6 @@ parrot_neuron::receives_signal() const
   return ALL;
 }
 
-} // namespace
+}  // namespace
 
-#endif // PARROT_NEURON_H
+#endif  // PARROT_NEURON_H

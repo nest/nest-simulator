@@ -33,7 +33,7 @@
 namespace nest
 {
 
-/* BeginUserDocs: synapse, continuous delay
+/* BeginUserDocs: synapse, chemical, static
 
 Short description
 +++++++++++++++++
@@ -81,12 +81,12 @@ EndUserDocs */
 void register_cont_delay_synapse( const std::string& name );
 
 template < typename targetidentifierT >
-class cont_delay_synapse : public Connection< targetidentifierT >
+class cont_delay_synapse : public Connection< targetidentifierT, TotalDelay >
 {
 
 public:
   typedef CommonSynapseProperties CommonPropertiesType;
-  typedef Connection< targetidentifierT > ConnectionBase;
+  typedef Connection< targetidentifierT, TotalDelay > ConnectionBase;
 
   static constexpr ConnectionModelProperties properties = ConnectionModelProperties::HAS_DELAY
     | ConnectionModelProperties::IS_PRIMARY | ConnectionModelProperties::SUPPORTS_HPC
@@ -115,6 +115,7 @@ public:
   // ConnectionBase. This avoids explicit name prefixes in all places these
   // functions are used. Since ConnectionBase depends on the template parameter,
   // they are not automatically found in the base class.
+  using ConnectionBase::get_delay_ms;
   using ConnectionBase::get_delay_steps;
   using ConnectionBase::get_rport;
   using ConnectionBase::get_target;
@@ -130,17 +131,17 @@ public:
   /**
    * Get all properties of this connection and put them into a dictionary.
    */
-  void get_status( DictionaryDatum& d ) const;
+  void get_status( Dictionary& d ) const;
 
   /**
    * Set properties of this connection from the values given in dictionary.
    */
-  void set_status( const DictionaryDatum& d, ConnectorModel& cm );
+  void set_status( const Dictionary& d, ConnectorModel& cm );
 
   /**
    * Issue warning if delay is given in syn_spec.
    */
-  void check_synapse_params( const DictionaryDatum& d ) const;
+  void check_synapse_params( const Dictionary& d ) const;
 
   /**
    * Send an event to the receiver of this connection.
@@ -198,16 +199,16 @@ public:
   };
 
   void
-  check_connection( Node& s, Node& t, size_t receptor_type, const CommonPropertiesType& )
+  check_connection( Node& s, Node& t, const size_t receptor_type, const synindex syn_id, const CommonPropertiesType& )
   {
     ConnTestDummyNode dummy_target;
-    ConnectionBase::check_connection_( dummy_target, s, t, receptor_type );
+    ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
   }
 
 private:
-  double weight_;       //!< synaptic weight
-  double delay_offset_; //!< fractional delay < h,
-                        //!< total delay = delay_ - delay_offset_
+  double weight_;        //!< synaptic weight
+  double delay_offset_;  //!< fractional delay < h,
+                         //!< total delay = delay_ - delay_offset_
 };
 
 /**
@@ -248,6 +249,6 @@ cont_delay_synapse< targetidentifierT >::send( Event& e, size_t t, const CommonS
 template < typename targetidentifierT >
 constexpr ConnectionModelProperties cont_delay_synapse< targetidentifierT >::properties;
 
-} // of namespace nest
+}  // of namespace nest
 
-#endif // of #ifndef CONT_DELAY_SYNAPSE_H
+#endif  // of #ifndef CONT_DELAY_SYNAPSE_H

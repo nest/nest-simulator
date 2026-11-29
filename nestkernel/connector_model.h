@@ -37,8 +37,6 @@
 #include "nest_types.h"
 #include "secondary_event.h"
 
-// Includes from sli:
-#include "dictutils.h"
 
 namespace nest
 {
@@ -97,16 +95,18 @@ public:
     Node& tgt,
     std::vector< ConnectorBase* >& hetconn,
     const synindex syn_id,
-    const DictionaryDatum& d,
-    const double delay = NAN,
-    const double weight = NAN ) = 0;
+    const Dictionary& d,
+    const double delay = numerics::nan,
+    const double dendritic_delay = numerics::nan,
+    const double axonal_delay = numerics::nan,
+    const double weight = numerics::nan ) = 0;
 
   virtual ConnectorModel* clone( std::string, synindex syn_id ) const = 0;
 
   virtual void calibrate( const TimeConverter& tc ) = 0;
 
-  virtual void get_status( DictionaryDatum& ) const = 0;
-  virtual void set_status( const DictionaryDatum& ) = 0;
+  virtual void get_status( Dictionary& ) const = 0;
+  virtual void set_status( const Dictionary& ) = 0;
 
   virtual const CommonSynapseProperties& get_common_properties() const = 0;
 
@@ -117,9 +117,11 @@ public:
    * Any further checks need to be implemented by the connection model class by overriding
    * Connection::check_synapse_params().
    */
-  virtual void check_synapse_params( const DictionaryDatum& ) const = 0;
+  virtual void check_synapse_params( const Dictionary& ) const = 0;
 
-  virtual SecondaryEvent* get_secondary_event() = 0;
+  virtual void check_valid_default_delay_parameters( const Dictionary& syn_params ) const = 0;
+
+  virtual std::unique_ptr< SecondaryEvent > get_secondary_event() = 0;
 
   virtual size_t get_syn_id() const = 0;
   virtual void set_syn_id( synindex syn_id ) = 0;
@@ -143,9 +145,9 @@ public:
   }
 
 protected:
-  std::string name_;                     //!< name of the ConnectorModel
-  bool default_delay_needs_check_;       //!< indicates whether the default delay must be checked
-  ConnectionModelProperties properties_; //!< connection properties
+  std::string name_;                      //!< name of the ConnectorModel
+  bool default_delay_needs_check_;        //!< indicates whether the default delay must be checked
+  ConnectionModelProperties properties_;  //!< connection properties
 };
 
 
@@ -157,11 +159,13 @@ private:
 
   ConnectionT default_connection_;
   size_t receptor_type_;
+  synindex syn_id_;
 
 public:
   GenericConnectorModel( const std::string name )
     : ConnectorModel( name, ConnectionT::properties )
     , receptor_type_( 0 )
+    , syn_id_( invalid_synindex )
   {
   }
 
@@ -170,6 +174,7 @@ public:
     , cp_( cm.cp_ )
     , default_connection_( cm.default_connection_ )
     , receptor_type_( cm.receptor_type_ )
+    , syn_id_( cm.syn_id_ )
   {
   }
 
@@ -177,16 +182,18 @@ public:
     Node& tgt,
     std::vector< ConnectorBase* >& hetconn,
     const synindex syn_id,
-    const DictionaryDatum& d,
+    const Dictionary& d,
     const double delay,
+    const double dendritic_delay,
+    const double axonal_delay,
     const double weight ) override;
 
   ConnectorModel* clone( std::string, synindex ) const override;
 
   void calibrate( const TimeConverter& tc ) override;
 
-  void get_status( DictionaryDatum& ) const override;
-  void set_status( const DictionaryDatum& ) override;
+  void get_status( Dictionary& ) const override;
+  void set_status( const Dictionary& ) override;
 
   typename ConnectionT::CommonPropertiesType const&
   get_common_properties() const override
@@ -197,9 +204,11 @@ public:
   size_t get_syn_id() const override;
   void set_syn_id( synindex syn_id ) override;
 
-  void check_synapse_params( const DictionaryDatum& syn_spec ) const override;
+  void check_synapse_params( const Dictionary& syn_spec ) const override;
 
-  SecondaryEvent*
+  void check_valid_default_delay_parameters( const Dictionary& syn_params ) const override;
+
+  std::unique_ptr< SecondaryEvent >
   get_secondary_event() override
   {
     return default_connection_.get_secondary_event();
@@ -213,16 +222,8 @@ public:
 
 private:
   void used_default_delay();
+};
 
-  void add_connection_( Node& src,
-    Node& tgt,
-    std::vector< ConnectorBase* >& hetconn,
-    const synindex syn_id,
-    ConnectionT& c,
-    const size_t receptor_type );
-
-}; // GenericConnectorModel
-
-} // namespace nest
+}  // namespace nest
 
 #endif /* #ifndef CONNECTOR_MODEL_H */

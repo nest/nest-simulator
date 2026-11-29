@@ -32,6 +32,7 @@
 
 // C++ includes:
 #include <cstdlib>
+#include <ranges>
 
 // Includes from libnestutil:
 #include "compose.hpp"
@@ -51,8 +52,6 @@
 #include "recording_backend_sionlib.h"
 #endif
 
-// Includes from sli:
-#include "dictutils.h"
 #include <string>
 
 namespace nest
@@ -70,10 +69,22 @@ IOManager::~IOManager()
 void
 IOManager::initialize( const bool adjust_number_of_threads_or_rng_only )
 {
+  // Backends kept across a change of the number of threads adapt to it here; backends registered below, or later by
+  // extension modules, are initialized on registration (see register_recording_backend()).
+  for ( const auto& it : recording_backends_ )
+  {
+    it.second->initialize();
+  }
+  for ( const auto& it : stimulation_backends_ )
+  {
+    it.second->initialize();
+  }
+
   if ( not adjust_number_of_threads_or_rng_only )
   {
     // Register backends again, since finalize cleans up
     // so backends from external modules are unloaded
+    assert( recording_backends_.empty() and stimulation_backends_.empty() );
     register_recording_backend< RecordingBackendASCII >( "ascii" );
     register_recording_backend< RecordingBackendMemory >( "memory" );
     register_recording_backend< RecordingBackendScreen >( "screen" );
@@ -84,32 +95,27 @@ IOManager::initialize( const bool adjust_number_of_threads_or_rng_only )
 #ifdef HAVE_SIONLIB
     register_recording_backend< RecordingBackendSIONlib >( "sionlib" );
 #endif
+    const auto recording_names = std::views::keys( recording_backends_ );
+    builtin_recording_backends_ = { recording_names.begin(), recording_names.end() };
+    const auto stimulation_names = std::views::keys( stimulation_backends_ );
+    builtin_stimulation_backends_ = { stimulation_names.begin(), stimulation_names.end() };
 
-    DictionaryDatum dict( new Dictionary );
+    Dictionary dict;
     // The properties data_path and data_prefix can be set via environment variables
     char* data_path = std::getenv( "NEST_DATA_PATH" );
     if ( data_path )
     {
-      ( *dict )[ names::data_path ] = std::string( data_path );
+      dict[ names::data_path ] = std::string( data_path );
     }
     char* data_prefix = std::getenv( "NEST_DATA_PREFIX" );
     if ( data_prefix )
     {
-      ( *dict )[ names::data_prefix ] = std::string( data_prefix );
+      dict[ names::data_prefix ] = std::string( data_prefix );
     }
 
     set_data_path_prefix_( dict );
 
     overwrite_files_ = false;
-  }
-
-  for ( const auto& it : recording_backends_ )
-  {
-    it.second->initialize();
-  }
-  for ( const auto& it : stimulation_backends_ )
-  {
-    it.second->initialize();
   }
 }
 
@@ -125,33 +131,44 @@ IOManager::finalize( const bool adjust_number_of_threads_or_rng_only )
     it.second->finalize();
   }
 
-  if ( not adjust_number_of_threads_or_rng_only )
-  {
-    for ( const auto& it : recording_backends_ )
-    {
-      delete it.second;
-    }
-    recording_backends_.clear();
+  // When only the number of threads changes, the backends of extension modules are removed as well, as
+  // ModuleManager::reinitialize_dynamic_modules() registers them again (#4013); the built-in ones are kept.
+  const std::set< std::string > none;
+  const auto& keep_recording = adjust_number_of_threads_or_rng_only ? builtin_recording_backends_ : none;
+  const auto& keep_stimulation = adjust_number_of_threads_or_rng_only ? builtin_stimulation_backends_ : none;
+  remove_backends_( recording_backends_, keep_recording );
+  remove_backends_( stimulation_backends_, keep_stimulation );
+}
 
-    for ( const auto& it : stimulation_backends_ )
+template < typename BackendT >
+void
+IOManager::remove_backends_( std::map< std::string, BackendT* >& backends, const std::set< std::string >& keep )
+{
+  for ( auto it = backends.begin(); it != backends.end(); )
+  {
+    if ( keep.contains( it->first ) )
     {
-      delete it.second;
+      ++it;
     }
-    stimulation_backends_.clear();
+    else
+    {
+      delete it->second;
+      it = backends.erase( it );
+    }
   }
 }
 
 void
-IOManager::set_data_path_prefix_( const DictionaryDatum& dict )
+IOManager::set_data_path_prefix_( const Dictionary& dict )
 {
   std::string tmp;
-  if ( updateValue< std::string >( dict, names::data_path, tmp ) )
+  if ( dict.update_value( names::data_path, tmp ) )
   {
     DIR* testdir = opendir( tmp.c_str() );
     if ( testdir )
     {
-      data_path_ = tmp;    // absolute path & directory exists
-      closedir( testdir ); // we only opened it to check it exists
+      data_path_ = tmp;     // absolute path & directory exists
+      closedir( testdir );  // we only opened it to check it exists
     }
     else
     {
@@ -170,11 +187,11 @@ IOManager::set_data_path_prefix_( const DictionaryDatum& dict )
         break;
       }
 
-      LOG( M_ERROR, "SetStatus", "Variable data_path not set: " + msg );
+      LOG( VerbosityLevel::ERROR, "SetStatus", "Variable data_path not set: " + msg );
     }
   }
 
-  if ( updateValue< std::string >( dict, names::data_prefix, tmp ) )
+  if ( dict.update_value( names::data_prefix, tmp ) )
   {
     if ( tmp.find( '/' ) == std::string::npos )
     {
@@ -182,53 +199,54 @@ IOManager::set_data_path_prefix_( const DictionaryDatum& dict )
     }
     else
     {
-      LOG( M_ERROR, "SetStatus", "Data prefix must not contain path elements." );
+      LOG( VerbosityLevel::ERROR, "SetStatus", "Data prefix must not contain path elements." );
     }
   }
 }
 
 void
-IOManager::set_recording_backend_status( std::string recording_backend, const DictionaryDatum& d )
+IOManager::set_recording_backend_status( std::string recording_backend, const Dictionary& d )
 {
   recording_backends_[ recording_backend ]->set_status( d );
 }
 
 void
-IOManager::set_status( const DictionaryDatum& d )
+IOManager::set_status( const Dictionary& d )
 {
   set_data_path_prefix_( d );
-  updateValue< bool >( d, names::overwrite_files, overwrite_files_ );
+
+  d.update_value( names::overwrite_files, overwrite_files_ );
 }
 
-DictionaryDatum
+Dictionary
 IOManager::get_recording_backend_status( std::string recording_backend )
 {
-  DictionaryDatum status( new Dictionary );
+  Dictionary status;
   recording_backends_[ recording_backend ]->get_status( status );
-  ( *status )[ names::element_type ] = "recording_backend";
+  status[ names::element_type ] = std::string( "recording_backend" );
   return status;
 }
 
 void
-IOManager::get_status( DictionaryDatum& d )
+IOManager::get_status( Dictionary& d )
 {
-  ( *d )[ names::data_path ] = data_path_;
-  ( *d )[ names::data_prefix ] = data_prefix_;
-  ( *d )[ names::overwrite_files ] = overwrite_files_;
+  d[ names::data_path ] = data_path_;
+  d[ names::data_prefix ] = data_prefix_;
+  d[ names::overwrite_files ] = overwrite_files_;
 
-  ArrayDatum recording_backends;
+  std::vector< std::string > recording_backends;
   for ( const auto& it : recording_backends_ )
   {
-    recording_backends.push_back( new LiteralDatum( it.first ) );
+    recording_backends.push_back( it.first );
   }
-  ( *d )[ names::recording_backends ] = recording_backends;
+  d[ names::recording_backends ] = recording_backends;
 
-  ArrayDatum stimulation_backends;
+  std::vector< std::string > stimulation_backends;
   for ( const auto& it : stimulation_backends_ )
   {
-    stimulation_backends.push_back( new LiteralDatum( it.first ) );
+    stimulation_backends.push_back( it.first );
   }
-  ( *d )[ names::stimulation_backends ] = stimulation_backends;
+  d[ names::stimulation_backends ] = stimulation_backends;
 }
 
 void
@@ -293,21 +311,19 @@ IOManager::cleanup()
 }
 
 bool
-IOManager::is_valid_recording_backend( const Name backend_name ) const
+IOManager::is_valid_recording_backend( const std::string& backend_name ) const
 {
-  auto backend = recording_backends_.find( backend_name );
-  return backend != recording_backends_.end();
+  return recording_backends_.find( backend_name ) != recording_backends_.end();
 }
 
 bool
-IOManager::is_valid_stimulation_backend( const Name backend_name ) const
+IOManager::is_valid_stimulation_backend( const std::string& backend_name ) const
 {
-  auto backend = stimulation_backends_.find( backend_name );
-  return backend != stimulation_backends_.end();
+  return stimulation_backends_.find( backend_name ) != stimulation_backends_.end();
 }
 
 void
-IOManager::write( const Name backend_name,
+IOManager::write( const std::string& backend_name,
   const RecordingDevice& device,
   const Event& event,
   const std::vector< double >& double_values,
@@ -317,7 +333,7 @@ IOManager::write( const Name backend_name,
 }
 
 void
-IOManager::enroll_recorder( const Name backend_name, const RecordingDevice& device, const DictionaryDatum& params )
+IOManager::enroll_recorder( const std::string& backend_name, const RecordingDevice& device, const Dictionary& params )
 {
   for ( auto& it : recording_backends_ )
   {
@@ -333,14 +349,14 @@ IOManager::enroll_recorder( const Name backend_name, const RecordingDevice& devi
 }
 
 void
-nest::IOManager::enroll_stimulator( const Name backend_name, StimulationDevice& device, const DictionaryDatum& params )
+IOManager::enroll_stimulator( const std::string& backend_name, StimulationDevice& device, const Dictionary& params )
 {
-
-  if ( not is_valid_stimulation_backend( backend_name ) and not backend_name.toString().empty() )
+  if ( not is_valid_stimulation_backend( backend_name ) and not backend_name.empty() )
   {
     return;
   }
-  if ( backend_name.toString().empty() )
+
+  if ( backend_name.empty() )
   {
     for ( auto& it : stimulation_backends_ )
     {
@@ -364,32 +380,32 @@ nest::IOManager::enroll_stimulator( const Name backend_name, StimulationDevice& 
 }
 
 void
-IOManager::set_recording_value_names( const Name backend_name,
+IOManager::set_recording_value_names( const std::string& backend_name,
   const RecordingDevice& device,
-  const std::vector< Name >& double_value_names,
-  const std::vector< Name >& long_value_names )
+  const std::vector< std::string >& double_value_names,
+  const std::vector< std::string >& long_value_names )
 {
   recording_backends_[ backend_name ]->set_value_names( device, double_value_names, long_value_names );
 }
 
 void
-IOManager::check_recording_backend_device_status( const Name backend_name, const DictionaryDatum& params )
+IOManager::check_recording_backend_device_status( const std::string& backend_name, const Dictionary& params )
 {
   recording_backends_[ backend_name ]->check_device_status( params );
 }
 
 void
-IOManager::get_recording_backend_device_defaults( const Name backend_name, DictionaryDatum& params )
+IOManager::get_recording_backend_device_defaults( const std::string& backend_name, Dictionary& params )
 {
   recording_backends_[ backend_name ]->get_device_defaults( params );
 }
 
 void
-IOManager::get_recording_backend_device_status( const Name backend_name,
+IOManager::get_recording_backend_device_status( const std::string& backend_name,
   const RecordingDevice& device,
-  DictionaryDatum& d )
+  Dictionary& d )
 {
   recording_backends_[ backend_name ]->get_device_status( device, d );
 }
 
-} // namespace nest
+}  // namespace nest

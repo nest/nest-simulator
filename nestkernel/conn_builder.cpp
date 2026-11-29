@@ -28,27 +28,27 @@
 // Includes from nestkernel:
 #include "conn_builder_impl.h"
 #include "conn_parameter.h"
+#include "connection.h"
 #include "connection_manager.h"
+#include "delay_types.h"
 #include "exceptions.h"
 #include "kernel_manager.h"
 #include "nest_names.h"
 #include "node.h"
+#include "target_identifier.h"
 #include "vp_manager_impl.h"
-
-// Includes from sli:
-#include "dict.h"
-#include "fdstream.h"
-#include "name.h"
 
 // Includes from C++:
 #include <algorithm>
 
 
-nest::ConnBuilder::ConnBuilder( const std::string& primary_rule,
+namespace nest
+{
+ConnBuilder::ConnBuilder( const std::string& primary_rule,
   NodeCollectionPTR sources,
   NodeCollectionPTR targets,
-  const DictionaryDatum& conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : third_in_builder_( nullptr )
   , third_out_builder_( nullptr )
   , primary_builder_( kernel().connection_manager.get_conn_builder( primary_rule,
@@ -60,35 +60,35 @@ nest::ConnBuilder::ConnBuilder( const std::string& primary_rule,
 {
 }
 
-nest::ConnBuilder::ConnBuilder( const std::string& primary_rule,
+ConnBuilder::ConnBuilder( const std::string& primary_rule,
   const std::string& third_rule,
   NodeCollectionPTR sources,
   NodeCollectionPTR targets,
   NodeCollectionPTR third,
-  const DictionaryDatum& conn_spec,
-  const DictionaryDatum& third_conn_spec,
-  const std::map< Name, std::vector< DictionaryDatum > >& syn_specs )
+  const Dictionary& conn_spec,
+  const Dictionary& third_conn_spec,
+  const std::map< std::string, std::vector< Dictionary > >& syn_specs )
   : third_in_builder_( new ThirdInBuilder( sources,
-    third,
-    third_conn_spec,
-    const_cast< std::map< Name, std::vector< DictionaryDatum > >& >( syn_specs )[ names::third_in ] ) )
+      third,
+      third_conn_spec,
+      const_cast< std::map< std::string, std::vector< Dictionary > >& >( syn_specs )[ names::third_in ] ) )
   , third_out_builder_( kernel().connection_manager.get_third_conn_builder( third_rule,
       third,
       targets,
       third_in_builder_,
       third_conn_spec,
       // const_cast here seems required, clang complains otherwise; try to clean up when Datums disappear
-      const_cast< std::map< Name, std::vector< DictionaryDatum > >& >( syn_specs )[ names::third_out ] ) )
+      const_cast< std::map< std::string, std::vector< Dictionary > >& >( syn_specs )[ names::third_out ] ) )
   , primary_builder_( kernel().connection_manager.get_conn_builder( primary_rule,
       sources,
       targets,
       third_out_builder_,
       conn_spec,
-      const_cast< std::map< Name, std::vector< DictionaryDatum > >& >( syn_specs )[ names::primary ] ) )
+      const_cast< std::map< std::string, std::vector< Dictionary > >& >( syn_specs )[ names::primary ] ) )
 {
 }
 
-nest::ConnBuilder::~ConnBuilder()
+ConnBuilder::~ConnBuilder()
 {
   delete primary_builder_;
   delete third_in_builder_;
@@ -96,9 +96,9 @@ nest::ConnBuilder::~ConnBuilder()
 }
 
 void
-nest::ConnBuilder::connect()
+ConnBuilder::connect()
 {
-  primary_builder_->connect(); // triggers third_out_builder_
+  primary_builder_->connect();  // triggers third_out_builder_
   if ( third_in_builder_ )
   {
     third_in_builder_->connect();
@@ -106,7 +106,7 @@ nest::ConnBuilder::connect()
 }
 
 void
-nest::ConnBuilder::disconnect()
+ConnBuilder::disconnect()
 {
   if ( third_out_builder_ )
   {
@@ -116,11 +116,11 @@ nest::ConnBuilder::disconnect()
 }
 
 
-nest::BipartiteConnBuilder::BipartiteConnBuilder( NodeCollectionPTR sources,
+BipartiteConnBuilder::BipartiteConnBuilder( NodeCollectionPTR sources,
   NodeCollectionPTR targets,
   ThirdOutBuilder* third_out,
-  const DictionaryDatum& conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : sources_( sources )
   , targets_( targets )
   , third_out_( third_out )
@@ -136,9 +136,9 @@ nest::BipartiteConnBuilder::BipartiteConnBuilder( NodeCollectionPTR sources,
   // We only read a subset of rule-related parameters here. The property 'rule'
   // has already been taken care of in ConnectionManager::get_conn_builder() and
   // rule-specific parameters are handled by the subclass constructors.
-  updateValue< bool >( conn_spec, names::allow_autapses, allow_autapses_ );
-  updateValue< bool >( conn_spec, names::allow_multapses, allow_multapses_ );
-  updateValue< bool >( conn_spec, names::make_symmetric, make_symmetric_ );
+  conn_spec.update_value< bool >( names::allow_autapses, allow_autapses_ );
+  conn_spec.update_value< bool >( names::allow_multapses, allow_multapses_ );
+  conn_spec.update_value< bool >( names::make_symmetric, make_symmetric_ );
 
   if ( make_symmetric_ and third_out_ )
   {
@@ -146,33 +146,40 @@ nest::BipartiteConnBuilder::BipartiteConnBuilder( NodeCollectionPTR sources,
   }
 
   // Synapse-specific parameters that should be skipped when we set default synapse parameters
-  skip_syn_params_ = {
-    names::weight, names::delay, names::min_delay, names::max_delay, names::num_connections, names::synapse_model
-  };
+  skip_syn_params_ = { names::weight,
+    names::delay,
+    names::dendritic_delay,
+    names::axonal_delay,
+    names::min_delay,
+    names::max_delay,
+    names::num_connections,
+    names::synapse_model };
 
   default_weight_.resize( syn_specs.size() );
   default_delay_.resize( syn_specs.size() );
-  default_weight_and_delay_.resize( syn_specs.size() );
+  default_dendritic_delay_.resize( syn_specs.size() );
+  default_axonal_delay_.resize( syn_specs.size() );
   weights_.resize( syn_specs.size() );
   delays_.resize( syn_specs.size() );
+  dendritic_delays_.resize( syn_specs.size() );
+  axonal_delays_.resize( syn_specs.size() );
   synapse_params_.resize( syn_specs.size() );
   synapse_model_id_.resize( syn_specs.size() );
-  synapse_model_id_[ 0 ] = kernel().model_manager.get_synapse_model_id( "static_synapse" );
   param_dicts_.resize( syn_specs.size() );
 
   // loop through vector of synapse dictionaries, and set synapse parameters
   for ( size_t synapse_indx = 0; synapse_indx < syn_specs.size(); ++synapse_indx )
   {
-    auto syn_params = syn_specs[ synapse_indx ];
+    auto& syn_params = syn_specs[ synapse_indx ];
 
     set_synapse_model_( syn_params, synapse_indx );
-    set_default_weight_or_delay_( syn_params, synapse_indx );
+    set_default_weight_or_delays_( syn_params, synapse_indx );
 
-    DictionaryDatum syn_defaults = kernel().model_manager.get_connector_defaults( synapse_model_id_[ synapse_indx ] );
+    Dictionary syn_defaults = kernel().model_manager.get_connector_defaults( synapse_model_id_[ synapse_indx ] );
 
 #ifdef HAVE_MUSIC
     // We allow music_channel as alias for receptor_type during connection setup
-    ( *syn_defaults )[ names::music_channel ] = 0;
+    syn_defaults[ names::music_channel ] = 0;
 #endif
 
     set_synapse_params( syn_defaults, syn_params, synapse_indx );
@@ -186,6 +193,8 @@ nest::BipartiteConnBuilder::BipartiteConnBuilder( NodeCollectionPTR sources,
   {
     reset_weights_();
     reset_delays_();
+    reset_dendritic_delays_();
+    reset_axonal_delays_();
 
     for ( auto params : synapse_params_ )
     {
@@ -202,7 +211,7 @@ nest::BipartiteConnBuilder::BipartiteConnBuilder( NodeCollectionPTR sources,
   }
 }
 
-nest::BipartiteConnBuilder::~BipartiteConnBuilder()
+BipartiteConnBuilder::~BipartiteConnBuilder()
 {
   for ( auto weight : weights_ )
   {
@@ -210,6 +219,16 @@ nest::BipartiteConnBuilder::~BipartiteConnBuilder()
   }
 
   for ( auto delay : delays_ )
+  {
+    delete delay;
+  }
+
+  for ( auto delay : dendritic_delays_ )
+  {
+    delete delay;
+  }
+
+  for ( auto delay : axonal_delays_ )
   {
     delete delay;
   }
@@ -224,7 +243,7 @@ nest::BipartiteConnBuilder::~BipartiteConnBuilder()
 }
 
 bool
-nest::BipartiteConnBuilder::change_connected_synaptic_elements( size_t snode_id,
+BipartiteConnBuilder::change_connected_synaptic_elements( size_t snode_id,
   size_t tnode_id,
   const size_t tid,
   int update )
@@ -270,7 +289,7 @@ nest::BipartiteConnBuilder::change_connected_synaptic_elements( size_t snode_id,
 }
 
 void
-nest::BipartiteConnBuilder::connect()
+BipartiteConnBuilder::connect()
 {
   // We test here, and not in the ConnBuilder constructor, so the derived
   // classes are fully constructed when the test is executed
@@ -311,6 +330,8 @@ nest::BipartiteConnBuilder::connect()
       // call reset on all parameters
       reset_weights_();
       reset_delays_();
+      reset_dendritic_delays_();
+      reset_axonal_delays_();
 
       for ( auto params : synapse_params_ )
       {
@@ -322,21 +343,21 @@ nest::BipartiteConnBuilder::connect()
 
       std::swap( sources_, targets_ );
       connect_();
-      std::swap( sources_, targets_ ); // re-establish original state
+      std::swap( sources_, targets_ );  // re-establish original state
     }
   }
   // check if any exceptions have been raised
-  for ( size_t tid = 0; tid < kernel().vp_manager.get_num_threads(); ++tid )
+  for ( auto eptr : exceptions_raised_ )
   {
-    if ( exceptions_raised_.at( tid ).get() )
+    if ( eptr )
     {
-      throw WrappedThreadException( *( exceptions_raised_.at( tid ) ) );
+      std::rethrow_exception( eptr );
     }
   }
 }
 
 void
-nest::BipartiteConnBuilder::disconnect()
+BipartiteConnBuilder::disconnect()
 {
   if ( use_structural_plasticity_ )
   {
@@ -348,17 +369,17 @@ nest::BipartiteConnBuilder::disconnect()
   }
 
   // check if any exceptions have been raised
-  for ( size_t tid = 0; tid < kernel().vp_manager.get_num_threads(); ++tid )
+  for ( auto eptr : exceptions_raised_ )
   {
-    if ( exceptions_raised_.at( tid ).get() )
+    if ( eptr )
     {
-      throw WrappedThreadException( *( exceptions_raised_.at( tid ) ) );
+      std::rethrow_exception( eptr );
     }
   }
 }
 
 void
-nest::BipartiteConnBuilder::update_param_dict_( size_t snode_id,
+BipartiteConnBuilder::update_param_dict_( size_t snode_id,
   Node& target,
   size_t target_thread,
   RngPtr rng,
@@ -370,23 +391,19 @@ nest::BipartiteConnBuilder::update_param_dict_( size_t snode_id,
   {
     if ( synapse_parameter.second->provides_long() )
     {
-      // change value of dictionary entry without allocating new datum
-      IntegerDatum* id = static_cast< IntegerDatum* >(
-        ( ( *param_dicts_[ synapse_indx ][ target_thread ] )[ synapse_parameter.first ] ).datum() );
-      ( *id ) = synapse_parameter.second->value_int( target_thread, rng, snode_id, &target );
+      param_dicts_[ synapse_indx ][ target_thread ][ synapse_parameter.first ] =
+        synapse_parameter.second->value_int( target_thread, rng, snode_id, &target );
     }
     else
     {
-      // change value of dictionary entry without allocating new datum
-      DoubleDatum* dd = static_cast< DoubleDatum* >(
-        ( ( *param_dicts_[ synapse_indx ][ target_thread ] )[ synapse_parameter.first ] ).datum() );
-      ( *dd ) = synapse_parameter.second->value_double( target_thread, rng, snode_id, &target );
+      param_dicts_[ synapse_indx ][ target_thread ][ synapse_parameter.first ] =
+        synapse_parameter.second->value_double( target_thread, rng, snode_id, &target );
     }
   }
 }
 
 void
-nest::BipartiteConnBuilder::single_connect_( size_t snode_id, Node& target, size_t target_thread, RngPtr rng )
+BipartiteConnBuilder::single_connect_( size_t snode_id, Node& target, size_t target_thread, RngPtr rng )
 {
   if ( this->requires_proxies() and not target.has_proxies() )
   {
@@ -397,45 +414,37 @@ nest::BipartiteConnBuilder::single_connect_( size_t snode_id, Node& target, size
   {
     update_param_dict_( snode_id, target, target_thread, rng, synapse_indx );
 
-    if ( default_weight_and_delay_[ synapse_indx ] )
+    double delay = numerics::nan;
+    double dendritic_delay = numerics::nan;
+    double axonal_delay = numerics::nan;
+    double weight = numerics::nan;
+
+    if ( not default_delay_[ synapse_indx ] )
     {
-      kernel().connection_manager.connect( snode_id,
-        &target,
-        target_thread,
-        synapse_model_id_[ synapse_indx ],
-        param_dicts_[ synapse_indx ][ target_thread ] );
+      delay = delays_[ synapse_indx ]->value_double( target_thread, rng, snode_id, &target );
     }
-    else if ( default_weight_[ synapse_indx ] )
+    if ( not default_dendritic_delay_[ synapse_indx ] )
     {
-      kernel().connection_manager.connect( snode_id,
-        &target,
-        target_thread,
-        synapse_model_id_[ synapse_indx ],
-        param_dicts_[ synapse_indx ][ target_thread ],
-        delays_[ synapse_indx ]->value_double( target_thread, rng, snode_id, &target ) );
+      dendritic_delay = dendritic_delays_[ synapse_indx ]->value_double( target_thread, rng, snode_id, &target );
     }
-    else if ( default_delay_[ synapse_indx ] )
+    if ( not default_axonal_delay_[ synapse_indx ] )
     {
-      kernel().connection_manager.connect( snode_id,
-        &target,
-        target_thread,
-        synapse_model_id_[ synapse_indx ],
-        param_dicts_[ synapse_indx ][ target_thread ],
-        numerics::nan,
-        weights_[ synapse_indx ]->value_double( target_thread, rng, snode_id, &target ) );
+      axonal_delay = axonal_delays_[ synapse_indx ]->value_double( target_thread, rng, snode_id, &target );
     }
-    else
+    if ( not default_weight_[ synapse_indx ] )
     {
-      const double delay = delays_[ synapse_indx ]->value_double( target_thread, rng, snode_id, &target );
-      const double weight = weights_[ synapse_indx ]->value_double( target_thread, rng, snode_id, &target );
-      kernel().connection_manager.connect( snode_id,
-        &target,
-        target_thread,
-        synapse_model_id_[ synapse_indx ],
-        param_dicts_[ synapse_indx ][ target_thread ],
-        delay,
-        weight );
+      weight = weights_[ synapse_indx ]->value_double( target_thread, rng, snode_id, &target );
     }
+
+    kernel().connection_manager.connect( snode_id,
+      &target,
+      target_thread,
+      synapse_model_id_[ synapse_indx ],
+      param_dicts_[ synapse_indx ][ target_thread ],
+      delay,
+      dendritic_delay,
+      axonal_delay,
+      weight );
   }
 
   // We connect third-party only once per source-target pair, not per collocated synapse type
@@ -446,7 +455,7 @@ nest::BipartiteConnBuilder::single_connect_( size_t snode_id, Node& target, size
 }
 
 void
-nest::BipartiteConnBuilder::set_synaptic_element_names( const std::string& pre_name, const std::string& post_name )
+BipartiteConnBuilder::set_synaptic_element_names( const std::string& pre_name, const std::string& post_name )
 {
   if ( pre_name.empty() or post_name.empty() )
   {
@@ -460,7 +469,7 @@ nest::BipartiteConnBuilder::set_synaptic_element_names( const std::string& pre_n
 }
 
 bool
-nest::BipartiteConnBuilder::all_parameters_scalar_() const
+BipartiteConnBuilder::all_parameters_scalar_() const
 {
   bool all_scalar = true;
 
@@ -480,6 +489,22 @@ nest::BipartiteConnBuilder::all_parameters_scalar_() const
     }
   }
 
+  for ( auto delay : dendritic_delays_ )
+  {
+    if ( delay )
+    {
+      all_scalar = all_scalar and delay->is_scalar();
+    }
+  }
+
+  for ( auto delay : axonal_delays_ )
+  {
+    if ( delay )
+    {
+      all_scalar = all_scalar and delay->is_scalar();
+    }
+  }
+
   for ( auto params : synapse_params_ )
   {
     for ( auto synapse_parameter : params )
@@ -492,20 +517,18 @@ nest::BipartiteConnBuilder::all_parameters_scalar_() const
 }
 
 bool
-nest::BipartiteConnBuilder::loop_over_targets_() const
+BipartiteConnBuilder::loop_over_targets_() const
 {
   return targets_->size() < kernel().node_manager.size() or not targets_->is_range()
     or parameters_requiring_skipping_.size() > 0;
 }
 
 void
-nest::BipartiteConnBuilder::set_synapse_model_( DictionaryDatum syn_params, size_t synapse_indx )
+BipartiteConnBuilder::set_synapse_model_( const Dictionary& syn_params, size_t synapse_indx )
 {
-  if ( not syn_params->known( names::synapse_model ) )
-  {
-    throw BadProperty( "Synapse spec must contain synapse model." );
-  }
-  const std::string syn_name = ( *syn_params )[ names::synapse_model ];
+  const std::string syn_name = syn_params.known( names::synapse_model )
+    ? syn_params.get< std::string >( names::synapse_model )
+    : std::string( "static_synapse" );
 
   // The following call will throw "UnknownSynapseType" if syn_name is not naming a known model
   const size_t synapse_model_id = kernel().model_manager.get_synapse_model_id( syn_name );
@@ -517,58 +540,75 @@ nest::BipartiteConnBuilder::set_synapse_model_( DictionaryDatum syn_params, size
 }
 
 void
-nest::BipartiteConnBuilder::set_default_weight_or_delay_( DictionaryDatum syn_params, size_t synapse_indx )
+BipartiteConnBuilder::set_default_weight_or_delays_( const Dictionary& syn_params, size_t synapse_indx )
 {
-  DictionaryDatum syn_defaults = kernel().model_manager.get_connector_defaults( synapse_model_id_[ synapse_indx ] );
+  Dictionary syn_defaults = kernel().model_manager.get_connector_defaults( synapse_model_id_[ synapse_indx ] );
 
-  // All synapse models have the possibility to set the delay (see SynIdDelay), but some have
+  // All synapse models have the possibility to set the delay, but some have
   // homogeneous weights, hence it should be possible to set the delay without the weight.
-  default_weight_[ synapse_indx ] = not syn_params->known( names::weight );
+  default_weight_[ synapse_indx ] = not syn_params.known( names::weight );
 
-  default_delay_[ synapse_indx ] = not syn_params->known( names::delay );
+  // Based on the synapse type, it must not be allowed to specify either the total delay or axonal or dendritic delay.
+  kernel().model_manager.check_valid_default_delay_parameters( synapse_model_id_[ synapse_indx ], syn_params );
 
-  // If neither weight nor delay are given in the dict, we handle this separately. Important for
-  // hom_w synapses, on which weight cannot be set. However, we use default weight and delay for
-  // _all_ types of synapses.
-  default_weight_and_delay_[ synapse_indx ] = ( default_weight_[ synapse_indx ] and default_delay_[ synapse_indx ] );
+  default_delay_[ synapse_indx ] = not syn_params.known( names::delay );
+  default_dendritic_delay_[ synapse_indx ] = not syn_params.known( names::dendritic_delay );
+  default_axonal_delay_[ synapse_indx ] = not syn_params.known( names::axonal_delay );
 
-  if ( not default_weight_and_delay_[ synapse_indx ] )
+  // If neither weight nor delay are given in the dict, we handle this separately. Important for hom_w synapses, on
+  // which weight cannot be set. However, we use default weight and delay for _all_ types of synapses.
+  if ( not( default_weight_[ synapse_indx ] and default_delay_[ synapse_indx ] ) )
   {
-    weights_[ synapse_indx ] = syn_params->known( names::weight )
-      ? ConnParameter::create( ( *syn_params )[ names::weight ], kernel().vp_manager.get_num_threads() )
-      : ConnParameter::create( ( *syn_defaults )[ names::weight ], kernel().vp_manager.get_num_threads() );
+    weights_[ synapse_indx ] = syn_params.known( names::weight )
+      ? ConnParameter::create( syn_params.at( names::weight ), kernel().vp_manager.get_num_threads() )
+      : ConnParameter::create( syn_defaults[ names::weight ], kernel().vp_manager.get_num_threads() );
     register_parameters_requiring_skipping_( *weights_[ synapse_indx ] );
 
-    delays_[ synapse_indx ] = syn_params->known( names::delay )
-      ? ConnParameter::create( ( *syn_params )[ names::delay ], kernel().vp_manager.get_num_threads() )
-      : ConnParameter::create( ( *syn_defaults )[ names::delay ], kernel().vp_manager.get_num_threads() );
+    delays_[ synapse_indx ] = syn_params.known( names::delay )
+      ? ConnParameter::create( syn_params.at( names::delay ), kernel().vp_manager.get_num_threads() )
+      : ConnParameter::create( syn_defaults[ names::delay ], kernel().vp_manager.get_num_threads() );
   }
   else if ( default_weight_[ synapse_indx ] )
   {
-    delays_[ synapse_indx ] = syn_params->known( names::delay )
-      ? ConnParameter::create( ( *syn_params )[ names::delay ], kernel().vp_manager.get_num_threads() )
-      : ConnParameter::create( ( *syn_defaults )[ names::delay ], kernel().vp_manager.get_num_threads() );
+    delays_[ synapse_indx ] = syn_params.known( names::delay )
+      ? ConnParameter::create( syn_params.at( names::delay ), kernel().vp_manager.get_num_threads() )
+      : ConnParameter::create( syn_defaults[ names::delay ], kernel().vp_manager.get_num_threads() );
   }
   register_parameters_requiring_skipping_( *delays_[ synapse_indx ] );
+
+  if ( not default_dendritic_delay_[ synapse_indx ] )
+  {
+    dendritic_delays_[ synapse_indx ] = syn_params.known( names::dendritic_delay )
+      ? ConnParameter::create( ( *syn_params )[ names::dendritic_delay ], kernel().vp_manager.get_num_threads() )
+      : ConnParameter::create( ( *syn_defaults )[ names::dendritic_delay ], kernel().vp_manager.get_num_threads() );
+    register_parameters_requiring_skipping_( *dendritic_delays_[ synapse_indx ] );
+  }
+
+  if ( not default_axonal_delay_[ synapse_indx ] )
+  {
+    axonal_delays_[ synapse_indx ] = syn_params.known( names::axonal_delay )
+      ? ConnParameter::create( ( *syn_params )[ names::axonal_delay ], kernel().vp_manager.get_num_threads() )
+      : ConnParameter::create( ( *syn_defaults )[ names::axonal_delay ], kernel().vp_manager.get_num_threads() );
+    register_parameters_requiring_skipping_( *axonal_delays_[ synapse_indx ] );
+  }
 }
 
 void
-nest::BipartiteConnBuilder::set_synapse_params( DictionaryDatum syn_defaults,
-  DictionaryDatum syn_params,
+BipartiteConnBuilder::set_synapse_params( const Dictionary& syn_defaults,
+  const Dictionary& syn_params,
   size_t synapse_indx )
 {
-  for ( Dictionary::const_iterator default_it = syn_defaults->begin(); default_it != syn_defaults->end(); ++default_it )
+  for ( [[maybe_unused]] const auto& [ param_name, unused ] : syn_defaults )
   {
-    const Name param_name = default_it->first;
     if ( skip_syn_params_.find( param_name ) != skip_syn_params_.end() )
     {
-      continue; // weight, delay or other not-settable parameter
+      continue;  // weight, delay or other not-settable parameter
     }
 
-    if ( syn_params->known( param_name ) )
+    if ( syn_params.known( param_name ) )
     {
       synapse_params_[ synapse_indx ][ param_name ] =
-        ConnParameter::create( ( *syn_params )[ param_name ], kernel().vp_manager.get_num_threads() );
+        ConnParameter::create( syn_params.at( param_name ), kernel().vp_manager.get_num_threads() );
       register_parameters_requiring_skipping_( *synapse_params_[ synapse_indx ][ param_name ] );
     }
   }
@@ -577,57 +617,64 @@ nest::BipartiteConnBuilder::set_synapse_params( DictionaryDatum syn_defaults,
   // create it here once to avoid re-creating the object over and over again.
   for ( size_t tid = 0; tid < kernel().vp_manager.get_num_threads(); ++tid )
   {
-    param_dicts_[ synapse_indx ].push_back( new Dictionary() );
+    param_dicts_[ synapse_indx ].emplace_back();
 
     for ( auto param : synapse_params_[ synapse_indx ] )
     {
       if ( param.second->provides_long() )
       {
-        ( *param_dicts_[ synapse_indx ][ tid ] )[ param.first ] = Token( new IntegerDatum( 0 ) );
+        param_dicts_[ synapse_indx ][ tid ][ param.first ] = 0;
       }
       else
       {
-        ( *param_dicts_[ synapse_indx ][ tid ] )[ param.first ] = Token( new DoubleDatum( 0.0 ) );
+        param_dicts_[ synapse_indx ][ tid ][ param.first ] = 0.0;
       }
     }
   }
 }
 
 void
-nest::BipartiteConnBuilder::set_structural_plasticity_parameters( std::vector< DictionaryDatum > syn_specs )
+BipartiteConnBuilder::set_structural_plasticity_parameters( const std::vector< Dictionary >& syn_specs )
 {
+  // We must check here if any syn_spec provided contains sp-related parameters
   bool have_structural_plasticity_parameters = false;
   for ( auto& syn_spec : syn_specs )
   {
-    if ( syn_spec->known( names::pre_synaptic_element ) or syn_spec->known( names::post_synaptic_element ) )
+    if ( syn_spec.known( names::pre_synaptic_element ) or syn_spec.known( names::post_synaptic_element ) )
     {
       have_structural_plasticity_parameters = true;
     }
   }
-
   if ( not have_structural_plasticity_parameters )
   {
     return;
   }
 
+  // We now know that we have SP-parameters and can perform SP-specific checks and operations
   if ( syn_specs.size() > 1 )
   {
     throw KernelException( "Structural plasticity can only be used with a single syn_spec." );
   }
 
-  const DictionaryDatum syn_spec = syn_specs[ 0 ];
-  if ( syn_spec->known( names::pre_synaptic_element ) xor syn_spec->known( names::post_synaptic_element ) )
+  // We know now that we only have a single syn spec and work with that in what follows.
+  // We take a reference to avoid copying. This also ensures that access to the dictionary
+  // elements is properly registered in the actual dictionary passed in from the Python level.
+  const Dictionary& syn_spec = syn_specs[ 0 ];
+
+  // != is the correct way to express exclusive or in C ++."xor" is bitwise.
+  if ( syn_spec.known( names::pre_synaptic_element ) != syn_spec.known( names::post_synaptic_element ) )
   {
     throw BadProperty( "Structural plasticity requires both a pre- and postsynaptic element." );
   }
 
-  pre_synaptic_element_name_ = getValue< std::string >( syn_spec, names::pre_synaptic_element );
-  post_synaptic_element_name_ = getValue< std::string >( syn_spec, names::post_synaptic_element );
+  pre_synaptic_element_name_ = syn_spec.get< std::string >( names::pre_synaptic_element );
+  post_synaptic_element_name_ = syn_spec.get< std::string >( names::post_synaptic_element );
+
   use_structural_plasticity_ = true;
 }
 
 void
-nest::BipartiteConnBuilder::reset_weights_()
+BipartiteConnBuilder::reset_weights_()
 {
   for ( auto weight : weights_ )
   {
@@ -639,7 +686,7 @@ nest::BipartiteConnBuilder::reset_weights_()
 }
 
 void
-nest::BipartiteConnBuilder::reset_delays_()
+BipartiteConnBuilder::reset_delays_()
 {
   for ( auto delay : delays_ )
   {
@@ -650,10 +697,34 @@ nest::BipartiteConnBuilder::reset_delays_()
   }
 }
 
-nest::ThirdInBuilder::ThirdInBuilder( NodeCollectionPTR sources,
+void
+BipartiteConnBuilder::reset_dendritic_delays_()
+{
+  for ( auto delay : dendritic_delays_ )
+  {
+    if ( delay )
+    {
+      delay->reset();
+    }
+  }
+}
+
+void
+BipartiteConnBuilder::reset_axonal_delays_()
+{
+  for ( auto delay : axonal_delays_ )
+  {
+    if ( delay )
+    {
+      delay->reset();
+    }
+  }
+}
+
+ThirdInBuilder::ThirdInBuilder( NodeCollectionPTR sources,
   NodeCollectionPTR third,
-  const DictionaryDatum& third_conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& third_conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : BipartiteConnBuilder( sources, third, nullptr, third_conn_spec, syn_specs )
   , source_third_gids_( kernel().vp_manager.get_num_threads(), nullptr )
   , source_third_counts_( kernel().vp_manager.get_num_threads(), nullptr )
@@ -666,7 +737,7 @@ nest::ThirdInBuilder::ThirdInBuilder( NodeCollectionPTR sources,
   }
 }
 
-nest::ThirdInBuilder::~ThirdInBuilder()
+ThirdInBuilder::~ThirdInBuilder()
 {
 #pragma omp parallel
   {
@@ -677,7 +748,7 @@ nest::ThirdInBuilder::~ThirdInBuilder()
 }
 
 void
-nest::ThirdInBuilder::register_connection( size_t primary_source_id, size_t third_node_id )
+ThirdInBuilder::register_connection( size_t primary_source_id, size_t third_node_id )
 {
   const size_t tid = kernel().vp_manager.get_thread_id();
   const auto third_node_rank =
@@ -687,7 +758,7 @@ nest::ThirdInBuilder::register_connection( size_t primary_source_id, size_t thir
 }
 
 void
-nest::ThirdInBuilder::connect_()
+ThirdInBuilder::connect_()
 {
   kernel().vp_manager.assert_single_threaded();
 
@@ -704,7 +775,7 @@ nest::ThirdInBuilder::connect_()
   }
 
   // now find global maximum; for simplicity, we will use this to configure buffers
-  std::vector< long > max_stc( num_ranks ); // MPIManager does not support size_t
+  std::vector< long > max_stc( num_ranks );  // MPIManager does not support size_t
   max_stc[ kernel().mpi_manager.get_rank() ] =
     *std::max_element( source_third_per_rank.begin(), source_third_per_rank.end() );
   kernel().mpi_manager.communicate( max_stc );
@@ -719,7 +790,7 @@ nest::ThirdInBuilder::connect_()
   const size_t slots_per_rank = 2 * global_max_stc;
 
   // send buffer for third rank-third gid pairs
-  std::vector< size_t > send_stg( num_ranks * slots_per_rank, 0 ); // send buffer
+  std::vector< size_t > send_stg( num_ranks * slots_per_rank, 0 );  // send buffer
 
   // vector mapping destination rank to next entry in send_stg to write to
   // initialization based on example in https://en.cppreference.com/w/cpp/iterator/back_insert_iterator
@@ -734,7 +805,7 @@ nest::ThirdInBuilder::connect_()
     for ( auto& stg : *stgp )
     {
       const auto ix = rank_idx[ stg.third_rank ];
-      send_stg[ ix ] = stg.third_gid; // write third gid first because we need to look at it first below
+      send_stg[ ix ] = stg.third_gid;  // write third gid first because we need to look at it first below
       send_stg[ ix + 1 ] = stg.source_gid;
       rank_idx[ stg.third_rank ] += 2;
     }
@@ -779,21 +850,21 @@ nest::ThirdInBuilder::connect_()
   }
 }
 
-nest::ThirdOutBuilder::ThirdOutBuilder( const NodeCollectionPTR third,
+ThirdOutBuilder::ThirdOutBuilder( const NodeCollectionPTR third,
   const NodeCollectionPTR targets,
   ThirdInBuilder* third_in,
-  const DictionaryDatum& third_conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& third_conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : BipartiteConnBuilder( third, targets, nullptr, third_conn_spec, syn_specs )
   , third_in_( third_in )
 {
 }
 
-nest::ThirdBernoulliWithPoolBuilder::ThirdBernoulliWithPoolBuilder( const NodeCollectionPTR third,
+ThirdBernoulliWithPoolBuilder::ThirdBernoulliWithPoolBuilder( const NodeCollectionPTR third,
   const NodeCollectionPTR targets,
   ThirdInBuilder* third_in,
-  const DictionaryDatum& conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : ThirdOutBuilder( third, targets, third_in, conn_spec, syn_specs )
   , p_( 1.0 )
   , random_pool_( true )
@@ -801,10 +872,19 @@ nest::ThirdBernoulliWithPoolBuilder::ThirdBernoulliWithPoolBuilder( const NodeCo
   , targets_per_third_( targets->size() / third->size() )
   , pools_( kernel().vp_manager.get_num_threads(), nullptr )
 {
-  updateValue< double >( conn_spec, names::p, p_ );
-  updateValue< long >( conn_spec, names::pool_size, pool_size_ );
+  conn_spec.update_value( names::p, p_ );
+
+  // PYTEST-NG: Consider cleaner scheme for handling size_t vs long
+  long pool_size_tmp = static_cast< long >( pool_size_ );
+  conn_spec.update_value( names::pool_size, pool_size_tmp );
+  pool_size_ = static_cast< size_t >( pool_size_tmp );
+  if ( pool_size_ < 1 or third->size() < pool_size_ )
+  {
+    throw BadProperty( "Pool size 1 ≤ pool_size ≤ size of third-factor population required" );
+  }
+
   std::string pool_type;
-  if ( updateValue< std::string >( conn_spec, names::pool_type, pool_type ) )
+  if ( conn_spec.update_value( names::pool_type, pool_type ) )
   {
     if ( pool_type == "random" )
     {
@@ -823,11 +903,6 @@ nest::ThirdBernoulliWithPoolBuilder::ThirdBernoulliWithPoolBuilder( const NodeCo
   if ( p_ < 0 or 1 < p_ )
   {
     throw BadProperty( "Conditional probability of third-factor connection 0 ≤ p_third_if_primary ≤ 1 required" );
-  }
-
-  if ( pool_size_ < 1 or third->size() < pool_size_ )
-  {
-    throw BadProperty( "Pool size 1 ≤ pool_size ≤ size of third-factor population required" );
   }
 
   if ( not( random_pool_ or ( targets->size() * pool_size_ == third->size() )
@@ -860,13 +935,13 @@ nest::ThirdBernoulliWithPoolBuilder::ThirdBernoulliWithPoolBuilder( const NodeCo
       Node* const tgt = kernel().node_manager.get_node_or_proxy( ( *tgt_it ).node_id );
       if ( not tgt->is_proxy() )
       {
-        tgt->set_tmp_nc_index( idx++ ); // must be postfix
+        tgt->set_tmp_nc_index( idx++ );  // must be postfix
       }
     }
   }
 }
 
-nest::ThirdBernoulliWithPoolBuilder::~ThirdBernoulliWithPoolBuilder()
+ThirdBernoulliWithPoolBuilder::~ThirdBernoulliWithPoolBuilder()
 {
 #pragma omp parallel
   {
@@ -890,7 +965,7 @@ nest::ThirdBernoulliWithPoolBuilder::~ThirdBernoulliWithPoolBuilder()
 }
 
 void
-nest::ThirdBernoulliWithPoolBuilder::third_connect( size_t primary_source_id, Node& primary_target )
+ThirdBernoulliWithPoolBuilder::third_connect( size_t primary_source_id, Node& primary_target )
 {
   // We assume target is on this thread
   const size_t tid = kernel().vp_manager.get_thread_id();
@@ -912,7 +987,7 @@ nest::ThirdBernoulliWithPoolBuilder::third_connect( size_t primary_source_id, No
 
     if ( random_pool_ )
     {
-      rng->sample( sources_->begin(), sources_->end(), std::back_inserter( new_pool_it->second ), pool_size_ );
+      rng->stable_sample( sources_->begin(), sources_->end(), std::back_inserter( new_pool_it->second ), pool_size_ );
     }
     else
     {
@@ -934,22 +1009,22 @@ nest::ThirdBernoulliWithPoolBuilder::third_connect( size_t primary_source_id, No
 
 
 size_t
-nest::ThirdBernoulliWithPoolBuilder::get_first_pool_index_( const size_t target_index ) const
+ThirdBernoulliWithPoolBuilder::get_first_pool_index_( const size_t target_index ) const
 {
   if ( pool_size_ > 1 )
   {
     return target_index * pool_size_;
   }
 
-  return target_index / targets_per_third_; // intentional integer division
+  return target_index / targets_per_third_;  // intentional integer division
 }
 
 
-nest::OneToOneBuilder::OneToOneBuilder( const NodeCollectionPTR sources,
+OneToOneBuilder::OneToOneBuilder( const NodeCollectionPTR sources,
   const NodeCollectionPTR targets,
   ThirdOutBuilder* third_out,
-  const DictionaryDatum& conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : BipartiteConnBuilder( sources, targets, third_out, conn_spec, syn_specs )
 {
   // make sure that target and source population have the same size
@@ -960,7 +1035,7 @@ nest::OneToOneBuilder::OneToOneBuilder( const NodeCollectionPTR sources,
 }
 
 void
-nest::OneToOneBuilder::connect_()
+OneToOneBuilder::connect_()
 {
 
 #pragma omp parallel
@@ -1012,7 +1087,7 @@ nest::OneToOneBuilder::connect_()
 
           const size_t tnode_id = n->get_node_id();
           const long lid = targets_->get_nc_index( tnode_id );
-          if ( lid < 0 ) // Is local node in target list?
+          if ( lid < 0 )  // Is local node in target list?
           {
             continue;
           }
@@ -1029,17 +1104,16 @@ nest::OneToOneBuilder::connect_()
         }
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
 
 void
-nest::OneToOneBuilder::disconnect_()
+OneToOneBuilder::disconnect_()
 {
 
 #pragma omp parallel
@@ -1077,17 +1151,16 @@ nest::OneToOneBuilder::disconnect_()
         single_disconnect_( snode_id, *target, target_thread );
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
 
 void
-nest::OneToOneBuilder::sp_connect_()
+OneToOneBuilder::sp_connect_()
 {
 
 #pragma omp parallel
@@ -1124,17 +1197,16 @@ nest::OneToOneBuilder::sp_connect_()
         single_connect_( snode_id, *target, target_thread, rng );
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
 
 void
-nest::OneToOneBuilder::sp_disconnect_()
+OneToOneBuilder::sp_disconnect_()
 {
 
 #pragma omp parallel
@@ -1164,17 +1236,16 @@ nest::OneToOneBuilder::sp_disconnect_()
         single_disconnect_( snode_id, *target, target_thread );
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
 
 void
-nest::AllToAllBuilder::connect_()
+AllToAllBuilder::connect_()
 {
 
 #pragma omp parallel
@@ -1220,17 +1291,16 @@ nest::AllToAllBuilder::connect_()
         }
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
 
 void
-nest::AllToAllBuilder::inner_connect_( const int tid, RngPtr rng, Node* target, size_t tnode_id, bool skip )
+AllToAllBuilder::inner_connect_( const int tid, RngPtr rng, Node* target, size_t tnode_id, bool skip )
 {
   const size_t target_thread = target->get_thread();
 
@@ -1263,7 +1333,7 @@ nest::AllToAllBuilder::inner_connect_( const int tid, RngPtr rng, Node* target, 
 }
 
 void
-nest::AllToAllBuilder::sp_connect_()
+AllToAllBuilder::sp_connect_()
 {
 #pragma omp parallel
   {
@@ -1299,17 +1369,16 @@ nest::AllToAllBuilder::sp_connect_()
         }
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
 
 void
-nest::AllToAllBuilder::disconnect_()
+AllToAllBuilder::disconnect_()
 {
 
 #pragma omp parallel
@@ -1349,17 +1418,16 @@ nest::AllToAllBuilder::disconnect_()
         }
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
 
 void
-nest::AllToAllBuilder::sp_disconnect_()
+AllToAllBuilder::sp_disconnect_()
 {
 #pragma omp parallel
   {
@@ -1389,73 +1457,73 @@ nest::AllToAllBuilder::sp_disconnect_()
         }
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
 
-nest::FixedInDegreeBuilder::FixedInDegreeBuilder( NodeCollectionPTR sources,
+FixedInDegreeBuilder::FixedInDegreeBuilder( NodeCollectionPTR sources,
   NodeCollectionPTR targets,
   ThirdOutBuilder* third_out,
-  const DictionaryDatum& conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : BipartiteConnBuilder( sources, targets, third_out, conn_spec, syn_specs )
 {
   // check for potential errors
-  long n_sources = static_cast< long >( sources_->size() );
+  const size_t n_sources = sources_->size();
   if ( n_sources == 0 )
   {
     throw BadProperty( "Source array must not be empty." );
   }
-  ParameterDatum* pd = dynamic_cast< ParameterDatum* >( ( *conn_spec )[ names::indegree ].datum() );
-  if ( pd )
+  auto indegree = conn_spec.at( names::indegree );
+  if ( std::holds_alternative< std::shared_ptr< Parameter > >( indegree ) )
   {
-    indegree_ = *pd;
+    indegree_ = std::get< ParameterPTR >( indegree );
     // TODO: Checks of parameter range
   }
   else
   {
     // Assume indegree is a scalar
-    const long value = ( *conn_spec )[ names::indegree ];
-    indegree_ = std::shared_ptr< Parameter >( new ConstantParameter( value ) );
+    const long indegree_long = conn_spec.get< long >( names::indegree );
+    if ( indegree_long < 0 )
+    {
+      throw BadProperty( "Indegree cannot be less than zero." );
+    }
+
+    indegree_ = ParameterPTR( new ConstantParameter( indegree_long ) );
 
     // verify that indegree is not larger than source population if multapses are disabled
     if ( not allow_multapses_ )
     {
-      if ( value > n_sources )
+      const size_t indegree_size = static_cast< size_t >( indegree_long );
+      if ( indegree_size > n_sources )
       {
         throw BadProperty( "Indegree cannot be larger than population size." );
       }
-      else if ( value == n_sources and not allow_autapses_ )
+      else if ( indegree_size == n_sources )
       {
-        LOG( M_WARNING,
+        LOG( VerbosityLevel::WARNING,
           "FixedInDegreeBuilder::connect",
           "Multapses and autapses prohibited. When the sources and the targets "
           "have a non-empty intersection, the connect algorithm will enter an infinite loop." );
         return;
       }
 
-      if ( value > 0.9 * n_sources )
+      if ( indegree_size > 0.9 * n_sources )
       {
-        LOG( M_WARNING,
+        LOG( VerbosityLevel::WARNING,
           "FixedInDegreeBuilder::connect",
           "Multapses are prohibited and you request more than 90% connectivity. Expect long connecting times!" );
       }
-    } // if (not allow_multapses_ )
-
-    if ( value < 0 )
-    {
-      throw BadProperty( "Indegree cannot be less than zero." );
-    }
+    }  // if (not allow_multapses_ )
   }
 }
 
 void
-nest::FixedInDegreeBuilder::connect_()
+FixedInDegreeBuilder::connect_()
 {
 
 #pragma omp parallel
@@ -1506,17 +1574,16 @@ nest::FixedInDegreeBuilder::connect_()
         }
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
 
 void
-nest::FixedInDegreeBuilder::inner_connect_( const int tid,
+FixedInDegreeBuilder::inner_connect_( const int tid,
   RngPtr rng,
   Node* target,
   size_t tnode_id,
@@ -1563,11 +1630,11 @@ nest::FixedInDegreeBuilder::inner_connect_( const int tid,
   }
 }
 
-nest::FixedOutDegreeBuilder::FixedOutDegreeBuilder( NodeCollectionPTR sources,
+FixedOutDegreeBuilder::FixedOutDegreeBuilder( NodeCollectionPTR sources,
   NodeCollectionPTR targets,
   ThirdOutBuilder* third_out,
-  const DictionaryDatum& conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : BipartiteConnBuilder( sources, targets, third_out, conn_spec, syn_specs )
 {
   // check for potential errors
@@ -1576,18 +1643,17 @@ nest::FixedOutDegreeBuilder::FixedOutDegreeBuilder( NodeCollectionPTR sources,
   {
     throw BadProperty( "Target array must not be empty." );
   }
-  ParameterDatum* pd = dynamic_cast< ParameterDatum* >( ( *conn_spec )[ names::outdegree ].datum() );
-  if ( pd )
+  auto outdegree = conn_spec.at( names::outdegree );
+  if ( std::holds_alternative< std::shared_ptr< Parameter > >( outdegree ) )
   {
-    outdegree_ = *pd;
+    outdegree_ = std::get< ParameterPTR >( outdegree );
     // TODO: Checks of parameter range
   }
   else
   {
     // Assume outdegree is a scalar
-    const long value = ( *conn_spec )[ names::outdegree ];
-
-    outdegree_ = std::shared_ptr< Parameter >( new ConstantParameter( value ) );
+    const long value = conn_spec.get< long >( names::outdegree );
+    outdegree_ = ParameterPTR( new ConstantParameter( value ) );
 
     // verify that outdegree is not larger than target population if multapses
     // are disabled
@@ -1599,7 +1665,7 @@ nest::FixedOutDegreeBuilder::FixedOutDegreeBuilder( NodeCollectionPTR sources,
       }
       else if ( value == n_targets and not allow_autapses_ )
       {
-        LOG( M_WARNING,
+        LOG( VerbosityLevel::WARNING,
           "FixedOutDegreeBuilder::connect",
           "Multapses and autapses prohibited. When the sources and the targets "
           "have a non-empty intersection, the connect algorithm will enter an infinite loop." );
@@ -1608,7 +1674,7 @@ nest::FixedOutDegreeBuilder::FixedOutDegreeBuilder( NodeCollectionPTR sources,
 
       if ( value > 0.9 * n_targets )
       {
-        LOG( M_WARNING,
+        LOG( VerbosityLevel::WARNING,
           "FixedOutDegreeBuilder::connect",
           "Multapses are prohibited and you request more than 90% connectivity. Expect long connecting times!" );
       }
@@ -1622,7 +1688,7 @@ nest::FixedOutDegreeBuilder::FixedOutDegreeBuilder( NodeCollectionPTR sources,
 }
 
 void
-nest::FixedOutDegreeBuilder::connect_()
+FixedOutDegreeBuilder::connect_()
 {
   // get global rng that is tested for synchronization for all threads
   RngPtr grng = get_rank_synced_rng();
@@ -1684,23 +1750,22 @@ nest::FixedOutDegreeBuilder::connect_()
           single_connect_( snode_id, *target, tid, rng );
         }
       }
-      catch ( std::exception& err )
+      catch ( ... )
       {
-        // We must create a new exception here, err's lifetime ends at
-        // the end of the catch block.
-        exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+        // Capture the current exception object and create an std::exception_ptr
+        exceptions_raised_.at( tid ) = std::current_exception();
       }
     }
   }
 }
 
-nest::FixedTotalNumberBuilder::FixedTotalNumberBuilder( NodeCollectionPTR sources,
+FixedTotalNumberBuilder::FixedTotalNumberBuilder( NodeCollectionPTR sources,
   NodeCollectionPTR targets,
   ThirdOutBuilder* third_out,
-  const DictionaryDatum& conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : BipartiteConnBuilder( sources, targets, third_out, conn_spec, syn_specs )
-  , N_( ( *conn_spec )[ names::N ] )
+  , N_( conn_spec.get< long >( names::N ) )
 {
 
   // check for potential errors
@@ -1731,7 +1796,7 @@ nest::FixedTotalNumberBuilder::FixedTotalNumberBuilder( NodeCollectionPTR source
 }
 
 void
-nest::FixedTotalNumberBuilder::connect_()
+FixedTotalNumberBuilder::connect_()
 {
   const int M = kernel().vp_manager.get_num_virtual_processes();
   const long size_sources = sources_->size();
@@ -1766,16 +1831,16 @@ nest::FixedTotalNumberBuilder::connect_()
   // K from gsl is equivalent to M = n_vps
   // N is already taken from stack
   // p[] is targets_on_vp
-  std::vector< long > num_conns_on_vp( M, 0 ); // corresponds to n[]
+  std::vector< long > num_conns_on_vp( M, 0 );  // corresponds to n[]
 
   // calculate exact multinomial distribution
   // get global rng that is tested for synchronization for all threads
   RngPtr grng = get_rank_synced_rng();
 
   // begin code adapted from gsl 1.8 //
-  double sum_dist = 0.0; // corresponds to sum_p
+  double sum_dist = 0.0;  // corresponds to sum_p
   // norm is equivalent to size_targets
-  unsigned int sum_partitions = 0; // corresponds to sum_n
+  unsigned int sum_partitions = 0;  // corresponds to sum_n
 
   binomial_distribution bino_dist;
   for ( int k = 0; k < M; k++ )
@@ -1855,44 +1920,43 @@ nest::FixedTotalNumberBuilder::connect_()
         }
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
 
 
-nest::BernoulliBuilder::BernoulliBuilder( NodeCollectionPTR sources,
+BernoulliBuilder::BernoulliBuilder( NodeCollectionPTR sources,
   NodeCollectionPTR targets,
   ThirdOutBuilder* third_out,
-  const DictionaryDatum& conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : BipartiteConnBuilder( sources, targets, third_out, conn_spec, syn_specs )
 {
-  ParameterDatum* pd = dynamic_cast< ParameterDatum* >( ( *conn_spec )[ names::p ].datum() );
-  if ( pd )
+  auto p = conn_spec.at( names::p );
+  if ( std::holds_alternative< std::shared_ptr< Parameter > >( p ) )
   {
-    p_ = *pd;
+    p_ = std::get< ParameterPTR >( p );
     // TODO: Checks of parameter range
   }
   else
   {
     // Assume p is a scalar
-    const double value = ( *conn_spec )[ names::p ];
+    const double value = conn_spec.get< double >( names::p );
     if ( value < 0 or 1 < value )
     {
       throw BadProperty( "Connection probability 0 <= p <= 1 required." );
     }
-    p_ = std::shared_ptr< Parameter >( new ConstantParameter( value ) );
+    p_ = ParameterPTR( new ConstantParameter( value ) );
   }
 }
 
 
 void
-nest::BernoulliBuilder::connect_()
+BernoulliBuilder::connect_()
 {
 #pragma omp parallel
   {
@@ -1939,17 +2003,16 @@ nest::BernoulliBuilder::connect_()
         }
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
-  } // of omp parallel
+  }  // of omp parallel
 }
 
 void
-nest::BernoulliBuilder::inner_connect_( const int tid, RngPtr rng, Node* target, size_t tnode_id )
+BernoulliBuilder::inner_connect_( const int tid, RngPtr rng, Node* target, size_t tnode_id )
 {
   const size_t target_thread = target->get_thread();
 
@@ -1981,36 +2044,38 @@ nest::BernoulliBuilder::inner_connect_( const int tid, RngPtr rng, Node* target,
 }
 
 
-nest::PoissonBuilder::PoissonBuilder( NodeCollectionPTR sources,
+PoissonBuilder::PoissonBuilder( NodeCollectionPTR sources,
   NodeCollectionPTR targets,
   ThirdOutBuilder* third_out,
-  const DictionaryDatum& conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : BipartiteConnBuilder( sources, targets, third_out, conn_spec, syn_specs )
 {
-  ParameterDatum* pd = dynamic_cast< ParameterDatum* >( ( *conn_spec )[ names::pairwise_avg_num_conns ].datum() );
-  if ( pd )
+
+  auto p = conn_spec.at( names::pairwise_avg_num_conns );
+  if ( std::holds_alternative< std::shared_ptr< Parameter > >( p ) )
   {
-    pairwise_avg_num_conns_ = *pd;
+    pairwise_avg_num_conns_ = std::get< ParameterPTR >( p );
   }
   else
   {
     // Assume pairwise_avg_num_conns is a scalar
-    const double value = ( *conn_spec )[ names::pairwise_avg_num_conns ];
+    const double value = conn_spec.get< double >( names::pairwise_avg_num_conns );
     if ( value < 0 )
     {
       throw BadProperty( "Connection parameter 0 ≤ pairwise_avg_num_conns required." );
     }
-    if ( not allow_multapses_ )
-    {
-      throw BadProperty( "Multapses must be allowed for this connection rule." );
-    }
-    pairwise_avg_num_conns_ = std::shared_ptr< Parameter >( new ConstantParameter( value ) );
+    pairwise_avg_num_conns_ = ParameterPTR( new ConstantParameter( value ) );
+  }
+
+  if ( not allow_multapses_ )
+  {
+    throw BadProperty( "Multapses must be allowed for this connection rule." );
   }
 }
 
 void
-nest::PoissonBuilder::connect_()
+PoissonBuilder::connect_()
 {
 #pragma omp parallel
   {
@@ -2055,17 +2120,15 @@ nest::PoissonBuilder::connect_()
         }
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
-  } // of omp parallel
+  }  // of omp parallel
 }
 
 void
-nest::PoissonBuilder::inner_connect_( const int tid, RngPtr rng, Node* target, size_t tnode_id )
+PoissonBuilder::inner_connect_( const int tid, RngPtr rng, Node* target, size_t tnode_id )
 {
   const size_t target_thread = target->get_thread();
 
@@ -2099,13 +2162,13 @@ nest::PoissonBuilder::inner_connect_( const int tid, RngPtr rng, Node* target, s
   }
 }
 
-nest::SymmetricBernoulliBuilder::SymmetricBernoulliBuilder( NodeCollectionPTR sources,
+SymmetricBernoulliBuilder::SymmetricBernoulliBuilder( NodeCollectionPTR sources,
   NodeCollectionPTR targets,
   ThirdOutBuilder* third_out,
-  const DictionaryDatum& conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : BipartiteConnBuilder( sources, targets, third_out, conn_spec, syn_specs )
-  , p_( ( *conn_spec )[ names::p ] )
+  , p_( conn_spec.get< double >( names::p ) )
 {
   // This connector takes care of symmetric connections on its own
   creates_symmetric_connections_ = true;
@@ -2133,7 +2196,7 @@ nest::SymmetricBernoulliBuilder::SymmetricBernoulliBuilder( NodeCollectionPTR so
 
 
 void
-nest::SymmetricBernoulliBuilder::connect_()
+SymmetricBernoulliBuilder::connect_()
 {
 #pragma omp parallel
   {
@@ -2217,21 +2280,20 @@ nest::SymmetricBernoulliBuilder::connect_()
         }
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
 
 
-nest::SPBuilder::SPBuilder( NodeCollectionPTR sources,
+SPBuilder::SPBuilder( NodeCollectionPTR sources,
   NodeCollectionPTR targets,
   ThirdOutBuilder* third_out,
-  const DictionaryDatum& conn_spec,
-  const std::vector< DictionaryDatum >& syn_specs )
+  const Dictionary& conn_spec,
+  const std::vector< Dictionary >& syn_specs )
   : BipartiteConnBuilder( sources, targets, third_out, conn_spec, syn_specs )
 {
   // Check that both pre and postsynaptic element are provided
@@ -2242,33 +2304,33 @@ nest::SPBuilder::SPBuilder( NodeCollectionPTR sources,
 }
 
 void
-nest::SPBuilder::update_delay( long& d ) const
+SPBuilder::update_delay( long& d ) const
 {
   if ( get_default_delay() )
   {
-    DictionaryDatum syn_defaults = kernel().model_manager.get_connector_defaults( get_synapse_model() );
-    const double delay = getValue< double >( syn_defaults, "delay" );
+    Dictionary syn_defaults = kernel().model_manager.get_connector_defaults( get_synapse_model() );
+    const double delay = syn_defaults.get< double >( "delay" );
     d = Time( Time::ms( delay ) ).get_steps();
   }
 }
 
 void
-nest::SPBuilder::sp_connect( const std::vector< size_t >& sources, const std::vector< size_t >& targets )
+SPBuilder::sp_connect( const std::vector< size_t >& sources, const std::vector< size_t >& targets )
 {
   connect_( sources, targets );
 
   // check if any exceptions have been raised
-  for ( size_t tid = 0; tid < kernel().vp_manager.get_num_threads(); ++tid )
+  for ( auto eptr : exceptions_raised_ )
   {
-    if ( exceptions_raised_.at( tid ).get() )
+    if ( eptr )
     {
-      throw WrappedThreadException( *( exceptions_raised_.at( tid ) ) );
+      std::rethrow_exception( eptr );
     }
   }
 }
 
 void
-nest::SPBuilder::connect_()
+SPBuilder::connect_()
 {
   throw NotImplemented( "Connection without structural plasticity is not possible for this connection builder." );
 }
@@ -2277,13 +2339,13 @@ nest::SPBuilder::connect_()
  * In charge of dynamically creating the new synapses
  */
 void
-nest::SPBuilder::connect_( NodeCollectionPTR, NodeCollectionPTR )
+SPBuilder::connect_( NodeCollectionPTR, NodeCollectionPTR )
 {
   throw NotImplemented( "Connection without structural plasticity is not possible for this connection builder." );
 }
 
 void
-nest::SPBuilder::connect_( const std::vector< size_t >& sources, const std::vector< size_t >& targets )
+SPBuilder::connect_( const std::vector< size_t >& sources, const std::vector< size_t >& targets )
 {
   // Code copied and adapted from OneToOneBuilder::connect_()
   // make sure that target and source population have the same size
@@ -2322,11 +2384,12 @@ nest::SPBuilder::connect_( const std::vector< size_t >& sources, const std::vect
         single_connect_( *snode_id_it, *target, tid, rng );
       }
     }
-    catch ( std::exception& err )
+    catch ( ... )
     {
-      // We must create a new exception here, err's lifetime ends at
-      // the end of the catch block.
-      exceptions_raised_.at( tid ) = std::shared_ptr< WrappedThreadException >( new WrappedThreadException( err ) );
+      // Capture the current exception object and create an std::exception_ptr
+      exceptions_raised_.at( tid ) = std::current_exception();
     }
   }
 }
+
+}  // namespace nest

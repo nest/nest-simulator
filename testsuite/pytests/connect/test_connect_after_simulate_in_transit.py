@@ -60,9 +60,9 @@ def parrot_case(compressed):
     return recorded(sr), (p_a.global_id, p_t.global_id)
 
 
-def network_case(compressed, disconnect):
+def network_case(compressed, disconnect, rs):
     nest.ResetKernel()
-    nest.set(local_num_threads=2, rng_seed=123, use_compressed_spikes=compressed)
+    nest.set(local_num_threads=2, rng_seed=rs, use_compressed_spikes=compressed)
     nest.CopyModel("static_synapse", "syn_new", {"weight": -20.0, "delay": 1.0})
     n_ex, n_in = 80, 20
     neurons = nest.Create("iaf_psc_exp", n_ex + n_in, params={"I_e": 300.0})
@@ -91,6 +91,7 @@ def test_parrot_spike_in_transit_reaches_original_target():
         assert events == [(9.5, p_a), (10.5, p_t)]
 
 
+@pytest.mark.parametrize("rs", range(11, 31, 3))
 @pytest.mark.parametrize("disconnect", [False, True])
-def test_network_compressed_equals_uncompressed(disconnect):
-    assert network_case(True, disconnect) == network_case(False, disconnect)
+def test_network_compressed_equals_uncompressed(disconnect, rs):
+    assert network_case(True, disconnect, rs) == network_case(False, disconnect, rs)

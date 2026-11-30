@@ -318,7 +318,7 @@ SourceTable::source_should_be_processed_( const size_t rank_start, const size_t 
   // Check if thread is responsible for this part of the MPI buffer
   const bool responsible = source_rank < rank_start or rank_end <= source_rank;
 
-  return not( source.is_processed() or source.is_disabled() or responsible );
+  return not( source.is_processed() or responsible );
 }
 
 bool
@@ -341,11 +341,19 @@ SourceTable::previous_entry_has_same_source_( const SourceTablePosition& current
   assert( not current_position.is_invalid() );
 
   const auto& local_sources = sources_[ current_position.tid ][ current_position.syn_id ];
-  const long previous_lcid = current_position.lcid - 1;  // needs to be a signed type such that negative
-                                                         // values can signal invalid indices
 
-  return ( previous_lcid >= 0 and not local_sources[ previous_lcid ].is_processed()
-    and local_sources[ previous_lcid ].get_node_id() == current_source.get_node_id() );
+  // Disabled entries are never communicated, so the decision rests on the closest earlier enabled entry of the
+  // same source; lcid needs to be a signed type such that negative values can signal invalid indices.
+  for ( long lcid = current_position.lcid - 1;
+    lcid >= 0 and local_sources[ lcid ].get_node_id() == current_source.get_node_id();
+    --lcid )
+  {
+    if ( not local_sources[ lcid ].is_disabled() )
+    {
+      return not local_sources[ lcid ].is_processed();
+    }
+  }
+  return false;
 }
 
 bool
@@ -433,7 +441,15 @@ SourceTable::get_next_target_data( const size_t tid,
       current_position.lcid,
       next_entry_has_same_source_( current_position, current_source ) );
 
-    // no need to communicate this entry if the previous entry has the same source
+    // A disabled entry is not communicated, but delivery from an earlier entry of the same source passes over it by
+    // the flag set above; a connection disabled before the infrastructure was updated with it has no other flag.
+    if ( current_source.is_disabled() )
+    {
+      current_position.decrease();
+      continue;
+    }
+
+    // no need to communicate this entry if an earlier enabled entry has the same source
     if ( previous_entry_has_same_source_( current_position, current_source ) )
     {
       current_source.set_processed( true );  // no need to look at this entry again

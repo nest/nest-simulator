@@ -243,6 +243,7 @@ intersphinx_mapping = {
 }
 
 suppress_warnings = ["config.cache"]
+sd_card_legacy_separators = False
 
 nitpick_ignore = [
     ("py:class", "None"),

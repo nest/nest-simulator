@@ -191,10 +191,11 @@ private:
    * @{
    */
   Parameters_ P_;
-  UpdateFunction update_function_;
   State_ S_;
   Variables_ V_;
   Buffers_ B_;
+
+  UpdateFunction update_function_;
   /** @} */
 
   //! Mapping of recordable names to access functions
@@ -255,8 +256,8 @@ inline void
 infection_neuron< UpdateFunction >::get_status( Dictionary& d ) const
 {
   P_.get( d );
-  update_function_.get( d );
   S_.get( d, P_ );
+  update_function_.get( d );
   ArchivingNode::get_status( d );
   d[ names::recordables ] = recordablesMap_.get_list();
 }
@@ -267,18 +268,18 @@ infection_neuron< UpdateFunction >::set_status( const Dictionary& d )
 {
   Parameters_ ptmp = P_;  // temporary copy in case of errors
   ptmp.set( d, this );    // throws if BadProperty
+  State_ stmp = S_;       // temporary copy in case of errors
+  stmp.set( d, this );    // throws if BadProperty
   UpdateFunction update_tmp = update_function_;
   update_tmp.set( d, this );  // throws if BadProperty
-  State_ stmp = S_;           // temporary copy in case of errors
-  stmp.set( d, this );        // throws if BadProperty
 
   // We now know that all temporary properties are internally consistent. Do
   // not write them back before the parent properties have also been checked.
   ArchivingNode::set_status( d );
 
   P_ = ptmp;
-  update_function_ = update_tmp;
   S_ = stmp;
+  update_function_ = update_tmp;
 }
 
 template < class UpdateFunction >
@@ -369,9 +370,9 @@ template < class UpdateFunction >
 infection_neuron< UpdateFunction >::infection_neuron()
   : ArchivingNode()
   , P_()
-  , update_function_()
   , S_()
   , B_( *this )
+  , update_function_()
 {
 }
 
@@ -379,9 +380,9 @@ template < class UpdateFunction >
 infection_neuron< UpdateFunction >::infection_neuron( const infection_neuron& n )
   : ArchivingNode( n )
   , P_( n.P_ )
-  , update_function_( n.update_function_ )
   , S_( n.S_ )
   , B_( *this )
+  , update_function_( n.update_function_ )
 {
 }
 

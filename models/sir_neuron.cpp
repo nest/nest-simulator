@@ -38,21 +38,21 @@ register_sir_neuron( const std::string& name )
 }
 
 
-sir_update_function::sir_update_function()
+SIRUpdateFunction::SIRUpdateFunction()
   : beta_( 0.1 )
   , mu_( 0.1 )
 {
 }
 
 void
-sir_update_function::get( Dictionary& d ) const
+SIRUpdateFunction::get( Dictionary& d ) const
 {
   d[ names::beta ] = beta_;
   d[ names::mu ] = mu_;
 }
 
 void
-sir_update_function::set( const Dictionary& d, Node* node )
+SIRUpdateFunction::set( const Dictionary& d, Node* node )
 {
   update_value_param( d, names::beta, beta_, node );
   if ( beta_ < 0 or beta_ > 1 )

@@ -38,21 +38,21 @@ register_sis_neuron( const std::string& name )
 }
 
 
-sis_update_function::sis_update_function()
+SISUpdateFunction::SISUpdateFunction()
   : beta_( 0.1 )
   , mu_( 0.1 )
 {
 }
 
 void
-sis_update_function::get( Dictionary& d ) const
+SISUpdateFunction::get( Dictionary& d ) const
 {
   d[ names::beta ] = beta_;
   d[ names::mu ] = mu_;
 }
 
 void
-sis_update_function::set( const Dictionary& d, Node* node )
+SISUpdateFunction::set( const Dictionary& d, Node* node )
 {
   update_value_param( d, names::beta, beta_, node );
   if ( beta_ < 0 or beta_ > 1 )

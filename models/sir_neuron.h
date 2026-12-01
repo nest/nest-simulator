@@ -137,14 +137,14 @@ EndUserDocs */
  * @see sirs_neuron
  */
 
-class sir_update_function
+class SIRUpdateFunction
 {
 private:
   double beta_;  //!< transition probability S->I
   double mu_;    //!< transition probability I->R
 
 public:
-  sir_update_function();
+  SIRUpdateFunction();
 
   void get( Dictionary& ) const;
   void set( const Dictionary&, Node* node );
@@ -154,7 +154,7 @@ public:
 };
 
 inline size_t
-sir_update_function::operator()( RngPtr rng, size_t old_state, double h ) const
+SIRUpdateFunction::operator()( RngPtr rng, size_t old_state, double h ) const
 {
   size_t new_state = 0;
 
@@ -185,12 +185,12 @@ sir_update_function::operator()( RngPtr rng, size_t old_state, double h ) const
 }
 
 inline size_t
-sir_update_function::get_event_multiplicity( size_t new_state ) const
+SIRUpdateFunction::get_event_multiplicity( size_t new_state ) const
 {
   return new_state == 2 ? 2 : 1;
 }
 
-typedef infection_neuron< sir_update_function > sir_neuron;
+typedef infection_neuron< SIRUpdateFunction > sir_neuron;
 void register_sir_neuron( const std::string& name );
 
 template <>

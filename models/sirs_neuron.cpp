@@ -38,7 +38,7 @@ register_sirs_neuron( const std::string& name )
 }
 
 
-sirs_update_function::sirs_update_function()
+SIRSUpdateFunction::SIRSUpdateFunction()
   : beta_( 0.1 )
   , mu_( 0.1 )
   , eta_( 0.1 )
@@ -46,7 +46,7 @@ sirs_update_function::sirs_update_function()
 }
 
 void
-sirs_update_function::get( Dictionary& d ) const
+SIRSUpdateFunction::get( Dictionary& d ) const
 {
   d[ names::beta ] = beta_;
   d[ names::mu ] = mu_;
@@ -54,7 +54,7 @@ sirs_update_function::get( Dictionary& d ) const
 }
 
 void
-sirs_update_function::set( const Dictionary& d, Node* node )
+SIRSUpdateFunction::set( const Dictionary& d, Node* node )
 {
   update_value_param( d, names::beta, beta_, node );
   if ( beta_ < 0 or beta_ > 1 )

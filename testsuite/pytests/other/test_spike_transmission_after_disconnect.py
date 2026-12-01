@@ -46,12 +46,15 @@ def test_spike_transmission_after_disconnect():
 
 
 @pytest.mark.parametrize("compressed", [False, True])
-def test_disconnect_first_connection_of_source_keeps_following_connections(compressed):
+@pytest.mark.parametrize("route", ["Disconnect", "SynapseCollection.disconnect"])
+def test_disconnect_first_connection_of_source_keeps_following_connections(compressed, route):
     """
     Confirm that disconnecting the first of consecutive connections of a source does not cut off the others.
 
     With one thread, the source table holds a -> t1 and a -> t2 next to each other, after b -> t3. After a -> t1 is
     disconnected and the connection infrastructure is updated again, t2 must still receive the spikes of a.
+    ``nest.Disconnect()`` marks the connections as changed, so the next ``Simulate()`` updates the infrastructure;
+    ``SynapseCollection.disconnect()`` does not, so the test connects b -> t1 to cause the update.
     """
 
     nest.ResetKernel()
@@ -66,9 +69,14 @@ def test_disconnect_first_connection_of_source_keeps_following_connections(compr
     nest.Connect(t1 + t2 + t3, sr)
     nest.Simulate(10.0)
 
-    nest.GetConnections(source=a, target=t1).disconnect()
-    nest.Connect(b, t1)  # changes the connections, so that the next Simulate() updates the infrastructure
+    if route == "Disconnect":
+        nest.Disconnect(a, t1)
+        expected = [t2.global_id, t3.global_id]
+    else:
+        nest.GetConnections(source=a, target=t1).disconnect()
+        nest.Connect(b, t1)
+        expected = [t1.global_id, t2.global_id, t3.global_id]
     nest.Simulate(10.0)
 
     senders = sr.events["senders"][sr.events["times"] > 10.0]
-    assert sorted(senders) == [t1.global_id, t2.global_id, t3.global_id]
+    assert sorted(senders) == expected

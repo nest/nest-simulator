@@ -127,11 +127,9 @@ private:
    */
   struct State_
   {
-    size_t y_;                //!< output state: susceptible=0, infected=1, recovered=2
-    double h_;                //!< number of infected presynaptic neurons
-    size_t last_in_node_id_;  //!< node ID of the last spike being received
-    Time t_next_;             //!< time point of next update
-    Time t_last_in_spike_;    //!< time point of last input spike seen
+    size_t y_;     //!< output state: susceptible=0, infected=1, recovered=2
+    double h_;     //!< number of infected presynaptic neurons
+    Time t_next_;  //!< time point of next update
 
     State_();  //!< Default initialization
 
@@ -151,6 +149,11 @@ private:
 
     /** buffers and sums up incoming spikes */
     RingBuffer spikes_;
+
+    //! Sender and time stamp of the last incoming spike, used to recognise a
+    //! multiplicity-2 event that arrives split into two unit-multiplicity events
+    size_t last_in_node_id_;  //!< node ID of the last spike being received
+    Time t_last_in_spike_;    //!< time point of last input spike seen
 
     //! Logger for all analog data
     UniversalDataLogger< infection_neuron > logger_;
@@ -300,9 +303,7 @@ template < class UpdateFunction >
 infection_neuron< UpdateFunction >::State_::State_()
   : y_( 0 )
   , h_( 0.0 )
-  , last_in_node_id_( 0 )
-  , t_next_( Time::neg_inf() )           // mark as not initialized
-  , t_last_in_spike_( Time::neg_inf() )  // mark as not initialized
+  , t_next_( Time::neg_inf() )  // mark as not initialized
 {
 }
 
@@ -351,13 +352,17 @@ infection_neuron< UpdateFunction >::State_::set( const Dictionary& d, Node* node
 
 template < class UpdateFunction >
 infection_neuron< UpdateFunction >::Buffers_::Buffers_( infection_neuron& n )
-  : logger_( n )
+  : last_in_node_id_( 0 )
+  , t_last_in_spike_( Time::neg_inf() )  // mark as not initialized
+  , logger_( n )
 {
 }
 
 template < class UpdateFunction >
 infection_neuron< UpdateFunction >::Buffers_::Buffers_( const Buffers_&, infection_neuron& n )
-  : logger_( n )
+  : last_in_node_id_( 0 )
+  , t_last_in_spike_( Time::neg_inf() )  // mark as not initialized
+  , logger_( n )
 {
 }
 
@@ -395,6 +400,8 @@ void
 infection_neuron< UpdateFunction >::init_buffers_()
 {
   B_.spikes_.clear();  // includes resize
+  B_.last_in_node_id_ = 0;
+  B_.t_last_in_spike_ = Time::neg_inf();
   B_.logger_.reset();
   ArchivingNode::clear_history();
 }
@@ -473,7 +480,7 @@ infection_neuron< UpdateFunction >::handle( SpikeEvent& e )
 
   if ( m == 1 )
   {
-    if ( node_id == S_.last_in_node_id_ and t_spike == S_.t_last_in_spike_ )
+    if ( node_id == B_.last_in_node_id_ and t_spike == B_.t_last_in_spike_ )
     {
       B_.spikes_.add_value(
         e.get_rel_delivery_steps( kernel().simulation_manager.get_slice_origin() ), -2.0 * e.get_weight() );
@@ -489,8 +496,8 @@ infection_neuron< UpdateFunction >::handle( SpikeEvent& e )
     B_.spikes_.add_value( e.get_rel_delivery_steps( kernel().simulation_manager.get_slice_origin() ), -e.get_weight() );
   }
 
-  S_.last_in_node_id_ = node_id;
-  S_.t_last_in_spike_ = t_spike;
+  B_.last_in_node_id_ = node_id;
+  B_.t_last_in_spike_ = t_spike;
 }
 
 template < class UpdateFunction >
@@ -505,7 +512,7 @@ void
 infection_neuron< UpdateFunction >::calibrate_time( const TimeConverter& tc )
 {
   S_.t_next_ = tc.from_old_tics( S_.t_next_.get_tics() );
-  S_.t_last_in_spike_ = tc.from_old_tics( S_.t_last_in_spike_.get_tics() );
+  B_.t_last_in_spike_ = tc.from_old_tics( B_.t_last_in_spike_.get_tics() );
 }
 
 }  // namespace nest

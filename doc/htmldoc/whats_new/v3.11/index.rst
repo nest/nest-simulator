@@ -49,12 +49,12 @@ for details.
 New models
 ----------
 
-- The new :doc:`ou_noise_generator </models/ou_noise_generator>` injects a
-  temporally correlated noise current that follows an Ornstein-Uhlenbeck
-  process. It is set by the parameters ``mean``, ``std`` (stationary standard
-  deviation), ``tau`` (correlation time constant) and ``dt`` (update
-  interval). As with ``noise_generator``, each target receives an independent
-  noise current.
+The new :doc:`ou_noise_generator </models/ou_noise_generator>` injects a
+temporally correlated noise current that follows an Ornstein-Uhlenbeck
+process. It is set by the parameters ``mean``, ``std`` (stationary standard
+deviation), ``tau`` (correlation time constant) and ``dt`` (update
+interval). As with ``noise_generator``, each target receives an independent
+noise current.
 
 
 Faster ``GetConnections()``

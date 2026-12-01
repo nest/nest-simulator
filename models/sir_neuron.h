@@ -44,10 +44,10 @@ discrete states: susceptible (S), infected (I) and recovered (R) [1]_.
 All ``sir_neuron`` (s) of a population are updated synchronously.
 
 When an update occurs, all susceptible neurons are infected with probability equal to
-:math:`\min( \beta_{\text{SIR}} h, 1)`, where ``h`` is the number of infected
-pre-synaptic  neurons, and ``beta_sir`` is a parameter controlling the
+:math:`\min( \beta h, 1)`, where ``h`` is the number of infected
+pre-synaptic  neurons, and ``beta`` is a parameter controlling the
 infectivity. Susceptible neurons that are not infected remain susceptible.
-Infected neurons recover with probability ``mu_sir``. Infected neurons
+Infected neurons recover with probability ``mu``. Infected neurons
 that do not recover remain infected. Recovered neurons remain recovered.
 
 The parameter ``tau_m`` controls the
@@ -72,8 +72,8 @@ The following parameters can be set in the status dictionary.
 **Parameter**        **Default**        **Math equivalent**             **Description**
 ==================== ================== =============================== ==================================================================================
 ``tau_m``            10 ms              :math:`\tau_{\text{m}}`         inter-update-interval
-``beta_sir``         0.1                :math:`\beta_{\text{SIR}}`      infectivity per update step
-``mu_sir``           0.1                :math:`\mu_{\text{SIR}}`        prob. of recovery per update step
+``beta``             0.1                :math:`\beta`                   infectivity per update step
+``mu``               0.1                :math:`\mu`                     prob. of recovery per update step
 ==================== ================== =============================== ==================================================================================
 
 
@@ -140,8 +140,8 @@ EndUserDocs */
 class sir_update_function
 {
 private:
-  double beta_sir_;  //!< transition probability S->I
-  double mu_sir_;    //!< transition probability I->R
+  double beta_;  //!< transition probability S->I
+  double mu_;    //!< transition probability I->R
 
 public:
   sir_update_function();
@@ -161,7 +161,7 @@ sir_update_function::operator()( RngPtr rng, size_t old_state, double h ) const
   if ( old_state == 0 )  // neuron is susceptible
   {
     new_state = 0;
-    if ( rng->drand() < beta_sir_ * h )
+    if ( rng->drand() < beta_ * h )
     {
       new_state = 1;  // neuron gets infected
     }
@@ -170,7 +170,7 @@ sir_update_function::operator()( RngPtr rng, size_t old_state, double h ) const
   if ( old_state == 1 )  // neuron is infected
   {
     new_state = 1;
-    if ( rng->drand() < mu_sir_ )
+    if ( rng->drand() < mu_ )
     {
       new_state = 2;  // neuron recovers
     }

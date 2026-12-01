@@ -45,10 +45,10 @@ The ``sis_neuron`` is an implementation of a neuron which has two
 discrete states: susceptible (S) and infected (I) [1]_.
 All ``sis_neuron``s are updated synchronously. When an update occurs,
 all susceptible neurons are infected with probability equal to
-:math:`\min(\beta_{SIS} h,1)`, where ``h`` is the number of infected pre-synaptic
-neurons, and ``beta_sis`` is a parameter controlling the infectivity.
+:math:`\min(\beta h,1)`, where ``h`` is the number of infected pre-synaptic
+neurons, and ``beta`` is a parameter controlling the infectivity.
 Susceptible neurons that are not infected remain susceptible.
-Infected neurons become susceptible with probability ``mu_sis``.
+Infected neurons become susceptible with probability ``mu``.
 
 The parameter ``tau_m`` controls the  length of the time step between updates,
 and hence has no influence on the dynamics.
@@ -72,8 +72,8 @@ The following parameters can be set in the status dictionary.
 **Parameter**        **Default**        **Math equivalent**             **Description**
 ==================== ================== =============================== ==================================================================================
 ``tau_m``            10 ms              :math:`\tau_{\text{m}}`         inter-update-interval
-``beta_sis``         0.1                :math:`\beta_{\text{SIRS}}`     infectivity per update step
-``mu_sis``           0.1                :math:`\mu_{\text{SIRS}}`       prob. of recovery per update step
+``beta``             0.1                :math:`\beta`                   infectivity per update step
+``mu``               0.1                :math:`\mu`                     prob. of recovery per update step
 ==================== ================== =============================== ==================================================================================
 
 
@@ -139,8 +139,8 @@ EndUserDocs */
 class sis_update_function
 {
 private:
-  double beta_sis_;  //!< transition probability S->I
-  double mu_sis_;    //!< transition probability I->S
+  double beta_;  //!< transition probability S->I
+  double mu_;    //!< transition probability I->S
 
 public:
   sis_update_function();
@@ -160,7 +160,7 @@ sis_update_function::operator()( RngPtr rng, size_t old_state, double h ) const
   if ( old_state == 0 )  // neuron is susceptible
   {
     new_state = 0;
-    if ( rng->drand() < beta_sis_ * h )
+    if ( rng->drand() < beta_ * h )
     {
       new_state = 1;  // neuron gets infected
     }
@@ -169,7 +169,7 @@ sis_update_function::operator()( RngPtr rng, size_t old_state, double h ) const
   if ( old_state == 1 )  // neuron is infected
   {
     new_state = 1;
-    if ( rng->drand() < mu_sis_ )
+    if ( rng->drand() < mu_ )
     {
       new_state = 0;  // neuron becomes susceptible
     }

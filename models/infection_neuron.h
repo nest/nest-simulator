@@ -129,7 +129,7 @@ private:
   {
     size_t y_;                //!< output state: susceptible=0, infected=1, recovered=2
     double h_;                //!< number of infected presynaptic neurons
-    double last_in_node_id_;  //!< node ID of the last spike being received
+    size_t last_in_node_id_;  //!< node ID of the last spike being received
     Time t_next_;             //!< time point of next update
     Time t_last_in_spike_;    //!< time point of last input spike seen
 
@@ -177,7 +177,7 @@ private:
 
   //! Read out the number of infected presynaptic neurons.
   double
-  get_input__() const
+  get_input_() const
   {
     return S_.h_;
   }
@@ -467,7 +467,7 @@ infection_neuron< UpdateFunction >::handle( SpikeEvent& e )
   // delivered as two consecutive unit-multiplicity events, the first adds one
   // and the second subtracts two, giving the required net change of minus one.
   const long m = e.get_multiplicity();
-  const long node_id = e.retrieve_sender_node_id_from_source_table();
+  const size_t node_id = e.retrieve_sender_node_id_from_source_table();
   const Time& t_spike = e.get_stamp();
 
   if ( m == 1 )

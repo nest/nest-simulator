@@ -50,8 +50,8 @@ class TestSisNeuron:
 
         nrn = nest.Create("sis_neuron")
         nrn.h = 1
-        nrn.mu_sis = 1
-        nrn.beta_sis = 1
+        nrn.mu = 1
+        nrn.beta = 1
         nrn.tau_m = 1
 
         multi = nest.Create("multimeter", {"record_from": ["S", "h"], "interval": 0.1})
@@ -91,13 +91,13 @@ class TestSisNeuron:
 
         # infect nrn_1 at time 0.1ms + tau_m
         nrn_1.h = 1
-        nrn_1.beta_sis = 1
+        nrn_1.beta = 1
         nrn_1.tau_m = tau_m
-        nrn_1.mu_sis = 0
+        nrn_1.mu = 0
 
-        nrn_2.beta_sis = 1
+        nrn_2.beta = 1
         nrn_2.tau_m = tau_m
-        nrn_2.mu_sis = 0
+        nrn_2.mu = 0
 
         nest.Connect(nrn_1, nrn_2)
 

@@ -39,29 +39,29 @@ register_sir_neuron( const std::string& name )
 
 
 sir_update_function::sir_update_function()
-  : beta_sir_( 0.1 )
-  , mu_sir_( 0.1 )
+  : beta_( 0.1 )
+  , mu_( 0.1 )
 {
 }
 
 void
 sir_update_function::get( Dictionary& d ) const
 {
-  d[ names::beta_sir ] = beta_sir_;
-  d[ names::mu_sir ] = mu_sir_;
+  d[ names::beta ] = beta_;
+  d[ names::mu ] = mu_;
 }
 
 void
 sir_update_function::set( const Dictionary& d, Node* node )
 {
-  update_value_param( d, names::beta_sir, beta_sir_, node );
-  if ( beta_sir_ < 0 or beta_sir_ > 1 )
+  update_value_param( d, names::beta, beta_, node );
+  if ( beta_ < 0 or beta_ > 1 )
   {
     throw BadProperty( "All probabilities must be between 0 and 1." );
   }
 
-  update_value_param( d, names::mu_sir, mu_sir_, node );
-  if ( mu_sir_ < 0 or mu_sir_ > 1 )
+  update_value_param( d, names::mu, mu_, node );
+  if ( mu_ < 0 or mu_ > 1 )
   {
     throw BadProperty( "All probabilities must be between 0 and 1." );
   }
@@ -72,7 +72,7 @@ void
 RecordablesMap< nest::sir_neuron >::create()
 {
   insert_( names::S, &nest::sir_neuron::get_output_state_ );
-  insert_( names::h, &nest::sir_neuron::get_input__ );
+  insert_( names::h, &nest::sir_neuron::get_input_ );
 }
 
 }  // namespace nest

@@ -103,7 +103,7 @@ References
 Receives
 ++++++++
 
-CurrentEvent
+SpikeEvent, DataLoggingRequest
 
 See also
 ++++++++

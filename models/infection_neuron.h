@@ -59,7 +59,7 @@ namespace nest
  *
  * An event multiplicity of zero means that the state transition is silent.
  */
-template < class TUpdateFunction >
+template < class UpdateFunction >
 class infection_neuron : public ArchivingNode
 {
 
@@ -80,11 +80,9 @@ public:
   size_t send_test_event( Node&, size_t, synindex, bool ) override;
 
   void handle( SpikeEvent& ) override;
-  void handle( CurrentEvent& ) override;
   void handle( DataLoggingRequest& ) override;
 
   size_t handles_test_event( SpikeEvent&, size_t ) override;
-  size_t handles_test_event( CurrentEvent&, size_t ) override;
   size_t handles_test_event( DataLoggingRequest&, size_t ) override;
 
   SignalType sends_signal() const override;
@@ -103,8 +101,8 @@ private:
   void update( Time const&, const long, const long ) override;
 
   // The next two classes need to be friends to access State_ and its members.
-  friend class RecordablesMap< infection_neuron< TUpdateFunction > >;
-  friend class UniversalDataLogger< infection_neuron< TUpdateFunction > >;
+  friend class RecordablesMap< infection_neuron< UpdateFunction > >;
+  friend class UniversalDataLogger< infection_neuron< UpdateFunction > >;
 
   // ----------------------------------------------------------------
 
@@ -151,9 +149,8 @@ private:
     Buffers_( infection_neuron& );
     Buffers_( const Buffers_&, infection_neuron& );
 
-    /** buffers and sums up incoming spikes/currents */
+    /** buffers and sums up incoming spikes */
     RingBuffer spikes_;
-    RingBuffer currents_;
 
     //! Logger for all analog data
     UniversalDataLogger< infection_neuron > logger_;
@@ -194,20 +191,20 @@ private:
    * @{
    */
   Parameters_ P_;
-  TUpdateFunction update_function_;
+  UpdateFunction update_function_;
   State_ S_;
   Variables_ V_;
   Buffers_ B_;
   /** @} */
 
   //! Mapping of recordable names to access functions
-  static RecordablesMap< infection_neuron< TUpdateFunction > > recordablesMap_;
+  static RecordablesMap< infection_neuron< UpdateFunction > > recordablesMap_;
 };
 
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 inline size_t
-infection_neuron< TUpdateFunction >::send_test_event( Node& target, size_t receptor_type, synindex, bool )
+infection_neuron< UpdateFunction >::send_test_event( Node& target, size_t receptor_type, synindex, bool )
 {
   SpikeEvent e;
   e.set_sender( *this );
@@ -215,9 +212,9 @@ infection_neuron< TUpdateFunction >::send_test_event( Node& target, size_t recep
   return target.handles_test_event( e, receptor_type );
 }
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 inline size_t
-infection_neuron< TUpdateFunction >::handles_test_event( SpikeEvent&, size_t receptor_type )
+infection_neuron< UpdateFunction >::handles_test_event( SpikeEvent&, size_t receptor_type )
 {
   if ( receptor_type != 0 )
   {
@@ -226,20 +223,9 @@ infection_neuron< TUpdateFunction >::handles_test_event( SpikeEvent&, size_t rec
   return 0;
 }
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 inline size_t
-infection_neuron< TUpdateFunction >::handles_test_event( CurrentEvent&, size_t receptor_type )
-{
-  if ( receptor_type != 0 )
-  {
-    throw UnknownReceptorType( receptor_type, get_name() );
-  }
-  return 0;
-}
-
-template < class TUpdateFunction >
-inline size_t
-infection_neuron< TUpdateFunction >::handles_test_event( DataLoggingRequest& dlr, size_t receptor_type )
+infection_neuron< UpdateFunction >::handles_test_event( DataLoggingRequest& dlr, size_t receptor_type )
 {
   if ( receptor_type != 0 )
   {
@@ -249,24 +235,24 @@ infection_neuron< TUpdateFunction >::handles_test_event( DataLoggingRequest& dlr
 }
 
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 inline SignalType
-infection_neuron< TUpdateFunction >::sends_signal() const
+infection_neuron< UpdateFunction >::sends_signal() const
 {
   return BINARY;
 }
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 inline SignalType
-infection_neuron< TUpdateFunction >::receives_signal() const
+infection_neuron< UpdateFunction >::receives_signal() const
 {
   return BINARY;
 }
 
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 inline void
-infection_neuron< TUpdateFunction >::get_status( Dictionary& d ) const
+infection_neuron< UpdateFunction >::get_status( Dictionary& d ) const
 {
   P_.get( d );
   update_function_.get( d );
@@ -275,13 +261,13 @@ infection_neuron< TUpdateFunction >::get_status( Dictionary& d ) const
   d[ names::recordables ] = recordablesMap_.get_list();
 }
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 inline void
-infection_neuron< TUpdateFunction >::set_status( const Dictionary& d )
+infection_neuron< UpdateFunction >::set_status( const Dictionary& d )
 {
   Parameters_ ptmp = P_;  // temporary copy in case of errors
   ptmp.set( d, this );    // throws if BadProperty
-  TUpdateFunction update_tmp = update_function_;
+  UpdateFunction update_tmp = update_function_;
   update_tmp.set( d, this );  // throws if BadProperty
   State_ stmp = S_;           // temporary copy in case of errors
   stmp.set( d, this );        // throws if BadProperty
@@ -295,22 +281,22 @@ infection_neuron< TUpdateFunction >::set_status( const Dictionary& d )
   S_ = stmp;
 }
 
-template < typename TUpdateFunction >
-RecordablesMap< nest::infection_neuron< TUpdateFunction > > nest::infection_neuron< TUpdateFunction >::recordablesMap_;
+template < class UpdateFunction >
+RecordablesMap< nest::infection_neuron< UpdateFunction > > nest::infection_neuron< UpdateFunction >::recordablesMap_;
 
 /* ----------------------------------------------------------------
  * Default constructors defining default parameters and state
  * ---------------------------------------------------------------- */
 
-template < class TUpdateFunction >
-infection_neuron< TUpdateFunction >::Parameters_::Parameters_()
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::Parameters_::Parameters_()
   : tau_m_( 10.0 )  // ms
 {
   recordablesMap_.create();
 }
 
-template < class TUpdateFunction >
-infection_neuron< TUpdateFunction >::State_::State_()
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::State_::State_()
   : y_( 0 )
   , h_( 0.0 )
   , last_in_node_id_( 0 )
@@ -323,16 +309,16 @@ infection_neuron< TUpdateFunction >::State_::State_()
  * Parameter and state extraction and manipulation functions
  * ---------------------------------------------------------------- */
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 void
-infection_neuron< TUpdateFunction >::Parameters_::get( Dictionary& d ) const
+infection_neuron< UpdateFunction >::Parameters_::get( Dictionary& d ) const
 {
   d[ names::tau_m ] = tau_m_;
 }
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 void
-infection_neuron< TUpdateFunction >::Parameters_::set( const Dictionary& d, Node* node )
+infection_neuron< UpdateFunction >::Parameters_::set( const Dictionary& d, Node* node )
 {
   update_value_param( d, names::tau_m, tau_m_, node );
   if ( tau_m_ <= 0 )
@@ -341,17 +327,17 @@ infection_neuron< TUpdateFunction >::Parameters_::set( const Dictionary& d, Node
   }
 }
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 void
-infection_neuron< TUpdateFunction >::State_::get( Dictionary& d, const Parameters_& ) const
+infection_neuron< UpdateFunction >::State_::get( Dictionary& d, const Parameters_& ) const
 {
   d[ names::h ] = h_;                         // summed input
   d[ names::S ] = static_cast< long >( y_ );  // infection-neuron output state
 }
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 void
-infection_neuron< TUpdateFunction >::State_::set( const Dictionary& d, Node* node )
+infection_neuron< UpdateFunction >::State_::set( const Dictionary& d, Node* node )
 {
   update_value_param( d, names::h, h_, node );
 
@@ -362,14 +348,14 @@ infection_neuron< TUpdateFunction >::State_::set( const Dictionary& d, Node* nod
   }
 }
 
-template < class TUpdateFunction >
-infection_neuron< TUpdateFunction >::Buffers_::Buffers_( infection_neuron& n )
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::Buffers_::Buffers_( infection_neuron& n )
   : logger_( n )
 {
 }
 
-template < class TUpdateFunction >
-infection_neuron< TUpdateFunction >::Buffers_::Buffers_( const Buffers_&, infection_neuron& n )
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::Buffers_::Buffers_( const Buffers_&, infection_neuron& n )
   : logger_( n )
 {
 }
@@ -379,8 +365,8 @@ infection_neuron< TUpdateFunction >::Buffers_::Buffers_( const Buffers_&, infect
  * Default and copy constructor for node
  * ---------------------------------------------------------------- */
 
-template < class TUpdateFunction >
-infection_neuron< TUpdateFunction >::infection_neuron()
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::infection_neuron()
   : ArchivingNode()
   , P_()
   , update_function_()
@@ -389,8 +375,8 @@ infection_neuron< TUpdateFunction >::infection_neuron()
 {
 }
 
-template < class TUpdateFunction >
-infection_neuron< TUpdateFunction >::infection_neuron( const infection_neuron& n )
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::infection_neuron( const infection_neuron& n )
   : ArchivingNode( n )
   , P_( n.P_ )
   , update_function_( n.update_function_ )
@@ -403,19 +389,18 @@ infection_neuron< TUpdateFunction >::infection_neuron( const infection_neuron& n
  * Node initialization functions
  * ---------------------------------------------------------------- */
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 void
-infection_neuron< TUpdateFunction >::init_buffers_()
+infection_neuron< UpdateFunction >::init_buffers_()
 {
-  B_.spikes_.clear();    // includes resize
-  B_.currents_.clear();  // includes resize
+  B_.spikes_.clear();  // includes resize
   B_.logger_.reset();
   ArchivingNode::clear_history();
 }
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 void
-infection_neuron< TUpdateFunction >::pre_run_hook()
+infection_neuron< UpdateFunction >::pre_run_hook()
 {
   // Ensures initialization in case a multimeter is connected after Simulate.
   B_.logger_.init();
@@ -432,9 +417,9 @@ infection_neuron< TUpdateFunction >::pre_run_hook()
  * Update and event-handling functions
  * ---------------------------------------------------------------- */
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 void
-infection_neuron< TUpdateFunction >::update( Time const& origin, const long from, const long to )
+infection_neuron< UpdateFunction >::update( Time const& origin, const long from, const long to )
 {
   for ( long lag = from; lag < to; ++lag )
   {
@@ -471,9 +456,9 @@ infection_neuron< TUpdateFunction >::update( Time const& origin, const long from
   }
 }
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 void
-infection_neuron< TUpdateFunction >::handle( SpikeEvent& e )
+infection_neuron< UpdateFunction >::handle( SpikeEvent& e )
 {
   assert( e.get_delay_steps() > 0 );
 
@@ -507,29 +492,16 @@ infection_neuron< TUpdateFunction >::handle( SpikeEvent& e )
   S_.t_last_in_spike_ = t_spike;
 }
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 void
-infection_neuron< TUpdateFunction >::handle( CurrentEvent& e )
-{
-  assert( e.get_delay_steps() > 0 );
-
-  const double c = e.get_current();
-  const double w = e.get_weight();
-
-  // current events are accepted and buffered, but are not consumed by update().
-  B_.currents_.add_value( e.get_rel_delivery_steps( kernel().simulation_manager.get_slice_origin() ), w * c );
-}
-
-template < class TUpdateFunction >
-void
-infection_neuron< TUpdateFunction >::handle( DataLoggingRequest& e )
+infection_neuron< UpdateFunction >::handle( DataLoggingRequest& e )
 {
   B_.logger_.handle( e );
 }
 
-template < class TUpdateFunction >
+template < class UpdateFunction >
 void
-infection_neuron< TUpdateFunction >::calibrate_time( const TimeConverter& tc )
+infection_neuron< UpdateFunction >::calibrate_time( const TimeConverter& tc )
 {
   S_.t_next_ = tc.from_old_tics( S_.t_next_.get_tics() );
   S_.t_last_in_spike_ = tc.from_old_tics( S_.t_last_in_spike_.get_tics() );

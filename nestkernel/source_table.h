@@ -161,14 +161,14 @@ private:
    * Only the first enabled entry of a run is communicated; delivery starts there and follows the flags
    * source_has_more_targets, also over disabled entries.
    */
-  bool previous_entry_has_same_source_( const SourceTablePosition& current_position,
+  bool earlier_contiguous_entry_has_same_source_( const SourceTablePosition& current_position,
     const Source& current_source ) const;
 
   /**
    * Fills the fields of a TargetData during construction of *
    * presynaptic connection infrastructure.
    */
-  bool populate_target_data_fields_( const SourceTablePosition& current_position,
+  void populate_target_data_fields_( const SourceTablePosition& current_position,
     const Source& current_source,
     const size_t source_rank,
     TargetData& next_target_data ) const;

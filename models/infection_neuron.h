@@ -297,6 +297,7 @@ template < class UpdateFunction >
 infection_neuron< UpdateFunction >::Parameters_::Parameters_()
   : tau_m_( 10.0 )  // ms
 {
+  recordablesMap_.create();
 }
 
 template < class UpdateFunction >
@@ -380,7 +381,6 @@ infection_neuron< UpdateFunction >::infection_neuron()
   , B_( *this )
   , update_function_()
 {
-  recordablesMap_.create();
 }
 
 template < class UpdateFunction >

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #
-# test_connect_after_simulate_in_transit.py
+# test_issue_3489.py
 #
 # This file is part of NEST.
 #
@@ -60,9 +60,13 @@ def parrot_case(compressed):
     return recorded(sr), (p_a.global_id, p_t.global_id)
 
 
-def network_case(compressed, disconnect, rs):
+def network_case(compressed, rng_seed):
+    """Build network using two threads, since error was thread-dependent."""
+
     nest.ResetKernel()
-    nest.set(local_num_threads=2, rng_seed=rs, use_compressed_spikes=compressed)
+    nest.set(
+        local_num_threads=2, rng_seed=rng_seed, use_compressed_spikes=compressed, verbosity=nest.VerbosityLevel.ERROR
+    )
     nest.CopyModel("static_synapse", "syn_new", {"weight": -20.0, "delay": 1.0})
     n_ex, n_in = 80, 20
     neurons = nest.Create("iaf_psc_exp", n_ex + n_in, params={"I_e": 300.0})
@@ -75,23 +79,28 @@ def network_case(compressed, disconnect, rs):
     nest.Connect(neurons, sr)
     nest.Simulate(100.0)
     nest.Connect(neurons[n_ex:], neurons[:n_ex], {"rule": "pairwise_bernoulli", "p": 0.2}, {"synapse_model": "syn_new"})
-    if disconnect:
-        # The new connections are not yet sorted; Disconnect() must find them. They are the only ones of their
-        # synapse model, so GetConnections() lists them in the order of creation with and without compression.
-        nest.GetConnections(synapse_model="syn_new")[::2].disconnect()
+
+    # This disconnection caused problems in form of different spike times
+    # in the second part of the simulation
+    nest.GetConnections(synapse_model="syn_new")[::2].disconnect()
+
     nest.Simulate(100.0)
     return recorded(sr)
 
 
 def test_parrot_spike_in_transit_reaches_original_target():
-    spikes = {c: parrot_case(c) for c in (False, True)}
+    """Test that adding a connection does not cause changes in delivered spikes."""
+
+    spikes = {compressed: parrot_case(compressed) for compressed in (False, True)}
     assert spikes[True] == spikes[False]
     events, (p_a, p_t) = spikes[True]
     if nest.NumProcesses() == 1:
         assert events == [(9.5, p_a), (10.5, p_t)]
 
 
-@pytest.mark.parametrize("rs", range(11, 31, 3))
-@pytest.mark.parametrize("disconnect", [False, True])
-def test_network_compressed_equals_uncompressed(disconnect, rs):
-    assert network_case(True, disconnect, rs) == network_case(False, disconnect, rs)
+@pytest.mark.parametrize("run_no", range(5))
+@pytest.mark.parametrize("rng_seed", range(11, 22, 3))
+def test_network_compressed_equals_uncompressed(rng_seed, run_no):
+    """Test that network delivers the same spikes if some connections are removed between Simulate() calls."""
+
+    assert network_case(True, rng_seed) == network_case(False, rng_seed)

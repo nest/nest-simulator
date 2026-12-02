@@ -501,6 +501,9 @@ disconnect( const std::deque< ConnectionID >& conns )
 std::vector< std::deque< ConnectionID > >
 get_connections( const Dictionary& dict )
 {
+  // Answer for the current network, so that disconnect() of the result finds the node data up to date.
+  kernel().node_manager.update_thread_local_node_data();
+
   dict.init_access_flags();
 
   const auto& connectome = kernel().connection_manager.get_connections( dict );

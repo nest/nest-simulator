@@ -109,7 +109,7 @@ The following parameters can be set in the status dictionary.
  consistent_integration ``true``     None                   Use standard integration technique
 ======================= ============ ====================== ===================================================
 
-Note that the initial value of :math:`V_\text{m}` given in the paper is -65 mV; however, this does not correspond to a stable fixpoint, hence, the value -70 mV is used instead.
+Note that the initial value of :math:`V_\text{m}` given in the paper :footcite:p:`Izhikevich2003a` is -65 mV; however, this does not correspond to a stable fixpoint, hence, the value -70 mV is used instead.
 
 References
 ++++++++++

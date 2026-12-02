@@ -24,6 +24,7 @@
 #define AXONAL_DELAY_ARCHIVING_NODE_H
 
 // C++ includes:
+#include <atomic>
 #include <vector>
 
 // Includes from nestkernel:
@@ -193,6 +194,9 @@ public:
    */
   void register_axonal_delay_connection( const double dendritic_delay, const double axonal_delay );
 
+  //! Forget that any node has incoming connections with predominantly axonal delay (ResetKernel()).
+  static void reset_any_predominant_stdp_ax_delay();
+
   /**
    * Buffer a correction entry for the critical time window.
    *
@@ -224,7 +228,12 @@ protected:
   //! allocated for nodes with incoming connections with predominantly axonal delay.
   void pre_run_hook_();
 
-  //! Retire the correction entries which are no longer critical in the given time slot.
+  /**
+   * Retire the correction entries which are no longer critical in the given time slot.
+   *
+   * Called by update() for every lag of every neuron; the check is inline, so that neurons without incoming
+   * connections with predominantly axonal delays pay only for testing the flag.
+   */
   void clear_expired_correction_entries_stdp_ax_delay_( const size_t lag );
 
   /**
@@ -238,6 +247,20 @@ protected:
 
 private:
   /**
+   * True once any node in this process has an incoming connection with predominantly axonal delay.
+   *
+   * update() reads this flag before the per-node flag has_predominant_stdp_ax_delay_: the global flag stays in cache,
+   * whereas the per-node flag lies on a cache line that update() otherwise does not touch, so that reading it costs a
+   * cache line per node and step. ConnectionManager::have_predominant_axonal_delays() carries the same information but
+   * cannot be read here, because connection_manager.h includes this header. The flag is atomic because threads set it
+   * concurrently during connection creation.
+   */
+  static inline std::atomic< bool > any_predominant_stdp_ax_delay_ { false };
+
+  //! Work of clear_expired_correction_entries_stdp_ax_delay_() for nodes with predominantly axonal delays.
+  void retire_correction_entries_stdp_ax_delay_( const size_t lag );
+
+  /**
    * Buffer of correction entries sorted by t_spike_pre + delay (i.e., the actual arrival time at this neuron).
    */
   std::vector< std::vector< CorrectionEntrySTDPAxDelay > > correction_entries_stdp_ax_delay_;
@@ -245,6 +268,21 @@ private:
   //! false by default and set to true if any incoming connection has predominant axonal delays
   bool has_predominant_stdp_ax_delay_;
 };
+
+inline void
+AxonalDelayArchivingNode::reset_any_predominant_stdp_ax_delay()
+{
+  any_predominant_stdp_ax_delay_.store( false, std::memory_order_relaxed );
+}
+
+inline void
+AxonalDelayArchivingNode::clear_expired_correction_entries_stdp_ax_delay_( const size_t lag )
+{
+  if ( any_predominant_stdp_ax_delay_.load( std::memory_order_relaxed ) and has_predominant_stdp_ax_delay_ )
+  {
+    retire_correction_entries_stdp_ax_delay_( lag );
+  }
+}
 
 }  // of namespace
 

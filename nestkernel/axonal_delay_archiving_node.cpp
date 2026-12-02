@@ -60,6 +60,7 @@ AxonalDelayArchivingNode::register_axonal_delay_connection( const double dendrit
   if ( axonal_delay >= dendritic_delay )
   {
     has_predominant_stdp_ax_delay_ = true;
+    any_predominant_stdp_ax_delay_.store( true, std::memory_order_relaxed );
   }
 }
 
@@ -110,40 +111,39 @@ AxonalDelayArchivingNode::add_correction_entry_stdp_ax_delay( SpikeEvent& spike_
 }
 
 void
-AxonalDelayArchivingNode::clear_expired_correction_entries_stdp_ax_delay_( const size_t lag )
+AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay_( const size_t lag )
 {
-  if ( has_predominant_stdp_ax_delay_ )
+  assert( has_predominant_stdp_ax_delay_ );
+
+  assert( correction_entries_stdp_ax_delay_.size()
+    == static_cast< size_t >(
+      kernel().connection_manager.get_min_delay() + kernel().connection_manager.get_max_delay() ) );
+
+  const size_t idx = kernel().event_delivery_manager.get_modulo( lag );
+  assert( static_cast< size_t >( idx ) < correction_entries_stdp_ax_delay_.size() );
+
+  // iterate over all pre-synaptic spikes which are no longer critical
+  for ( auto& corr_entry : correction_entries_stdp_ax_delay_[ idx ] )
   {
-    assert( correction_entries_stdp_ax_delay_.size()
-      == static_cast< size_t >(
-        kernel().connection_manager.get_min_delay() + kernel().connection_manager.get_max_delay() ) );
-
-    const size_t idx = kernel().event_delivery_manager.get_modulo( lag );
-    assert( static_cast< size_t >( idx ) < correction_entries_stdp_ax_delay_.size() );
-
-    // iterate over all pre-synaptic spikes which are no longer critical
-    for ( auto& corr_entry : correction_entries_stdp_ax_delay_[ idx ] )
+    // This entry is final, so the next spike on the same connection has to revert to the weight it
+    // ends up with.  The offset to the next entry is an interval, so it stays valid however often the buffer
+    // rotated between the two spikes being delivered.
+    if ( corr_entry.has_next() )
     {
-      // This entry is final, so the next spike on the same connection has to revert to the weight it
-      // ends up with.  The offset to the next entry is an interval, so it stays valid however often the buffer
-      // rotated between the two spikes being delivered.
-      if ( corr_entry.has_next() )
+      const size_t next_idx =
+        kernel().event_delivery_manager.get_modulo( static_cast< long >( lag ) + corr_entry.get_next_offset() );
+      for ( auto& next_entry : correction_entries_stdp_ax_delay_[ next_idx ] )
       {
-        const size_t next_idx =
-          kernel().event_delivery_manager.get_modulo( static_cast< long >( lag ) + corr_entry.get_next_offset() );
-        for ( auto& next_entry : correction_entries_stdp_ax_delay_[ next_idx ] )
+        if ( next_entry.get_lcid() == corr_entry.get_lcid() )
         {
-          if ( next_entry.get_lcid() == corr_entry.get_lcid() )
-          {
-            next_entry.set_weight_revert( corr_entry.get_new_weight() );
-            break;
-          }
+          next_entry.set_weight_revert( corr_entry.get_new_weight() );
+          break;
         }
       }
     }
-
-    correction_entries_stdp_ax_delay_[ idx ].clear();
   }
+
+  correction_entries_stdp_ax_delay_[ idx ].clear();
 }
 
 void

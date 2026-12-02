@@ -1207,6 +1207,8 @@ ConnectionManager::get_connections( std::vector< std::deque< ConnectionID > >& c
     return;
   }
 
+  std::vector< std::deque< ConnectionID > > conns_per_thread( kernel().vp_manager.get_num_threads() );
+
 #pragma omp parallel
   {
     if ( is_source_table_cleared() )
@@ -1231,12 +1233,15 @@ ConnectionManager::get_connections( std::vector< std::deque< ConnectionID > >& c
       get_connections_from_sources_( tid, conns_in_thread, source, target, syn_id, synapse_label );
     }
 
-    if ( conns_in_thread.size() > 0 )
+    conns_per_thread[ tid ] = std::move( conns_in_thread );
+  }
+
+  // Append in the order of the threads, so that the result does not depend on which thread finishes first.
+  for ( auto& conns : conns_per_thread )
+  {
+    if ( not conns.empty() )
     {
-#pragma omp critical( get_connections )
-      {
-        connectome.push_back( std::move( conns_in_thread ) );
-      }
+      connectome.push_back( std::move( conns ) );
     }
   }
 }

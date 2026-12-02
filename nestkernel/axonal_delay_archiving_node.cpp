@@ -60,7 +60,6 @@ AxonalDelayArchivingNode::register_axonal_delay_connection( const double dendrit
   if ( axonal_delay >= dendritic_delay )
   {
     has_predominant_stdp_ax_delay_ = true;
-    any_predominant_stdp_ax_delay_.store( true, std::memory_order_relaxed );
   }
 }
 

@@ -26,6 +26,7 @@
 #include <limits>
 
 // Includes from libnestutil:
+#include "axonal_delay_archiving_node_impl.h"
 #include "dict_util.h"
 #include "exceptions.h"
 #include "iaf_propagator.h"

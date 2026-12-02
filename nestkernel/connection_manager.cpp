@@ -125,7 +125,6 @@ ConnectionManager::initialize( const bool adjust_number_of_threads_or_rng_only )
   secondary_recv_buffer_pos_.resize( num_threads );
   compressed_spike_data_.resize( 0 );
   have_predominant_axonal_delays_ = false;
-  AxonalDelayArchivingNode::reset_any_predominant_stdp_ax_delay();
   check_axonal_delays_.initialize( num_threads, false );
   num_corrections_.assign( num_threads, 0 );
 

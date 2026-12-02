@@ -154,6 +154,14 @@ public:
   void set_status( const Dictionary& d, ConnectorModel& cm );
 
   /**
+   * Hook called when an existing connection's delays were modified via SetStatus().
+   */
+  void
+  on_delay_changed()
+  {
+  }
+
+  /**
    * Check syn_spec dictionary for parameters that are not allowed with the
    * given connection.
    *

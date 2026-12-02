@@ -262,6 +262,12 @@ public:
     weight_ = w;
   }
 
+  void
+  on_delay_changed()
+  {
+    t_lastspike_ = -get_axonal_delay_ms();
+  }
+
 private:
   double
   facilitate_( double w, double kplus, const STDPPLHomAxDelayCommonProperties& cp )

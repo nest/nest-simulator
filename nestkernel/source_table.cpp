@@ -335,7 +335,7 @@ SourceTable::next_entry_has_same_source_( const SourceTablePosition& current_pos
 }
 
 bool
-SourceTable::previous_entry_has_same_source_( const SourceTablePosition& current_position,
+SourceTable::earlier_contiguous_entry_has_same_source_( const SourceTablePosition& current_position,
   const Source& current_source ) const
 {
   assert( not current_position.is_invalid() );
@@ -356,7 +356,7 @@ SourceTable::previous_entry_has_same_source_( const SourceTablePosition& current
   return false;
 }
 
-bool
+void
 SourceTable::populate_target_data_fields_( const SourceTablePosition& current_position,
   const Source& current_source,
   const size_t source_rank,
@@ -397,8 +397,6 @@ SourceTable::populate_target_data_fields_( const SourceTablePosition& current_po
     secondary_fields.set_recv_buffer_pos( relative_recv_buffer_pos );
     secondary_fields.set_syn_id( current_position.syn_id );
   }
-
-  return true;
 }
 
 bool
@@ -415,64 +413,68 @@ SourceTable::get_next_target_data( const size_t tid,
     return false;  // nothing to do here
   }
 
-  // we stay in this loop either until we can return a valid
-  // TargetData object or we have reached the end of the sources table
+  // Iterate over the source table from the back forwards until we
+  // - either have found a TargetData object that needs to be communicated
+  // - or have reached the beginning of the table
+  //
+  // While iterating from the end of the table forward, link subsequent connections
+  // with the same source. Select the first connection of such a contiguous range of
+  // connections for communication (seen from the beginning of the table). This
+  // process benefits from iterating from the back forward.
+  //
+  // Disabled connections are linked just as enabled connections, but they are not
+  // communicated. Linking of disabled connection is essential so that spikes will
+  // reach connections stored after the disabled connection in the connector.
   while ( true )
   {
     current_position.seek_to_next_valid_index( sources_ );
     if ( current_position.is_invalid() )
     {
-      return false;  // reached the end of the sources table
+      return false;  // reached the beginning of the source table
     }
 
-    // the current position contains an entry, so we retrieve it
+    // The current position contains an entry, so we retrieve it
     Source& current_source = sources_[ current_position.tid ][ current_position.syn_id ][ current_position.lcid ];
 
+    // Skip connection if this thread is not responsible for communicating it or if it has been handled already
     if ( not source_should_be_processed_( rank_start, rank_end, current_source ) )
     {
       current_position.decrease();
       continue;
     }
 
-    // we need to set a marker stating whether the entry following this
-    // entry, if existent, has the same source
+    // Mark if the next entry has the same source as this one.
     kernel().connection_manager.set_source_has_more_targets( current_position.tid,
       current_position.syn_id,
       current_position.lcid,
       next_entry_has_same_source_( current_position, current_source ) );
 
-    // A disabled entry is not communicated, but delivery from an earlier entry of the same source passes over it by
-    // the flag set above; a connection disabled before the infrastructure was updated with it has no other flag.
+    // If the connection is disabled, there is nothing more to do and we move upward in the table.
     if ( current_source.is_disabled() )
     {
       current_position.decrease();
       continue;
     }
 
-    // no need to communicate this entry if an earlier enabled entry has the same source
-    if ( previous_entry_has_same_source_( current_position, current_source ) )
+    // We now know that we have a valid, enabled connection. If there is another connection
+    // from the same source further up in a source-contiguous section of the table, we do
+    // not need to communicate this entry, so look if there is such an entry.
+    if ( earlier_contiguous_entry_has_same_source_( current_position, current_source ) )
     {
       current_source.set_processed( true );  // no need to look at this entry again
       current_position.decrease();
       continue;
     }
 
-    // reaching this means we found an entry that should be
-    // communicated via MPI, so we prepare to return the relevant data
-
-    // set the source rank
+    // We now know that we must communicate the present entry.
+    // Fill the two return-by-reference arguments source_rank and next_target_data
     source_rank = kernel().mpi_manager.get_process_id_of_node_id( current_source.get_node_id() );
+    populate_target_data_fields_( current_position, current_source, source_rank, next_target_data );
 
-    if ( not populate_target_data_fields_( current_position, current_source, source_rank, next_target_data ) )
-    {
-      current_position.decrease();
-      continue;
-    }
-
-    // we are about to return a valid entry, so mark it as processed
+    // Mark entry as processed and advance.
     current_source.set_processed( true );
-
     current_position.decrease();
+
     return true;  // found a valid entry
   }
 }

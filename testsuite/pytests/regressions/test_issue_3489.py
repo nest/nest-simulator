@@ -104,3 +104,42 @@ def test_network_compressed_equals_uncompressed(rng_seed, run_no):
     """Test that network delivers the same spikes if some connections are removed between Simulate() calls."""
 
     assert network_case(True, rng_seed) == network_case(False, rng_seed)
+
+
+def gap_junction_case(connect_between_calls, first_secondary):
+    """
+    Return the membrane potential of a neuron coupled by a gap junction from the second Simulate() call on.
+
+    The gap junction is either connected between the calls or connected before the first call with weight 0 and set to
+    its weight between the calls, which leaves the connection infrastructure unchanged. With ``first_secondary``, it is
+    the first secondary connection of the network.
+    """
+
+    nest.ResetKernel()
+    nest.resolution = 0.05
+    n = nest.Create("hh_psc_alpha_gap", 4)
+    n[0].I_e = 200.0
+    mm = nest.Create("multimeter", params={"record_from": ["V_m"], "interval": 0.05})
+    nest.Connect(mm, n)
+    gap_spec = {"rule": "one_to_one", "make_symmetric": True}
+    if not first_secondary:
+        nest.Connect(n[2], n[3], gap_spec, {"synapse_model": "gap_junction", "weight": 0.5})
+    if not connect_between_calls:
+        nest.Connect(n[0], n[1], gap_spec, {"synapse_model": "gap_junction", "weight": 0.0})
+    nest.Simulate(10.0)
+    if connect_between_calls:
+        nest.Connect(n[0], n[1], gap_spec, {"synapse_model": "gap_junction", "weight": 0.5})
+    else:
+        nest.GetConnections(source=n[0] + n[1], target=n[0] + n[1], synapse_model="gap_junction").set(weight=0.5)
+    nest.Simulate(10.0)
+    events = mm.events
+    return events["V_m"][events["senders"] == n[1].global_id]
+
+
+@pytest.mark.parametrize("first_secondary", [True, False])
+def test_gap_junction_connected_between_simulate_calls(first_secondary):
+    """Test that a gap junction connected between Simulate() calls acts from the start of the second call."""
+
+    np.testing.assert_allclose(
+        gap_junction_case(True, first_secondary), gap_junction_case(False, first_secondary), rtol=0, atol=1e-6
+    )

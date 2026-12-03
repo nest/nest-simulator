@@ -94,6 +94,10 @@ def help(obj=None, return_text=False):
     ),
 )
 def GetStatus(nodes_or_conns, keys=None, output=""):
+    """Return parameters for a node or synapse collection in the legacy format.
+
+    Use :meth:`NodeCollection.get` or :meth:`SynapseCollection.get` for new code.
+    """
     if len(nodes_or_conns) == 0:
         return "[]" if output == "json" else tuple()
 

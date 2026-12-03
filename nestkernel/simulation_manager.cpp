@@ -531,8 +531,14 @@ SimulationManager::prepare()
   t_slice_begin_ = timeval();  // set to timeval{0, 0} as unset flag
   t_slice_end_ = timeval();    // set to timeval{0, 0} as unset flag
 
-  // update_delay_extrema_() below and update_() decide on each rank from these flags whether to enter MPI
-  // collectives; all ranks must agree. Checked once per Simulate() in builds with assertions.
+  // SynapseCollection.disconnect() changes only local connections and can be called on some ranks only, as in
+  // `if conns: conns.disconnect()`. update_delay_extrema_() below and update_() decide on each rank from these flags
+  // whether to enter MPI collectives, so all ranks must agree. Checked once per Simulate() in builds with assertions.
+  if ( kernel().mpi_manager.any_true( kernel().connection_manager.connections_have_changed() )
+    and not kernel().connection_manager.connections_have_changed() )
+  {
+    kernel().connection_manager.set_connections_have_changed();
+  }
   assert( kernel().mpi_manager.equal_cross_ranks(
     kernel().node_manager.have_nodes_changed() + 2 * kernel().connection_manager.connections_have_changed() ) );
 
@@ -965,6 +971,14 @@ SimulationManager::update_()
 // end of master section, all threads have to synchronize at this point
 #pragma omp barrier
 #endif
+
+          // The spikes and secondary events of the previous slice have been delivered through the tables they were
+          // sent with, so the connection infrastructure can be rebuilt now (#3489). Rebuilding before the
+          // waveform-relaxation iterations and the structural-plasticity update lets both use the new tables.
+          if ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed() )
+          {
+            update_connection_infrastructure( tid );
+          }
         }  // if from_step == 0
 
         // preliminary update of nodes that use waveform relaxation, only
@@ -1093,17 +1107,6 @@ SimulationManager::update_()
           update_connection_infrastructure( tid );
 
         }  // of structural plasticity
-
-        // If either the user or structual plasticity has modified the basis of connectivity,
-        // we need to re-build the connection infrastructure. At this point, all spikes from
-        // the previous time slice have been delivered, so we do not risk transmission via
-        // deleted connections. We don't need to do this in slice_ == 0, because there
-        // prepare() has taken care of this.
-        if ( slice_ > 0 and from_step_ == 0
-          and ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed() ) )
-        {
-          update_connection_infrastructure( tid );
-        }
 
         sw_update_.start();
         const SparseNodeArray& thread_local_nodes = kernel().node_manager.get_local_nodes( tid );

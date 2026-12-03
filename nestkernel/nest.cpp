@@ -479,7 +479,12 @@ disconnect( const std::deque< ConnectionID >& conns )
   // ConnectionIDs that we are given.
 
   // Since we rely on valid ConnectionIDs, we cannot handle changes in the network
-  assert( kernel().node_manager.thread_local_data_is_up_to_date() );
+  if ( not kernel().node_manager.thread_local_data_is_up_to_date() )
+  {
+    throw KernelException(
+      "Nodes have been added to the network since the last GetConnections() call. "
+      "Call GetConnections() again before disconnecting." );
+  }
 
   // Set flag before calling disconnect() in case exception is thrown after some connections have been removed.
   // We set this even if conns is empty to ensure that all MPI ranks set this.
@@ -496,6 +501,9 @@ disconnect( const std::deque< ConnectionID >& conns )
 std::vector< std::deque< ConnectionID > >
 get_connections( const Dictionary& dict )
 {
+  // Answer for the current network, so that disconnect() of the result finds the node data up to date.
+  kernel().node_manager.update_thread_local_node_data();
+
   dict.init_access_flags();
 
   const auto& connectome = kernel().connection_manager.get_connections( dict );

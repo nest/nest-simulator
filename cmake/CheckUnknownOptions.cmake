@@ -26,6 +26,7 @@
 # and NEST variables are declared (and therefore no longer UNINITIALIZED) by
 # the time this function runs, so anything still UNINITIALIZED is a typo or
 # an obsolete option.
+# Options beginning with CMAKE_ are never considered typos.
 function( NEST_CHECK_UNKNOWN_OPTIONS )
 
   # Generic check: any command-line variable still UNINITIALIZED at this point was not recognised by the project.
@@ -34,7 +35,10 @@ function( NEST_CHECK_UNKNOWN_OPTIONS )
   set( _nest_unknown_options "" )
   foreach( _v ${_nest_cache_vars} )
     get_property( _type CACHE ${_v} PROPERTY TYPE )
-    if ( _type STREQUAL "UNINITIALIZED" )
+    # CMAKE_* variables belong to CMake itself and are routinely passed by build
+    # frontends (e.g. scikit-build-core passes -DCMAKE_MAKE_PROGRAM=<ninja>),
+    # often without a type, so they can stay UNINITIALIZED. Do not reject them.
+    if ( _type STREQUAL "UNINITIALIZED" AND NOT _v MATCHES "^CMAKE_" )
       list( APPEND _nest_unknown_options "${_v}" )
     endif ()
   endforeach ()

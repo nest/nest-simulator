@@ -224,7 +224,13 @@ protected:
   //! allocated for nodes with incoming connections with predominantly axonal delay.
   void pre_run_hook_();
 
-  //! Retire the correction entries which are no longer critical in the given time slot.
+  /**
+   * Retire the correction entries which are no longer critical in the given time slot.
+   *
+   * Called by update() for every lag of every neuron; the check is inline, so that neurons without incoming
+   * connections with predominantly axonal delays pay only for testing the flags. Defined in
+   * axonal_delay_archiving_node_impl.h, which models calling it include.
+   */
   void clear_expired_correction_entries_stdp_ax_delay_( const size_t lag );
 
   /**
@@ -237,6 +243,9 @@ protected:
   size_t correct_synapses_stdp_ax_delay_( const Time& t_spike );
 
 private:
+  //! Work of clear_expired_correction_entries_stdp_ax_delay_() for nodes with predominantly axonal delays.
+  void retire_correction_entries_stdp_ax_delay_( const size_t lag );
+
   /**
    * Buffer of correction entries sorted by t_spike_pre + delay (i.e., the actual arrival time at this neuron).
    */

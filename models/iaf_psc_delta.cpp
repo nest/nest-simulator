@@ -32,6 +32,7 @@
 #include "numerics.h"
 
 // Includes from nestkernel:
+#include "axonal_delay_archiving_node_impl.h"
 #include "exceptions.h"
 #include "kernel_manager.h"
 #include "nest_impl.h"

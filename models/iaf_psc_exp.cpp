@@ -29,6 +29,7 @@
 #include "numerics.h"
 
 // Includes from nestkernel:
+#include "axonal_delay_archiving_node_impl.h"
 #include "exceptions.h"
 #include "iaf_propagator.h"
 #include "kernel_manager.h"

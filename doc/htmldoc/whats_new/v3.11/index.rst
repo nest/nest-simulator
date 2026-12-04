@@ -95,6 +95,17 @@ Changes that may affect simulation results
   results are statistically equivalent but not identical to earlier versions
   of NEST.
 
+- Spikes are now delivered correctly when connections are created or removed
+  between calls to ``Simulate()``. Spikes in transit are delivered before the
+  connection infrastructure is updated, and with uncompressed spikes
+  (including structural plasticity). As a result, spike
+  trains may differ from earlier versions in simulations that call
+  ``Connect()`` or ``Disconnect()`` between ``Simulate()`` calls. In
+  multithreaded simulations, ``GetConnections()`` may also return
+  connections in a different order. Calling ``disconnect()`` on a
+  ``SynapseCollection`` now raises an error if nodes were created after the
+  collection was obtained; call ``GetConnections()`` again first.
+
 
 CMake configuration modernization
 ---------------------------------

@@ -66,12 +66,33 @@ def test_axonal_delay_connectivity_changed_between_run_calls(change):
     nest.Connect(neuron[0], neuron[1], syn_spec=syn_spec)
 
     with nest.RunManager():
-        nest.Run(nest.resolution)
+        nest.Run(1.0)
 
         if change == "connect":
             nest.Connect(neuron[1], neuron[0], syn_spec=syn_spec)
         else:
-            nest.GetConnections().disconnect()
+            conns = nest.GetConnections()
+            if conns:
+                conns.disconnect()
+
+        with pytest.raises(nest.NESTError):
+            nest.Run(1.0)
+
+
+def test_axonal_delay_connect_after_prepare_before_first_run():
+    """
+    Test that connecting with axonal delays after Prepare() throws on Run().
+    """
+    nest.ResetKernel()
+
+    nest.SetKernelStatus({"min_delay": 1.0, "max_delay": 2.0})
+
+    neuron = nest.Create("iaf_psc_alpha", 2)
+
+    syn_spec = {"synapse_model": "stdp_pl_synapse_hom_ax_delay", "axonal_delay": 1.0}
+
+    with nest.RunManager():
+        nest.Connect(neuron[0], neuron[1], syn_spec=syn_spec)
 
         with pytest.raises(nest.NESTError):
             nest.Run(nest.resolution)

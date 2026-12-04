@@ -49,3 +49,29 @@ def test_axonal_delay_connectivity_changed(ax_del_conn1, ax_del_conn2):
             nest.Simulate(nest.resolution)
     else:
         nest.Simulate(nest.resolution)
+
+
+@pytest.mark.parametrize("change", ["connect", "disconnect"])
+def test_axonal_delay_connectivity_changed_between_run_calls(change):
+    """
+    Test that changing connectivity between Run() calls throws an exception when using axonal delays.
+    """
+    nest.ResetKernel()
+
+    nest.SetKernelStatus({"min_delay": 1.0, "max_delay": 2.0})
+
+    neuron = nest.Create("iaf_psc_alpha", 2)
+
+    syn_spec = {"synapse_model": "stdp_pl_synapse_hom_ax_delay", "axonal_delay": 1.0}
+    nest.Connect(neuron[0], neuron[1], syn_spec=syn_spec)
+
+    with nest.RunManager():
+        nest.Run(nest.resolution)
+
+        if change == "connect":
+            nest.Connect(neuron[1], neuron[0], syn_spec=syn_spec)
+        else:
+            nest.GetConnections().disconnect()
+
+        with pytest.raises(nest.NESTError):
+            nest.Run(nest.resolution)

@@ -145,15 +145,24 @@ def test_gap_junction_connected_between_simulate_calls(first_secondary):
     )
 
 
-def test_disconnect_only_where_connections_exist():
-    """Test that disconnecting on the processes that hold connections only does not hang the next Simulate()."""
+@pytest.mark.parametrize("use_run", [False, True])
+def test_disconnect_only_where_connections_exist(use_run):
+    """Test that disconnecting on the processes that hold connections only does not hang the next Simulate() or Run()."""
 
     nest.ResetKernel()
     n = nest.Create("parrot_neuron", 2)
     nest.Connect(n[0], n[1])
-    nest.Simulate(1.0)
-    conns = nest.GetConnections()
-    if conns:
-        conns.disconnect()
-    nest.Simulate(1.0)
+    if use_run:
+        with nest.RunManager():
+            nest.Run(1.0)
+            conns = nest.GetConnections()
+            if conns:
+                conns.disconnect()
+            nest.Run(1.0)
+    else:
+        nest.Simulate(1.0)
+        conns = nest.GetConnections()
+        if conns:
+            conns.disconnect()
+        nest.Simulate(1.0)
     assert len(nest.GetConnections()) == 0

@@ -31,8 +31,6 @@ import nest
 import numpy as np
 import pytest
 
-pytestmark = pytest.mark.skipif_missing_threads
-
 
 def recorded(sr):
     ev = sr.events
@@ -98,6 +96,7 @@ def test_parrot_spike_in_transit_reaches_original_target():
         assert events == [(9.5, p_a), (10.5, p_t)]
 
 
+@pytest.mark.skipif_missing_threads
 @pytest.mark.parametrize("run_no", range(5))
 @pytest.mark.parametrize("rng_seed", range(11, 22, 3))
 def test_network_compressed_equals_uncompressed(rng_seed, run_no):
@@ -136,6 +135,7 @@ def gap_junction_case(connect_between_calls, first_secondary):
     return events["V_m"][events["senders"] == n[1].global_id]
 
 
+@pytest.mark.skipif_missing_gsl
 @pytest.mark.parametrize("first_secondary", [True, False])
 def test_gap_junction_connected_between_simulate_calls(first_secondary):
     """Test that a gap junction connected between Simulate() calls acts from the start of the second call."""

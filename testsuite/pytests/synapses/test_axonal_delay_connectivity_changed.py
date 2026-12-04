@@ -98,21 +98,22 @@ def test_axonal_delay_connectivity_changed_after_prepare(change):
     if change == "disconnect":
         nest.Connect(neuron[0], neuron[1], syn_spec=syn_spec)
 
-    with nest.RunManager():
-        if change == "connect":
-            nest.Connect(neuron[0], neuron[1], syn_spec=syn_spec)
-        else:
-            conns = nest.GetConnections()
-            if conns:
-                conns.disconnect()
+    nest.Prepare()
+    if change == "connect":
+        nest.Connect(neuron[0], neuron[1], syn_spec=syn_spec)
+    else:
+        conns = nest.GetConnections()
+        if conns:
+            conns.disconnect()
 
-        with pytest.raises(nest.NESTError, match="Connections have changed during simulation"):
-            nest.Run(nest.resolution)
+    with pytest.raises(nest.NESTError, match="Connections have changed during simulation"):
+        nest.Run(nest.resolution)
+    nest.Cleanup()
 
 
-def test_axonal_delay_connect_after_empty_run_and_cleanup():
+def test_axonal_delay_connect_after_prepare_and_cleanup():
     """
-    Test that Connect() works after Prepare(), Run(0.0), and Cleanup().
+    Test that Connect() works after Prepare() and Cleanup().
     """
     nest.ResetKernel()
 
@@ -120,8 +121,8 @@ def test_axonal_delay_connect_after_empty_run_and_cleanup():
 
     neuron = nest.Create("iaf_psc_alpha", 2)
 
-    with nest.RunManager():
-        nest.Run(0.0)
+    nest.Prepare()
+    nest.Cleanup()
 
     syn_spec = {"synapse_model": "stdp_pl_synapse_hom_ax_delay", "axonal_delay": 1.0}
     nest.Connect(neuron[0], neuron[1], syn_spec=syn_spec)

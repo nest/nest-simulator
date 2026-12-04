@@ -147,7 +147,7 @@ def test_gap_junction_connected_between_simulate_calls(first_secondary):
 
 @pytest.mark.parametrize("use_run", [False, True])
 def test_disconnect_only_where_connections_exist(use_run):
-    """Test that disconnecting on the processes that hold connections only does not hang the next Simulate() or Run()."""
+    """Test that disconnecting on the processes that hold connections only does not hang Simulate() or Run()."""
 
     nest.ResetKernel()
     n = nest.Create("parrot_neuron", 2)

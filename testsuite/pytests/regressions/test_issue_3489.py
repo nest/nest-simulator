@@ -143,3 +143,17 @@ def test_gap_junction_connected_between_simulate_calls(first_secondary):
     np.testing.assert_allclose(
         gap_junction_case(True, first_secondary), gap_junction_case(False, first_secondary), rtol=0, atol=1e-6
     )
+
+
+def test_disconnect_only_where_connections_exist():
+    """Test that disconnecting on the processes that hold connections only does not hang the next Simulate()."""
+
+    nest.ResetKernel()
+    n = nest.Create("parrot_neuron", 2)
+    nest.Connect(n[0], n[1])
+    nest.Simulate(1.0)
+    conns = nest.GetConnections()
+    if conns:
+        conns.disconnect()
+    nest.Simulate(1.0)
+    assert len(nest.GetConnections()) == 0

@@ -190,7 +190,7 @@ public:
 
 private:
   /**
-   * Agree on changes of connections across ranks and reject them after a simulation with axonal delays.
+   * Agree on changes of connections across ranks and reject them after prepare() or a simulation with axonal delays.
    *
    * Called by prepare() and run(), because update_() rebuilds the connection infrastructure also between Run() calls.
    */

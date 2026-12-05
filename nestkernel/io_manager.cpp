@@ -42,6 +42,7 @@
 #include "recording_backend_memory.h"
 #include "recording_backend_screen.h"
 #include "stimulation_backend.h"
+#include "stimulation_backend_event_stream.h"
 
 #ifdef HAVE_MPI
 #include "recording_backend_mpi.h"
@@ -60,6 +61,7 @@ namespace nest
 
 IOManager::IOManager()
   : overwrite_files_( false )
+  , stimulation_step_hooks_( false )
 {
 }
 
@@ -89,6 +91,7 @@ IOManager::initialize( const bool adjust_number_of_threads_or_rng_only )
     register_recording_backend< RecordingBackendASCII >( "ascii" );
     register_recording_backend< RecordingBackendMemory >( "memory" );
     register_recording_backend< RecordingBackendScreen >( "screen" );
+    register_stimulation_backend< StimulationBackendEventStream >( "event_stream" );
 #ifdef HAVE_MPI
     register_recording_backend< RecordingBackendMPI >( "mpi" );
     register_stimulation_backend< StimulationBackendMPI >( "mpi" );
@@ -286,15 +289,35 @@ IOManager::post_step_hook()
 }
 
 void
+IOManager::pre_step_hook( const size_t tid )
+{
+  for ( auto& it : stimulation_backends_ )
+  {
+    if ( it.second->uses_step_hook() )
+    {
+      it.second->pre_step_hook( tid );
+    }
+  }
+}
+
+bool
+IOManager::has_stimulation_step_hooks() const
+{
+  return stimulation_step_hooks_;
+}
+
+void
 IOManager::prepare()
 {
   for ( auto& it : recording_backends_ )
   {
     it.second->prepare();
   }
+  stimulation_step_hooks_ = false;
   for ( auto& it : stimulation_backends_ )
   {
     it.second->prepare();
+    stimulation_step_hooks_ = stimulation_step_hooks_ or it.second->uses_step_hook();
   }
 }
 
@@ -321,6 +344,17 @@ bool
 IOManager::is_valid_stimulation_backend( const std::string& backend_name ) const
 {
   return stimulation_backends_.find( backend_name ) != stimulation_backends_.end();
+}
+
+StimulationBackend&
+IOManager::get_stimulation_backend( const std::string& backend_name )
+{
+  const auto it = stimulation_backends_.find( backend_name );
+  if ( it == stimulation_backends_.end() )
+  {
+    throw UnknownComponent( backend_name );
+  }
+  return *it->second;
 }
 
 void

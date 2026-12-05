@@ -26,7 +26,7 @@
 
 from cython.operator cimport dereference as deref
 from cython.operator cimport preincrement as inc
-from libc.stdint cimport int64_t, uint64_t
+from libc.stdint cimport int64_t, uint8_t, uint16_t, uint64_t
 from libc.stdlib cimport free, malloc
 from libcpp.deque cimport deque as std_deque
 from libcpp.limits cimport numeric_limits
@@ -571,7 +571,8 @@ def llapi_set_kernel_status(object params):
 
 
 def llapi_simulate(double t):
-    simulate(t)
+    with nogil:
+        simulate(t)
 
 
 def llapi_prepare():
@@ -579,7 +580,8 @@ def llapi_prepare():
 
 
 def llapi_run(double t):
-    run(t)
+    with nogil:
+        run(t)
 
 
 def llapi_cleanup():
@@ -587,6 +589,37 @@ def llapi_cleanup():
 
 def llapi_synchronize():
     synchronize()
+
+
+def llapi_create_event_stream(object params):
+    cdef Dictionary params_dict = pydict_to_Dictionary(params)
+    return create_event_stream(params_dict)
+
+
+def llapi_push_event_stream_events(long stream_id, t, x, y, on, int64_t clock):
+    cdef const uint64_t[::1] t_mv = numpy.ascontiguousarray(t, dtype=numpy.uint64)
+    cdef const uint16_t[::1] x_mv = numpy.ascontiguousarray(x, dtype=numpy.uint16)
+    cdef const uint16_t[::1] y_mv = numpy.ascontiguousarray(y, dtype=numpy.uint16)
+    cdef const uint8_t[::1] on_mv = numpy.ascontiguousarray(on, dtype=numpy.uint8)
+    cdef Py_ssize_t n = t_mv.shape[0]
+    if x_mv.shape[0] != n or y_mv.shape[0] != n or on_mv.shape[0] != n:
+        raise ValueError("t, x, y and on must have the same length.")
+
+    cdef const uint64_t* t_ptr = &t_mv[0] if n > 0 else NULL
+    cdef const uint16_t* x_ptr = &x_mv[0] if n > 0 else NULL
+    cdef const uint16_t* y_ptr = &y_mv[0] if n > 0 else NULL
+    cdef const uint8_t* on_ptr = &on_mv[0] if n > 0 else NULL
+    with nogil:
+        push_event_stream_events(stream_id, t_ptr, x_ptr, y_ptr, on_ptr, <size_t>n, clock)
+
+
+def llapi_set_event_stream_status(long stream_id, object params):
+    cdef Dictionary params_dict = pydict_to_Dictionary(params)
+    set_event_stream_status(stream_id, params_dict)
+
+
+def llapi_get_event_stream_status(long stream_id):
+    return dictionary_to_pydict(get_event_stream_status(stream_id))
 
 
 def llapi_copy_model(oldmodname, newmodname, object params):

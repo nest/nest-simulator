@@ -23,6 +23,7 @@
 #ifndef NEST_H
 #define NEST_H
 
+#include <cstdint>
 #include <deque>
 #include <iostream>
 #include <map>
@@ -230,6 +231,25 @@ void cleanup();
  * Force synchronization of MPI processes.
  */
 void synchronize();
+
+//! Create a stream in the event_stream stimulation backend and return its id.
+long create_event_stream( const Dictionary& params );
+
+/**
+ * Push events into a stream. Thread-safe, also while the simulation runs.
+ *
+ * Times and clock are in us; on is non-zero for ON events; a negative clock means unknown.
+ */
+void push_event_stream_events( long stream_id,
+  const uint64_t* t,
+  const uint16_t* x,
+  const uint16_t* y,
+  const uint8_t* on,
+  size_t n,
+  int64_t clock );
+
+void set_event_stream_status( long stream_id, const Dictionary& params );
+Dictionary get_event_stream_status( long stream_id );
 
 /**
  * Create a new Mask object using the mask factory.

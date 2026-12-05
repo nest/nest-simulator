@@ -191,6 +191,13 @@ function( NEST_PRINT_CONFIG_SUMMARY )
   endif ()
 
   message( "" )
+  if ( HAVE_OPENEB )
+    message( "Use OpenEB          : Yes (Metavision SDK ${OPENEB_VERSION})" )
+  else ()
+    message( "Use OpenEB          : No" )
+  endif ()
+
+  message( "" )
   if ( HAVE_HDF5 )
     message( "Use HDF5            : Yes (HDF5 ${HDF5_VERSION})" )
     message( "    Includes        : ${HDF5_INCLUDE_DIR}" )

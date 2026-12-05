@@ -61,6 +61,7 @@
 #include "simulation_manager.h"
 #include "sp_manager.h"
 #include "spatial.h"
+#include "stimulation_backend_event_stream.h"
 
 namespace nest
 {
@@ -555,6 +556,55 @@ void
 cleanup()
 {
   kernel::manager< KernelManager >.cleanup();
+}
+
+namespace
+{
+EventStream&
+get_event_stream_( long stream_id )
+{
+  if ( stream_id < 0 )
+  {
+    throw BadProperty( "Event stream ids are non-negative." );
+  }
+  auto& backend = dynamic_cast< StimulationBackendEventStream& >(
+    kernel::manager< IOManager >.get_stimulation_backend( "event_stream" ) );
+  return backend.get_stream( stream_id );
+}
+}  // namespace
+
+long
+create_event_stream( const Dictionary& params )
+{
+  auto& backend = dynamic_cast< StimulationBackendEventStream& >(
+    kernel::manager< IOManager >.get_stimulation_backend( "event_stream" ) );
+  return backend.create_stream( params );
+}
+
+void
+push_event_stream_events( long stream_id,
+  const uint64_t* t,
+  const uint16_t* x,
+  const uint16_t* y,
+  const uint8_t* on,
+  size_t n,
+  int64_t clock )
+{
+  get_event_stream_( stream_id ).push( t, x, y, on, n, clock );
+}
+
+void
+set_event_stream_status( long stream_id, const Dictionary& params )
+{
+  get_event_stream_( stream_id ).set_status( params );
+}
+
+Dictionary
+get_event_stream_status( long stream_id )
+{
+  Dictionary d;
+  get_event_stream_( stream_id ).get_status( d );
+  return d;
 }
 
 void

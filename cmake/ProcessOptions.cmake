@@ -494,6 +494,21 @@ function( NEST_PROCESS_WITH_SIONLIB )
   # is linked in nestkernel/CMakeLists.txt
 endfunction()
 
+function( NEST_PROCESS_WITH_OPENEB )
+  set( HAVE_OPENEB OFF CACHE INTERNAL "openeb" )
+  # Plain find_package(): restricting the search to the OpenEB root would hide its system
+  # dependencies (OpenCV, Boost). MetavisionSDK_ROOT still works through CMP0074.
+  set( MetavisionSDK_ROOT "" CACHE PATH "Installation root of OpenEB (empty = search system)." )
+  if ( NOT with-openeb )
+    return()
+  endif ()
+  find_package( MetavisionSDK REQUIRED COMPONENTS base stream )
+  message( STATUS "Found OpenEB (Metavision SDK): ${MetavisionSDK_VERSION}" )
+  set( HAVE_OPENEB ON CACHE INTERNAL "openeb" )
+  set( OPENEB_VERSION "${MetavisionSDK_VERSION}" CACHE INTERNAL "openeb" )
+  # is linked in nestkernel/CMakeLists.txt
+endfunction()
+
 function( NEST_PROCESS_WITH_BOOST )
   set( HAVE_BOOST OFF PARENT_SCOPE )
   nest_find_package_restrict_if_pinned( Boost )

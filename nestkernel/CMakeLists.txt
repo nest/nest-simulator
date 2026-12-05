@@ -117,6 +117,8 @@ set ( nestkernel_sources
       position.h position_impl.h
       spatial.h spatial.cpp
       stimulation_backend.h
+      stimulation_backend_event_stream.h stimulation_backend_event_stream.cpp
+      event_stream_target.h
       buffer_resize_log.h buffer_resize_log.cpp
       nest_extension_interface.h
       stopwatch.h stopwatch_impl.h
@@ -165,6 +167,10 @@ target_link_libraries( nestkernel
     ${LTDL_LIBRARIES} ${MUSIC_LIBRARIES} ${SIONLIB_LIBRARIES} ${HDF5_LIBRARIES}
     OpenMP::OpenMP_CXX
 )
+
+if ( HAVE_OPENEB )
+  target_link_libraries( nestkernel PRIVATE MetavisionSDK::base MetavisionSDK::stream )
+endif ()
 
 target_include_directories( nestkernel PRIVATE
   ${PROJECT_SOURCE_DIR}/thirdparty

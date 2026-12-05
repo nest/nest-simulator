@@ -1113,6 +1113,12 @@ SimulationManager::update_()
 
         }  // of structural plasticity
 
+        // External input that arrived during the run, e.g. camera events
+        if ( kernel::manager< IOManager >.has_stimulation_step_hooks() )
+        {
+          kernel::manager< IOManager >.pre_step_hook( tid );
+        }
+
         sw_update_.start();
         const SparseNodeArray& thread_local_nodes = kernel::manager< NodeManager >.get_local_nodes( tid );
 

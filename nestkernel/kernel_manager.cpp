@@ -177,6 +177,12 @@ KernelManager::get_build_info_()
   build_info[ "have_sionlib" ] = false;
 #endif
 
+#ifdef HAVE_OPENEB
+  build_info[ "have_openeb" ] = true;
+#else
+  build_info[ "have_openeb" ] = false;
+#endif
+
 #ifdef HAVE_HDF5
   build_info[ "have_hdf5" ] = true;
 #else

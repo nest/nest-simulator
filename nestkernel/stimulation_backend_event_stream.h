@@ -43,8 +43,10 @@
 
 /* BeginUserDocs: stimulation backend
 
+Short description
++++++++++++++++++
+
 Stimulation backend `event_stream` - Feed event-camera input into a running simulation
-######################################################################################
 
 Description
 +++++++++++

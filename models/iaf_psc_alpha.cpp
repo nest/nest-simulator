@@ -30,6 +30,7 @@
 #include <tuple>
 
 // Includes from libnestutil:
+#include "axonal_delay_archiving_node_impl.h"
 #include "dict_util.h"
 #include "event_delivery_manager.h"
 #include "exceptions.h"

@@ -24,6 +24,7 @@
 #include "parrot_neuron.h"
 
 // Includes from nestkernel:
+#include "axonal_delay_archiving_node_impl.h"
 #include "event_delivery_manager.h"
 #include "genericmodel_impl.h"
 #include "kernel_manager.h"

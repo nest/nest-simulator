@@ -126,18 +126,6 @@ void connect( NodeCollectionPTR sources,
   const std::vector< Dictionary >& synapse_params );
 
 /**
- * Disconnect nodes.
- *
- * @param connectivity Must be one-to-one or all-to-all.
- * @param synapse_params Can contain only a synapse model to limit disconnection to that model. Must be vector of length
- * 1, but is still passed as vector for compatibility with ConnBuilder constructor.
- */
-void disconnect( NodeCollectionPTR sources,
-  NodeCollectionPTR targets,
-  const Dictionary& connectivity,
-  const std::vector< Dictionary >& synapse_params );
-
-/**
  * Create tripartite connections
  *
  * @note `synapse_specs` is dictionary `{"primary": <syn_spec>, "third_in": <syn_spec>, "third_out": <syn_spec>}`; all
@@ -179,9 +167,28 @@ void connect_arrays( const long* sources,
 
 void connect_sonata( const Dictionary& graph_specs, const long hyperslab_size );
 
-std::vector< std::deque< ConnectionID > > get_connections( const Dictionary& dict );
+/**
+ * Disconnect nodes.
+ *
+ * @param connectivity Must be one-to-one or all-to-all.
+ * @param synapse_params Can contain only a synapse model to limit disconnection to that model. Must be vector of length
+ * 1, but is still passed as vector for compatibility with ConnBuilder constructor.
+ */
+void disconnect( NodeCollectionPTR sources,
+  NodeCollectionPTR targets,
+  const Dictionary& connectivity,
+  const std::vector< Dictionary >& synapse_params );
 
+/**
+ * Disconnect specific connections.
+ *
+ * Disconnect all connections speficied.
+ *
+ * @note It is the caller's responsibility to ensure that the connections are valid.
+ */
 void disconnect( const std::deque< ConnectionID >& conns );
+
+std::vector< std::deque< ConnectionID > > get_connections( const Dictionary& dict );
 
 void simulate( const double t );
 

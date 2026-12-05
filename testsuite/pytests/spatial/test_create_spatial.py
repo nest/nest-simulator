@@ -93,6 +93,21 @@ class CreateLayer(unittest.TestCase):
         with self.assertRaises(nest.NESTError):
             nest.Create("iaf_psc_alpha", positions=nest.spatial.free(pos, extent=extent))
 
+    def test_Create_free_layer_with_collapsed_periodic_extent(self):
+        """Reject zero width before creating a periodic spatial tree."""
+        pos = [(float(index), 0.0) for index in range(1, 21)]
+        size = nest.network_size
+        with self.assertRaisesRegex(nest.NESTErrors.BadProperty, "wrapped spatial extent must be positive"):
+            nest.Create("parrot_neuron", positions=nest.spatial.free(pos, edge_wrap=True))
+        self.assertEqual(nest.network_size, size)
+
+        layer = nest.Create(
+            "parrot_neuron",
+            positions=nest.spatial.free(pos, extent=(20.0, 6.0), edge_wrap=True),
+        )
+        nest.Connect(layer, layer, {"rule": "pairwise_bernoulli", "p": 1.0, "mask": {"circular": {"radius": 1.2}}})
+        self.assertGreater(len(nest.GetConnections(layer, layer)), 0)
+
     def test_Create_free_layer_from_LognormalParameter(self):
         """Test Create free layer from lognormal parameter."""
         layer = nest.Create(

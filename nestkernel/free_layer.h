@@ -247,14 +247,6 @@ FreeLayer< D >::set_status( const Dictionary& d )
     // Adjust lower_left relative to the rounded center with the rounded up extent.
     this->lower_left_ = center - this->extent_ / 2;
   }
-
-  for ( int d = 0; d < D; ++d )
-  {
-    if ( this->periodic_[ d ] and this->extent_[ d ] <= 0.0 )
-    {
-      throw BadProperty( "A wrapped spatial extent must be positive in every dimension. Specify a positive extent." );
-    }
-  }
 }
 
 template < int D >

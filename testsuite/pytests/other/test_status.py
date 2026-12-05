@@ -27,6 +27,17 @@ import nest
 class StatusTestCase(unittest.TestCase):
     """Tests of Get/SetDefaults, and Get/SetKernelStatus via get/set"""
 
+    def test_collection_get_method_introspection(self):
+        """IPython can probe bound collection methods without querying NEST."""
+        nest.ResetKernel()
+        nodes = nest.Create("parrot_neuron")
+        nest.Connect(nodes, nodes)
+        connections = nest.GetConnections()
+
+        for collection in (nodes, connections):
+            self.assertIsNone(getattr(collection.get.__self__, "__custom_documentations__", None))
+        self.assertIn("NodeCollection.get", nest.GetStatus.__doc__)
+
     def test_kernel_attributes(self):
         """Test nest attribute access of kernel attributes"""
 

@@ -443,33 +443,11 @@ def Disconnect(*args, conn_spec=None, syn_spec=None):
 
     **syn_spec**
 
-    The synapse model and its properties can be specified either as a string naming
-    a synapse model (the list of all available synapse models can be gotten via
-    ``nest.synapse_models``) or as a dictionary as described below.
+    Specify a synapse model by name or with a dictionary containing only
+    ``synapse_model``. Use ``nest.synapse_models`` to list the available models.
+    The default is :cpp:class:`static_synapse <nest::static_synapse>`.
+    Connection parameters such as weight and delay cannot be used as filters.
 
-    Note that only the synapse type is checked when we disconnect and that if
-    `syn_spec` is given as a non-empty dictionary, the 'synapse_model' parameter must
-    be present.
-
-    If no synapse model is specified the default model
-    :cpp:class:`static_synapse <nest::static_synapse>` will be used.
-
-    Available keys in the synapse dictionary are:
-    ::
-
-    - 'synapse_model'
-    - 'weight'
-    - 'delay',
-    - 'receptor_type'
-    - parameters specific to the synapse model chosen
-
-    'synapse_model' determines the synapse type, taken from pre-defined synapse
-    types in NEST or manually specified synapses created via :py:func:`.CopyModel`.
-
-    All other parameters are not currently implemented.
-
-    Notes
-    -----
     `Disconnect` only disconnects explicitly specified nodes.
 
     """
@@ -492,6 +470,8 @@ def Disconnect(*args, conn_spec=None, syn_spec=None):
         pre, post = args
         if not isinstance(pre, NodeCollection) or not isinstance(post, NodeCollection):
             raise TypeError("Arguments must be either a SynapseCollection or two NodeCollections")
+        if isinstance(syn_spec, dict) and syn_spec.keys() - {"synapse_model"}:
+            raise ValueError("Disconnect only accepts 'synapse_model' in syn_spec")
         nestkernel.llapi_disconnect(pre._datum, post._datum, conn_spec, syn_spec)
     else:
         raise TypeError("Arguments must be either a SynapseCollection or two NodeCollections")

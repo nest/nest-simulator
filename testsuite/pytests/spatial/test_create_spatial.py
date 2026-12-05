@@ -93,6 +93,19 @@ class CreateLayer(unittest.TestCase):
         with self.assertRaises(nest.NESTError):
             nest.Create("iaf_psc_alpha", positions=nest.spatial.free(pos, extent=extent))
 
+    def test_Create_free_layer_with_nonpositive_extent(self):
+        pos = ((1.0, 1.0), (2.0, 2.0))
+        for extent in ((-5.0, 5.0), (0.0, 5.0)):
+            with self.subTest(extent=extent), self.assertRaisesRegex(
+                nest.NESTErrors.BadProperty, "Extent must be positive"
+            ):
+                nest.Create("iaf_psc_alpha", positions=nest.spatial.free(pos, extent=extent))
+
+    def test_Create_free_layer_with_identical_positions(self):
+        positions = nest.spatial.free(((1.0, 1.0), (1.0, 1.0)))
+        with self.assertRaisesRegex(nest.NESTErrors.BadProperty, "Identical positions"):
+            nest.Create("iaf_psc_alpha", positions=positions)
+
     def test_Create_free_layer_from_LognormalParameter(self):
         """Test Create free layer from lognormal parameter."""
         layer = nest.Create(

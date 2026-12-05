@@ -213,8 +213,16 @@ FreeLayer< D >::set_status( const Dictionary& d )
   }
   if ( d.known( names::extent ) )
   {
-    this->extent_ = d.get< std::vector< double > >( names::extent );
+    const Position< D > extent = d.get< std::vector< double > >( names::extent );
+    for ( int i = 0; i < D; ++i )
+    {
+      if ( not ( extent[ i ] > 0.0 ) )
+      {
+        throw BadProperty( "Extent must be positive in every dimension" );
+      }
+    }
 
+    this->extent_ = extent;
     Position< D > center = ( max_point + this->lower_left_ ) / 2;
     auto lower_left_point = this->lower_left_;  // save lower-left-most point
     this->lower_left_ = center - this->extent_ / 2;
@@ -237,6 +245,15 @@ FreeLayer< D >::set_status( const Dictionary& d )
     }
 
     const auto positional_extent = max_point - this->lower_left_;
+    bool positions_have_extent = false;
+    for ( int d = 0; d < D; ++d )
+    {
+      positions_have_extent |= positional_extent[ d ] > 0.0;
+    }
+    if ( not positions_have_extent )
+    {
+      throw BadProperty( "Identical positions require an explicit extent" );
+    }
     const auto center = ( max_point + this->lower_left_ ) / 2;
     for ( int d = 0; d < D; ++d )
     {

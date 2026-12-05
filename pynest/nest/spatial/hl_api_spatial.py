@@ -198,12 +198,13 @@ class free:
         a two- or three-element list of Parameters, depending on number of dimensions,
         or a single Parameter.
     extent : list, optional
-        Extent of the layer in each dimension.
+        Positive extent of the layer in each dimension.
     edge_wrap : bool, optional
         Specifies periodic boundary conditions.
     num_dimensions : int, optional
-        If a single Parameter is given as position, and no extent is
-        specified, the number of dimensions must be set explicitly.
+        Number of dimensions when a single Parameter is used to generate
+        positions for multiple nodes without an extent. When creating only
+        one node, specify an extent instead.
     """
 
     def __init__(self, pos, extent=None, edge_wrap=False, num_dimensions=None):

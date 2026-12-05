@@ -103,6 +103,7 @@ ConnectionManager::ConnectionManager()
   , have_predominant_axonal_delays_( false )
   , check_axonal_delays_()
   , get_connections_has_been_called_( false )
+  , delay_extrema_communicated_( false )
   , use_compressed_spikes_( true )
   , has_primary_connections_( false )
   , check_primary_connections_()
@@ -142,6 +143,7 @@ ConnectionManager::initialize( const bool adjust_number_of_threads_or_rng_only )
     keep_source_table_ = true;
     connections_have_changed_ = false;
     get_connections_has_been_called_ = false;
+    delay_extrema_communicated_ = false;
     use_compressed_spikes_ = true;
     stdp_eps_ = 1.0e-6;
     min_delay_ = max_delay_ = 1;
@@ -234,7 +236,7 @@ ConnectionManager::set_status( const Dictionary& d )
   //  Need to update the saved values if we have changed the delay bounds.
   if ( d.known( names::min_delay ) or d.known( names::max_delay ) )
   {
-    update_delay_extrema_();
+    update_delay_extrema_( true );
   }
 }
 
@@ -521,12 +523,18 @@ ConnectionManager::connect( NodeCollectionPTR sources,
 }
 
 void
-ConnectionManager::update_delay_extrema_()
+ConnectionManager::update_delay_extrema_( const bool communicate_anew )
 {
   if ( kernel::manager< SimulationManager >.has_been_simulated() )
   {
     // Once simulation has started, min/max_delay can no longer change,
     // so there is nothing to update.
+    return;
+  }
+
+  // Keep the communicated values; recomputing them from the local delay checkers would give rank-dependent extrema.
+  if ( delay_extrema_communicated_ and not communicate_anew and kernel::manager< MPIManager >.get_num_processes() > 1 )
+  {
     return;
   }
 
@@ -559,6 +567,7 @@ ConnectionManager::update_delay_extrema_()
     max_delays[ kernel::manager< MPIManager >.get_rank() ] = max_delay_;
     kernel::manager< MPIManager >.communicate( max_delays );
     max_delay_ = *std::max_element( max_delays.begin(), max_delays.end() );
+    delay_extrema_communicated_ = true;
   }
 
   if ( min_delay_ == Time::pos_inf().get_steps() )
@@ -982,18 +991,12 @@ ConnectionManager::connect_( Node& source,
 
   increase_connection_count( tid, syn_id );
 
-  // We do not check has_primary_connections_ and secondary_connections_exist_
-  // directly as this led to worse performance on the supercomputer Piz Daint.
   if ( check_primary_connections_[ tid ].is_false() and is_primary )
   {
-#pragma omp atomic write
-    has_primary_connections_ = true;
     check_primary_connections_.set_true( tid );
   }
   else if ( check_secondary_connections_[ tid ].is_false() and not is_primary )
   {
-#pragma omp atomic write
-    secondary_connections_exist_ = true;
     check_secondary_connections_.set_true( tid );
   }
 }
@@ -1023,7 +1026,8 @@ ConnectionManager::find_connection( const size_t tid,
   const size_t snode_id,
   const size_t tnode_id )
 {
-  if ( use_compressed_spikes_ )
+  // Binary search over the sources requires sorted sources, see SourceTable::is_sorted_
+  if ( use_compressed_spikes_ and source_table_.is_sorted_[ tid ].is_true() )
   {
     const size_t source_index = source_table_.find_first_source( tid, syn_id, snode_id );
     if ( source_index == invalid_index )
@@ -1160,25 +1164,9 @@ ConnectionManager::get_connections( const Dictionary& params )
     }
   }
 
-  // If connections have changed, (re-)build presynaptic infrastructure,
-  // as this may involve sorting connections by source node IDs.
-  if ( connections_have_changed() )
-  {
-    // We need to update min_delay because it is used by check_wfr_use() below
-    // to set secondary event data size.
-    update_delay_extrema_();
-
-    // Check whether waveform relaxation is used on any MPI process;
-    // needs to be called before update_connection_infrastructure since
-    // it resizes coefficient arrays for secondary events
-    kernel::manager< NodeManager >.check_wfr_use();
-
-#pragma omp parallel
-    {
-      const size_t tid = kernel::manager< VPManager >.get_thread_id();
-      kernel::manager< SimulationManager >.update_connection_infrastructure( tid );
-    }
-  }
+  // GetConnections() is called on all ranks: communicate the delay extrema here, see delay_extrema_communicated_.
+  // The connection infrastructure is updated only in Simulate() (#3489).
+  update_delay_extrema_();
 
   // We check, whether a synapse model is given. If not, we will iterate all.
   if ( params.known( names::synapse_model ) )
@@ -1213,6 +1201,8 @@ ConnectionManager::get_connections( std::vector< std::deque< ConnectionID > >& c
     return;
   }
 
+  std::vector< std::deque< ConnectionID > > conns_per_thread( kernel::manager< VPManager >.get_num_threads() );
+
 #pragma omp parallel
   {
     if ( is_source_table_cleared() )
@@ -1237,12 +1227,15 @@ ConnectionManager::get_connections( std::vector< std::deque< ConnectionID > >& c
       get_connections_from_sources_( tid, conns_in_thread, source, target, syn_id, synapse_label );
     }
 
-    if ( conns_in_thread.size() > 0 )
+    conns_per_thread[ tid ] = std::move( conns_in_thread );
+  }
+
+  // Append in the order of the threads, so that the result does not depend on which thread finishes first.
+  for ( auto& conns : conns_per_thread )
+  {
+    if ( not conns.empty() )
     {
-#pragma omp critical( get_connections )
-      {
-        connectome.push_back( std::move( conns_in_thread ) );
-      }
+      connectome.push_back( std::move( conns ) );
     }
   }
 }
@@ -1498,6 +1491,7 @@ ConnectionManager::sort_connections( const size_t tid )
       }
     }
     remove_disabled_connections_( tid );
+    source_table_.is_sorted_.set_true( tid );
   }
 }
 
@@ -1795,6 +1789,7 @@ ConnectionManager::set_connections_have_changed()
   }
 
   connections_have_changed_ = true;
+  delay_extrema_communicated_ = false;
 }
 
 

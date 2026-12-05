@@ -16,8 +16,9 @@ First steps: Learn how to use NEST
     .. grid-item-card::
         :class-header: sd-d-flex-row sd-align-minor-center sd-bg-primary sd-text-white
 
-        |start| PyNEST Tutorial
-        ^^^
+        .. card-header::
+
+           |start| PyNEST Tutorial
 
         A :ref:`step-by-step tutorial <pynest_tutorial>` that introduces NEST concepts
         and allows you to develop your first script.
@@ -25,8 +26,9 @@ First steps: Learn how to use NEST
     .. grid-item-card::
         :class-header: sd-d-flex-row sd-align-minor-center sd-bg-primary sd-text-white
 
-        |write| A basic one neuron example
-        ^^^
+        .. card-header::
+
+           |write| A basic one neuron example
 
         :doc:`One neuron example </auto_examples/one_neuron>`: A breakdown of a basic NEST script using one neuron,
         to showcase the basic structure of a simulation.
@@ -34,8 +36,9 @@ First steps: Learn how to use NEST
     .. grid-item-card::
         :class-header: sd-d-flex-row sd-align-minor-center sd-bg-primary sd-text-white
 
-        |interactive| Interactive graphical interface
-        ^^^
+        .. card-header::
+
+           |interactive| Interactive graphical interface
 
         :doc:`NEST Desktop <desktop:index>`: If you prefer a graphical approach, NEST Desktop offers an interactive graphical
         format for creating neural networks.
@@ -50,8 +53,9 @@ Next steps: Create your own network model
          :class-header: sd-d-flex-row sd-align-minor-center sd-bg-info sd-text-white
          :columns: 4
 
-         |math| Create neurons, synapses, and devices
-         ^^^
+         .. card-header::
+
+            |math| Create neurons, synapses, and devices
 
          * :ref:`modelsmain`: Discover the available models in NEST
            or create and customize models with :doc:`NESTML <nestml:index>`
@@ -61,8 +65,10 @@ Next steps: Create your own network model
          :class-header: sd-d-flex-row sd-align-minor-center sd-bg-info sd-text-white
          :columns: 4
 
-         |random| Connect neurons, synapses, and devices
-         ^^^
+         .. card-header::
+
+            |random| Connect neurons, synapses, and devices
+
          * :ref:`connectivity_concepts`: A guide to define network connectivity in NEST
          * :ref:`spatial_networks`: A deep dive into building 2D and 3D networks
          * :ref:`synapse_spec`: Details on parameterizing synapses
@@ -71,8 +77,9 @@ Next steps: Create your own network model
          :class-header: sd-d-flex-row sd-align-minor-center sd-bg-info sd-text-white
          :columns: 4
 
-         |device| Device management
-         ^^^
+         .. card-header::
+
+            |device| Device management
 
          * :ref:`stimulate_network`: An overview of how to stimulate the network
          * :ref:`Get data from simulations <record_simulations>`: How to record data from neurons
@@ -82,8 +89,9 @@ Next steps: Create your own network model
     .. grid-item-card::
          :class-header: sd-d-flex-row sd-align-minor-center sd-bg-dark sd-text-white
 
-         |simulate| Simulate your network
-         ^^^
+         .. card-header::
+
+            |simulate| Simulate your network
 
          * :ref:`run_simulations`: A guide describing various factors in running simulations
          * :ref:`random_numbers`: A guide to how random numbers are used in network simulations
@@ -92,8 +100,9 @@ Next steps: Create your own network model
     .. grid-item-card::
          :class-header: sd-d-flex-row sd-align-minor-center sd-bg-dark sd-text-white
 
-         |python| Handling nodes and connections
-         ^^^
+         .. card-header::
+
+            |python| Handling nodes and connections
 
          * :ref:`Manipulating nodes (neurons and devices) <node_handles>`: understand basic functionality of nodes
          * :ref:`Manipulating connections (synapses) <handling_connections>`: understand basic functionality of connections
@@ -104,8 +113,9 @@ Next steps: Create your own network model
     .. grid-item-card::
          :class-header: sd-d-flex-row sd-align-minor-center sd-bg-dark sd-text-white
 
-         |gallery| Example gallery
-         ^^^
+         .. card-header::
+
+            |gallery| Example gallery
 
          * Explore our :ref:`PyNEST example networks <pynest_examples>` that showcase the numerous features and models
            in NEST
@@ -113,8 +123,9 @@ Next steps: Create your own network model
     .. grid-item-card::
          :class-header: sd-d-flex-row sd-align-minor-center sd-bg-success sd-text-white
 
-         |network| Large network models
-         ^^^
+         .. card-header::
+
+            |network| Large network models
 
          Discover how to build large and more complex network models with these examples:
 
@@ -128,8 +139,9 @@ Next steps: Create your own network model
     .. grid-item-card::
          :class-header: sd-d-flex-row sd-align-minor-center sd-bg-success sd-text-white
 
-         |parallel| Parallel computing
-         ^^^
+         .. card-header::
+
+            |parallel| Parallel computing
 
          * :ref:`parallel_computing`: How NEST handles thread parallel and distributed computing
          * :ref:`simulation_limits`: Hard limits on nodes, synapse types, threads, ranks, and delays
@@ -146,8 +158,9 @@ More topics
    .. grid-item-card::
        :class-header: sd-d-flex-row sd-align-minor-center sd-bg-info sd-text-white
 
-       |neuron| More about neurons
-       ^^^
+       .. card-header::
+
+          |neuron| More about neurons
 
        * :ref:`types_neurons`
        * :ref:`neuron_update`
@@ -157,9 +170,9 @@ More topics
    .. grid-item-card::
        :class-header: sd-d-flex-row sd-align-minor-center sd-bg-info sd-text-white
 
-       |synapse|  More about synapses
-       ^^^
+       .. card-header::
 
+          |synapse|  More about synapses
 
        * :ref:`sim_gap_junctions`
        * :ref:`weight_normalization`
@@ -170,8 +183,9 @@ More topics
    .. grid-item-card::
        :class-header: sd-d-flex-row sd-align-minor-center sd-bg-info sd-text-white
 
-       |hpc| High performance computers (HPC)
-       ^^^
+       .. card-header::
+
+          |hpc| High performance computers (HPC)
 
        * :ref:`optimize_performance`: Guides to optimize NEST performance in large scale simulations
        * :ref:`built_in_timers`: A guide to the various timers available in NEST
@@ -189,8 +203,9 @@ More topics
    .. grid-item-card::
        :class-header: sd-d-flex-row sd-align-minor-center sd-bg-dark sd-text-white
 
-       |connect| Connect to other tools
-       ^^^
+       .. card-header::
+
+          |connect| Connect to other tools
 
        * :ref:`nest_server`: A guide showcasing how to interact with NEST via a RESTful API
        * :ref:`SONATA with NEST <nest_sonata>`: Guide to using the SONATA format
@@ -203,8 +218,9 @@ More topics
        :class-header: sd-d-flex-row sd-align-minor-center sd-bg-dark sd-text-white
 
 
-       |refresh| Get the latest changes
-       ^^^
+       .. card-header::
+
+          |refresh| Get the latest changes
 
        * :ref:`Update 2.X scripts to 3.X <refguide_2_3>`
        * :ref:`See the latest changes <whats_new>`
@@ -216,8 +232,6 @@ More topics
 
    tutorials/pynest_tutorial/README
    tutorials/music_tutorial/index
-   neurons/neuron_update
-   neurons/neuron_types
 
 .. toctree::
    :maxdepth: 1

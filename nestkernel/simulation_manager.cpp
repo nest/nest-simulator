@@ -568,9 +568,20 @@ SimulationManager::prepare()
   t_slice_begin_ = timeval();  // set to timeval{0, 0} as unset flag
   t_slice_end_ = timeval();    // set to timeval{0, 0} as unset flag
 
+  // SynapseCollection.disconnect() changes only local connections and can be called on some ranks only, as in
+  // `if conns: conns.disconnect()`. update_delay_extrema_() below and update_() decide on each rank from these flags
+  // whether to enter MPI collectives, so all ranks must agree. Checked once per Simulate() in builds with assertions.
+  if ( kernel::manager< MPIManager >.any_true( kernel::manager< ConnectionManager >.connections_have_changed() )
+    and not kernel::manager< ConnectionManager >.connections_have_changed() )
+  {
+    kernel::manager< ConnectionManager >.set_connections_have_changed();
+  }
+  assert( kernel::manager< MPIManager >.equal_cross_ranks( kernel::manager< NodeManager >.have_nodes_changed()
+    + 2 * kernel::manager< ConnectionManager >.connections_have_changed() ) );
+
   // find shortest and longest delay across all MPI processes
   // this call sets the member variables
-  kernel::manager< ConnectionManager >.update_delay_extrema_();
+  kernel::manager< ConnectionManager >.update_delay_extrema_( true );
   kernel::manager< EventDeliveryManager >.init_moduli();
 
   // if at the beginning of a simulation, set up spike buffers
@@ -581,6 +592,16 @@ SimulationManager::prepare()
 
   kernel::manager< NodeManager >.update_thread_local_node_data();
   kernel::manager< NodeManager >.prepare_nodes();
+
+  // Nodes created after a Simulate() that ended inside a slice are updated, and can spike, before the connection
+  // infrastructure is rebuilt at the start of the next slice; the target table must have their entries by then.
+  if ( simulated_ and kernel::manager< NodeManager >.have_nodes_changed() )
+  {
+#pragma omp parallel
+    {
+      kernel::manager< ConnectionManager >.prepare_target_table( kernel::manager< VPManager >.get_thread_id() );
+    }
+  }
 
   // we have to do enter_runtime after prepare_nodes, since we use
   // calibrate to map the ports of MUSIC devices, which has to be done
@@ -611,8 +632,14 @@ SimulationManager::prepare()
     throw KernelException( "Structural plasticity is not compatible with axonal delays!" );
   }
 
-  if ( kernel::manager< NodeManager >.have_nodes_changed()
-    or kernel::manager< ConnectionManager >.connections_have_changed() )
+  // Only update connection infrastructure if we have not simulated yet. Otherwise,
+  // there might still be spikes in the event delivery data structures destined for
+  // connections that have been deleted. See #3489.
+  // We must do this here once before the first simulation round because WFR otherwise
+  // cannot do its pre-step in the first time slice.
+  if ( not simulated_
+    and ( kernel::manager< NodeManager >.have_nodes_changed()
+      or kernel::manager< ConnectionManager >.connections_have_changed() ) )
   {
 #pragma omp parallel
     {
@@ -982,6 +1009,15 @@ SimulationManager::update_()
 // end of master section, all threads have to synchronize at this point
 #pragma omp barrier
 #endif
+
+          // The spikes and secondary events of the previous slice have been delivered through the tables they were
+          // sent with, so the connection infrastructure can be rebuilt now (#3489). Rebuilding before the
+          // waveform-relaxation iterations and the structural-plasticity update lets both use the new tables.
+          if ( kernel::manager< NodeManager >.have_nodes_changed()
+            or kernel::manager< ConnectionManager >.connections_have_changed() )
+          {
+            update_connection_infrastructure( tid );
+          }
         }  // if from_step == 0
 
         // preliminary update of nodes that use waveform relaxation, only

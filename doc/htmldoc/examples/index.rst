@@ -316,6 +316,7 @@ PyNEST examples
    ../auto_examples/recording_demo
    ../auto_examples/store_restore_network
    ../auto_examples/synapsecollection
+   ../auto_examples/axonal_delays
    ../auto_examples/structural_plasticity
    ../auto_examples/gap_junctions_two_neurons
    ../auto_examples/gap_junctions_inhibitory_network

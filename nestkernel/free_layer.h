@@ -214,6 +214,13 @@ FreeLayer< D >::set_status( const Dictionary& d )
   if ( d.known( names::extent ) )
   {
     this->extent_ = d.get< std::vector< double > >( names::extent );
+    for ( int i = 0; i < D; ++i )
+    {
+      if ( this->extent_[ i ] <= 0.0 )
+      {
+        throw BadProperty( "Extent must be positive in every dimension" );
+      }
+    }
 
     Position< D > center = ( max_point + this->lower_left_ ) / 2;
     auto lower_left_point = this->lower_left_;  // save lower-left-most point

@@ -198,7 +198,7 @@ class free:
         a two- or three-element list of Parameters, depending on number of dimensions,
         or a single Parameter.
     extent : list, optional
-        Extent of the layer in each dimension.
+        Positive extent of the layer in each dimension.
     edge_wrap : bool, optional
         Specifies periodic boundary conditions.
     num_dimensions : int, optional

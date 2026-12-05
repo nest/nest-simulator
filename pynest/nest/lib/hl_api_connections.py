@@ -432,6 +432,8 @@ def Disconnect(*args, conn_spec=None, syn_spec=None):
     Notes
     -------
 
+    `Disconnect` only disconnects explicitly specified nodes.
+
     **conn_spec**
 
     Apply the same rules as for connectivity specs in the :py:func:`.Connect` method
@@ -445,10 +447,9 @@ def Disconnect(*args, conn_spec=None, syn_spec=None):
 
     Specify a synapse model by name or with a dictionary containing only
     ``synapse_model``. Use ``nest.synapse_models`` to list the available models.
-    The default is :cpp:class:`static_synapse <nest::static_synapse>`.
+    Omitting ``syn_spec`` or passing an empty dictionary selects
+    :cpp:class:`static_synapse <nest::static_synapse>`.
     Connection parameters such as weight and delay cannot be used as filters.
-
-    `Disconnect` only disconnects explicitly specified nodes.
 
     """
 

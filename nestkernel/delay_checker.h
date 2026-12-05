@@ -38,6 +38,7 @@ class DelayChecker
 public:
   DelayChecker();
   DelayChecker( const DelayChecker& cr );
+  DelayChecker& operator=( const DelayChecker& ) = default;
 
   const Time& get_min_delay() const;
 

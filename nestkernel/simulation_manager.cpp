@@ -51,6 +51,7 @@ SimulationManager::SimulationManager()
   , to_step_( 0L )  // consistent with to_do_ == 0
   , t_real_( 0L )
   , prepared_( false )
+  , ever_prepared_( false )
   , simulating_( false )
   , simulated_( false )
   , inconsistent_state_( false )
@@ -91,6 +92,7 @@ SimulationManager::initialize( const bool adjust_number_of_threads_or_rng_only )
   t_real_ = 0;
 
   prepared_ = false;
+  ever_prepared_ = false;
   simulating_ = false;
   simulated_ = false;
   inconsistent_state_ = false;
@@ -575,6 +577,7 @@ SimulationManager::prepare()
     kernel().music_manager.enter_runtime( tick );
   }
   prepared_ = true;
+  ever_prepared_ = true;
 
   // check whether waveform relaxation is used on any MPI process; needs to be called before
   // update_connection_infrastructure() since it resizes coefficient arrays for secondary events

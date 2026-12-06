@@ -231,6 +231,12 @@ PyNEST examples
 
            * :doc:`/auto_examples/axonal_delays`
 
+    .. grid-item-card:: Event-based cameras
+           :img-top: ../static/img/nest_logo-faded.png
+
+           * :doc:`/auto_examples/event_camera/event_camera_neuromorphic_drivers`
+           * :doc:`/auto_examples/event_camera/event_camera_openeb`
+
 .. grid:: 1 1 2 3
 
     .. grid-item-card:: Recording and analyzing networks
@@ -353,6 +359,7 @@ PyNEST examples
    ../auto_examples/astrocytes/index
    ../auto_examples/EI_clustered_network/index
    ../auto_examples/eprop_plasticity/index
+   ../auto_examples/event_camera/index
    ../auto_examples/wang_decision_making
    ../auto_examples/ou_vs_white_noise
    ../auto_examples/ou_noise_single_neuron

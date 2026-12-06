@@ -649,9 +649,9 @@ SimulationManager::check_connection_changes_()
     kernel().node_manager.have_nodes_changed() + 2 * kernel().connection_manager.connections_have_changed() ) );
 
   // The correction entries of neurons with predominantly axonal delays refer to synapses by their local connection
-  // index, which the rebuild of the connection infrastructure after a change renumbers. The flag of the change agrees
-  // across ranks, so either all ranks or none enter any_true() and throw.
-  if ( simulated_ and kernel().connection_manager.connections_have_changed()
+  // index, which the rebuild of the connection infrastructure after a change renumbers, and their buffers are sized
+  // in prepare(). The flag of the change agrees across ranks, so either all ranks or none enter any_true() and throw.
+  if ( ( simulated_ or prepared_ ) and kernel().connection_manager.connections_have_changed()
     and kernel().mpi_manager.any_true( kernel().connection_manager.have_predominant_axonal_delays() ) )
   {
     throw KernelException(

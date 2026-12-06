@@ -75,7 +75,7 @@ def recorded(sr):
 
 
 @pytest.mark.skipif_missing_mpi
-@pytest.mark.parametrize("threads", [1, 2])
+@pytest.mark.parametrize("threads", [1, pytest.param(2, marks=pytest.mark.skipif_missing_threads)])
 def test_events_pushed_on_one_process_reach_all(threads):
     assert nest.num_processes == 2
     on, off, sr, stream = build(threads)

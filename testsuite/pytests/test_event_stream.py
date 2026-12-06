@@ -40,6 +40,11 @@ WIDTH, HEIGHT = 4, 3
 EVENT_DTYPE = [("t", "<u8"), ("x", "<u2"), ("y", "<u2"), ("on", "?")]
 
 
+def thread_counts(*counts):
+    """Parametrize values; more than one thread needs NEST built with OpenMP."""
+    return [n if n == 1 else pytest.param(n, marks=pytest.mark.skipif_missing_threads) for n in counts]
+
+
 def build(threads=1, precise=False, with_off=True, **stream_params):
     """Create ON/OFF pixel populations recorded by one spike recorder, and a stream feeding them."""
     nest.ResetKernel()
@@ -60,7 +65,7 @@ def recorded(sr):
     return events["senders"][order], events["times"][order]
 
 
-@pytest.mark.parametrize("threads", [1, 2, 4])
+@pytest.mark.parametrize("threads", thread_counts(1, 2, 4))
 def test_pixels_map_to_nodes_in_row_major_order(threads):
     """Each event reaches the node of its pixel and polarity, independent of the number of threads."""
     on, off, sr, stream = build(threads)
@@ -170,7 +175,7 @@ def test_prepare_run_cleanup():
     assert sr.n_events == 3
 
 
-@pytest.mark.parametrize("threads", [1, 2])
+@pytest.mark.parametrize("threads", thread_counts(1, 2))
 def test_live_stream_waits_for_producer(threads):
     """A live stream holds the simulation back until the producer's clock has passed each step."""
     on, off, sr, stream = build(threads)
@@ -252,7 +257,7 @@ class MockNeuromorphicDriversDevice:
             )
 
 
-@pytest.mark.parametrize("threads", [1, 2])
+@pytest.mark.parametrize("threads", thread_counts(1, 2))
 def test_neuromorphic_drivers_feeder(threads):
     """The feeder streams a (mock) neuromorphic-drivers device into the simulation while it runs."""
     on, off, sr, stream = build(threads)
@@ -268,6 +273,7 @@ def test_neuromorphic_drivers_feeder(threads):
 
 @pytest.mark.skipif(not nest.build_info.get("have_openeb", False), reason="NEST built without OpenEB")
 @pytest.mark.skipif("NEST_EVENT_STREAM_TEST_RECORDING" not in os.environ, reason="no OpenEB recording given")
+@pytest.mark.skipif_missing_threads
 def test_openeb_recording():
     """Replay a RAW/HDF5 recording through OpenEB.
 

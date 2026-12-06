@@ -148,40 +148,33 @@ public:
   void get( Dictionary& ) const;
   void set( const Dictionary&, Node* node );
 
-  size_t operator()( RngPtr, size_t old_state, double h ) const;
-  size_t get_event_multiplicity( size_t new_state ) const;
+  InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
+  size_t get_event_multiplicity( InfectionState new_state ) const;
+
+  static constexpr InfectionState max_state = InfectionState::infected;  //!< highest state of the model
 };
 
-inline size_t
-SISUpdateFunction::operator()( RngPtr rng, size_t old_state, double h ) const
+inline InfectionState
+SISUpdateFunction::operator()( RngPtr rng, InfectionState old_state, double h ) const
 {
-  size_t new_state = 0;
-
-  if ( old_state == 0 )  // neuron is susceptible
+  switch ( old_state )
   {
-    new_state = 0;
-    if ( rng->drand() < beta_ * h )
-    {
-      new_state = 1;  // neuron gets infected
-    }
+  case InfectionState::susceptible:
+    return rng->drand() < beta_ * h ? InfectionState::infected : InfectionState::susceptible;
+  case InfectionState::infected:
+    return rng->drand() < mu_ ? InfectionState::susceptible : InfectionState::infected;
+  case InfectionState::recovered:  // not part of the SIS model, rejected when setting S
+    break;
   }
-
-  if ( old_state == 1 )  // neuron is infected
-  {
-    new_state = 1;
-    if ( rng->drand() < mu_ )
-    {
-      new_state = 0;  // neuron becomes susceptible
-    }
-  }
-
-  return new_state;
+  assert( false );
+  return old_state;
 }
 
 inline size_t
-SISUpdateFunction::get_event_multiplicity( size_t new_state ) const
+SISUpdateFunction::get_event_multiplicity( InfectionState new_state ) const
 {
-  return new_state == 0 ? 2 : 1;
+  // leaving the infected state is signalled by a doublet
+  return new_state == InfectionState::susceptible ? 2 : 1;
 }
 
 typedef infection_neuron< SISUpdateFunction > sis_neuron;

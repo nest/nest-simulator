@@ -152,53 +152,42 @@ public:
   void get( Dictionary& ) const;
   void set( const Dictionary&, Node* node );
 
-  size_t operator()( RngPtr, size_t old_state, double h ) const;
-  size_t get_event_multiplicity( size_t new_state ) const;
+  InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
+  size_t get_event_multiplicity( InfectionState new_state ) const;
+
+  static constexpr InfectionState max_state = InfectionState::recovered;  //!< highest state of the model
 };
 
-inline size_t
-SIRSUpdateFunction::operator()( RngPtr rng, size_t old_state, double h ) const
+inline InfectionState
+SIRSUpdateFunction::operator()( RngPtr rng, InfectionState old_state, double h ) const
 {
-  size_t new_state = 0;
-
-  if ( old_state == 0 )  // neuron is susceptible
+  switch ( old_state )
   {
-    new_state = 0;
-    if ( rng->drand() < beta_ * h )
-    {
-      new_state = 1;  // neuron gets infected
-    }
+  case InfectionState::susceptible:
+    return rng->drand() < beta_ * h ? InfectionState::infected : InfectionState::susceptible;
+  case InfectionState::infected:
+    return rng->drand() < mu_ ? InfectionState::recovered : InfectionState::infected;
+  case InfectionState::recovered:
+    return rng->drand() < eta_ ? InfectionState::susceptible : InfectionState::recovered;
   }
-
-  if ( old_state == 1 )  // neuron is infected
-  {
-    new_state = 1;
-    if ( rng->drand() < mu_ )
-    {
-      new_state = 2;  // neuron recovers
-    }
-  }
-
-  if ( old_state == 2 )  // neuron is recovered
-  {
-    new_state = 2;
-    if ( rng->drand() < eta_ )
-    {
-      new_state = 0;  // neuron becomes susceptible
-    }
-  }
-
-  return new_state;
+  assert( false );
+  return old_state;
 }
 
 inline size_t
-SIRSUpdateFunction::get_event_multiplicity( size_t new_state ) const
+SIRSUpdateFunction::get_event_multiplicity( InfectionState new_state ) const
 {
-  if ( new_state == 0 )
+  switch ( new_state )
   {
-    return 0;
+  case InfectionState::infected:
+    return 1;  // became infected
+  case InfectionState::recovered:
+    return 2;  // left the infected state
+  case InfectionState::susceptible:
+    return 0;  // R -> S is not relevant for the targets, no spike
   }
-  return new_state == 2 ? 2 : 1;
+  assert( false );
+  return 0;
 }
 
 typedef infection_neuron< SIRSUpdateFunction > sirs_neuron;

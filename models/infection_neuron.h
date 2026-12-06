@@ -25,6 +25,7 @@
 
 // C++ includes:
 #include <cassert>
+#include <string>
 
 // Includes from libnestutil:
 #include "dict_util.h"
@@ -46,6 +47,18 @@ namespace nest
 {
 
 /**
+ * States of an infection neuron.
+ *
+ * The numerical values are the values of the status entry and recordable S.
+ */
+enum class InfectionState
+{
+  susceptible = 0,
+  infected = 1,
+  recovered = 2
+};
+
+/**
  * Base implementation for synchronously updated infection neurons.
  *
  * The update function supplies the model-specific transition probabilities,
@@ -54,8 +67,9 @@ namespace nest
  *
  *   void get( Dictionary& ) const;
  *   void set( const Dictionary&, Node* );
- *   size_t operator()( RngPtr, size_t old_state, double h ) const;
- *   size_t get_event_multiplicity( size_t new_state ) const;
+ *   InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
+ *   size_t get_event_multiplicity( InfectionState new_state ) const;
+ *   static constexpr InfectionState max_state;  // highest state of the model
  *
  * An event multiplicity of zero means that the state transition is silent.
  */
@@ -127,8 +141,8 @@ private:
    */
   struct State_
   {
-    size_t y_;  //!< output state: susceptible=0, infected=1, recovered=2
-    double h_;  //!< number of infected presynaptic neurons
+    InfectionState y_;  //!< infection state of the neuron
+    double h_;          //!< number of infected presynaptic neurons
 
     State_();  //!< Default initialization
 
@@ -176,7 +190,7 @@ private:
   double
   get_output_state_() const
   {
-    return S_.y_;
+    return static_cast< double >( to_underlying( S_.y_ ) );
   }
 
   //! Read out the number of infected presynaptic neurons.
@@ -302,7 +316,7 @@ infection_neuron< UpdateFunction >::Parameters_::Parameters_()
 
 template < class UpdateFunction >
 infection_neuron< UpdateFunction >::State_::State_()
-  : y_( 0 )
+  : y_( InfectionState::susceptible )
   , h_( 0.0 )
 {
 }
@@ -333,8 +347,8 @@ template < class UpdateFunction >
 void
 infection_neuron< UpdateFunction >::State_::get( Dictionary& d, const Parameters_& ) const
 {
-  d[ names::h ] = h_;                         // summed input
-  d[ names::S ] = static_cast< long >( y_ );  // infection-neuron output state
+  d[ names::h ] = h_;                                          // summed input
+  d[ names::S ] = static_cast< long >( to_underlying( y_ ) );  // infection state
 }
 
 template < class UpdateFunction >
@@ -343,10 +357,16 @@ infection_neuron< UpdateFunction >::State_::set( const Dictionary& d, Node* node
 {
   update_value_param( d, names::h, h_, node );
 
-  long y = static_cast< long >( y_ );
+  long y = static_cast< long >( to_underlying( y_ ) );
   if ( update_value_param( d, names::S, y, node ) )
   {
-    y_ = static_cast< size_t >( y );
+    const long max_state = to_underlying( UpdateFunction::max_state );
+    if ( y < 0 or y > max_state )
+    {
+      throw BadProperty(
+        "The infection state S must be an integer between 0 and " + std::to_string( max_state ) + "." );
+    }
+    y_ = static_cast< InfectionState >( y );
   }
 }
 
@@ -440,7 +460,7 @@ infection_neuron< UpdateFunction >::update( Time const& origin, const long from,
 
     if ( Time::step( origin.get_steps() + lag ) > B_.t_next_ )
     {
-      const size_t new_y = update_function_( V_.rng_, S_.y_, S_.h_ );
+      const InfectionState new_y = update_function_( V_.rng_, S_.y_, S_.h_ );
 
       if ( new_y != S_.y_ )
       {

@@ -21,6 +21,7 @@
 
 import nest
 import numpy as np
+import pytest
 
 
 class TestSirsNeuron:
@@ -110,6 +111,14 @@ class TestSirsNeuron:
         nest.Simulate(simtime)
         S_recorded = multi.events["S"]
         assert np.allclose(S_expected, S_recorded)
+
+    @pytest.mark.parametrize("state", (-1, 3))
+    def test_invalid_state_raises(self, state):
+        r"""Test that setting a state the model does not have raises an error."""
+        nest.ResetKernel()
+        nrn = nest.Create("sirs_neuron")
+        with pytest.raises(nest.NESTErrors.BadProperty):
+            nrn.S = state
 
 
 if __name__ == "__main__":

@@ -155,7 +155,7 @@ public:
   InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
   size_t get_event_multiplicity( InfectionState new_state ) const;
 
-  static constexpr InfectionState max_state = InfectionState::recovered;  //!< highest state of the model
+  static constexpr InfectionState MAX_STATE = InfectionState::RECOVERED;  //!< highest state of the model
 };
 
 inline InfectionState
@@ -163,12 +163,12 @@ SIRSUpdateFunction::operator()( RngPtr rng, InfectionState old_state, double h )
 {
   switch ( old_state )
   {
-  case InfectionState::susceptible:
-    return rng->drand() < beta_ * h ? InfectionState::infected : InfectionState::susceptible;
-  case InfectionState::infected:
-    return rng->drand() < mu_ ? InfectionState::recovered : InfectionState::infected;
-  case InfectionState::recovered:
-    return rng->drand() < eta_ ? InfectionState::susceptible : InfectionState::recovered;
+  case InfectionState::SUSCEPTIBLE:
+    return rng->drand() < beta_ * h ? InfectionState::INFECTED : InfectionState::SUSCEPTIBLE;
+  case InfectionState::INFECTED:
+    return rng->drand() < mu_ ? InfectionState::RECOVERED : InfectionState::INFECTED;
+  case InfectionState::RECOVERED:
+    return rng->drand() < eta_ ? InfectionState::SUSCEPTIBLE : InfectionState::RECOVERED;
   }
   assert( false );
   return old_state;
@@ -179,11 +179,11 @@ SIRSUpdateFunction::get_event_multiplicity( InfectionState new_state ) const
 {
   switch ( new_state )
   {
-  case InfectionState::infected:
+  case InfectionState::INFECTED:
     return 1;  // became infected
-  case InfectionState::recovered:
+  case InfectionState::RECOVERED:
     return 2;  // left the infected state
-  case InfectionState::susceptible:
+  case InfectionState::SUSCEPTIBLE:
     return 0;  // R -> S is not relevant for the targets, no spike
   }
   assert( false );

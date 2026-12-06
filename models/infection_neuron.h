@@ -53,9 +53,9 @@ namespace nest
  */
 enum class InfectionState
 {
-  susceptible = 0,
-  infected = 1,
-  recovered = 2
+  SUSCEPTIBLE = 0,
+  INFECTED = 1,
+  RECOVERED = 2
 };
 
 /**
@@ -69,7 +69,7 @@ enum class InfectionState
  *   void set( const Dictionary&, Node* );
  *   InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
  *   size_t get_event_multiplicity( InfectionState new_state ) const;
- *   static constexpr InfectionState max_state;  // highest state of the model
+ *   static constexpr InfectionState MAX_STATE;  // highest state of the model
  *
  * An event multiplicity of zero means that the state transition is silent.
  */
@@ -316,7 +316,7 @@ infection_neuron< UpdateFunction >::Parameters_::Parameters_()
 
 template < class UpdateFunction >
 infection_neuron< UpdateFunction >::State_::State_()
-  : y_( InfectionState::susceptible )
+  : y_( InfectionState::SUSCEPTIBLE )
   , h_( 0.0 )
 {
 }
@@ -360,7 +360,7 @@ infection_neuron< UpdateFunction >::State_::set( const Dictionary& d, Node* node
   long y = static_cast< long >( to_underlying( y_ ) );
   if ( update_value_param( d, names::S, y, node ) )
   {
-    const long max_state = to_underlying( UpdateFunction::max_state );
+    const long max_state = to_underlying( UpdateFunction::MAX_STATE );
     if ( y < 0 or y > max_state )
     {
       throw BadProperty(

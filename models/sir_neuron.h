@@ -152,7 +152,7 @@ public:
   InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
   size_t get_event_multiplicity( InfectionState new_state ) const;
 
-  static constexpr InfectionState max_state = InfectionState::recovered;  //!< highest state of the model
+  static constexpr InfectionState MAX_STATE = InfectionState::RECOVERED;  //!< highest state of the model
 };
 
 inline InfectionState
@@ -160,12 +160,12 @@ SIRUpdateFunction::operator()( RngPtr rng, InfectionState old_state, double h ) 
 {
   switch ( old_state )
   {
-  case InfectionState::susceptible:
-    return rng->drand() < beta_ * h ? InfectionState::infected : InfectionState::susceptible;
-  case InfectionState::infected:
-    return rng->drand() < mu_ ? InfectionState::recovered : InfectionState::infected;
-  case InfectionState::recovered:
-    return InfectionState::recovered;
+  case InfectionState::SUSCEPTIBLE:
+    return rng->drand() < beta_ * h ? InfectionState::INFECTED : InfectionState::SUSCEPTIBLE;
+  case InfectionState::INFECTED:
+    return rng->drand() < mu_ ? InfectionState::RECOVERED : InfectionState::INFECTED;
+  case InfectionState::RECOVERED:
+    return InfectionState::RECOVERED;
   }
   assert( false );
   return old_state;
@@ -175,7 +175,7 @@ inline size_t
 SIRUpdateFunction::get_event_multiplicity( InfectionState new_state ) const
 {
   // leaving the infected state is signalled by a doublet
-  return new_state == InfectionState::recovered ? 2 : 1;
+  return new_state == InfectionState::RECOVERED ? 2 : 1;
 }
 
 typedef infection_neuron< SIRUpdateFunction > sir_neuron;

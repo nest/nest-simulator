@@ -26,21 +26,18 @@
 #include <type_traits>
 
 // Includes from nestkernel:
-#include "common_synapse_properties.h"
+#include "axonal_delay_archiving_node.h"
 #include "connection_label.h"
-#include "connector_base_impl.h"
 #include "delay_checker.h"
 #include "delay_types.h"
 #include "event.h"
-#include "kernel_manager.h"
-#include "nest.h"
-#include "nest_names.h"
 #include "nest_time.h"
-#include "nest_timeconverter.h"
 #include "nest_types.h"
 #include "node.h"
 #include "spikecounter.h"
 #include "target_identifier.h"
+
+#include <connector_model.h>
 
 namespace nest
 {
@@ -400,92 +397,6 @@ using success_connection_target_idx_size =
 
 template < typename targetidentifierT, typename DelayTypeT >
 constexpr ConnectionModelProperties Connection< targetidentifierT, DelayTypeT >::properties;
-
-template < typename targetidentifierT, typename DelayTypeT >
-inline void
-Connection< targetidentifierT, DelayTypeT >::check_connection_( Node& dummy_target,
-  Node& source,
-  Node& target,
-  const synindex syn_id,
-  const size_t receptor_type )
-{
-  // 1. does this connection support the event type sent by source try to send event from source to dummy_target this
-  // line might throw an exception
-  source.send_test_event( dummy_target, receptor_type, syn_id, true );
-
-  // 2. does the target accept the event type sent by source try to send event from source to target
-  // this returns the port of the incoming connection p must be stored in the base class connection
-  // this line might throw an exception
-  target_.set_rport( source.send_test_event( target, receptor_type, syn_id, false ) );
-
-  // 3. do the events sent by source mean the same thing as they are interpreted in target?
-  // note that we here use a bitwise and operation (&), because we interpret
-  // each bit in the signal type as a collection of individual flags
-  if ( not( source.sends_signal() & target.receives_signal() ) )
-  {
-    throw IllegalConnection( "Source and target neuron are not compatible (e.g., spiking vs binary neuron)." );
-  }
-
-  target_.set_target( &target );
-}
-
-template < typename targetidentifierT, typename DelayTypeT >
-inline void
-Connection< targetidentifierT, DelayTypeT >::get_status( Dictionary& d ) const
-{
-  delay_.get_status( d );
-  target_.get_status( d );
-}
-
-template < typename targetidentifierT, typename DelayTypeT >
-inline void
-Connection< targetidentifierT, DelayTypeT >::set_status( const Dictionary& d, ConnectorModel& cm )
-{
-  delay_.set_status( d, cm );
-  // no call to target_.set_status() because target and rport cannot be changed
-}
-
-template < typename targetidentifierT, typename DelayTypeT >
-inline void
-Connection< targetidentifierT, DelayTypeT >::check_synapse_params( const Dictionary& ) const
-{
-}
-
-template < typename targetidentifierT, typename DelayTypeT >
-inline void
-Connection< targetidentifierT, DelayTypeT >::calibrate( const TimeConverter& tc )
-{
-  delay_.calibrate( tc );
-}
-
-template < typename targetidentifierT, typename DelayTypeT >
-inline void
-Connection< targetidentifierT, DelayTypeT >::correct_weight_stdp_ax_delay( const size_t,
-  CorrectionEntrySTDPAxDelay&,
-  const double,
-  const double,
-  const CommonSynapseProperties& )
-{
-  throw IllegalConnection( "Connection does not support correction in case of STDP with predominantly axonal delays." );
-}
-
-template < typename targetidentifierT, typename DelayTypeT >
-inline void
-Connection< targetidentifierT, DelayTypeT >::trigger_update_weight( const size_t,
-  const std::vector< spikecounter >&,
-  const double,
-  const CommonSynapseProperties& )
-{
-  throw IllegalConnection( "Connection does not support updates that are triggered by a volume transmitter." );
-}
-
-template < typename targetidentifierT, typename DelayTypeT >
-std::unique_ptr< SecondaryEvent >
-Connection< targetidentifierT, DelayTypeT >::get_secondary_event()
-{
-  assert( false and "Non-primary connections have to provide get_secondary_event()" );
-  return nullptr;
-}
 
 }  // namespace nest
 

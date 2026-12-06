@@ -35,7 +35,7 @@ import nest
 import pytest
 
 MODULE_SOURCE = """
-#include "io_manager_impl.h"
+#include "io_manager.h"
 #include "kernel_manager.h"
 #include "nest_extension_interface.h"
 #include "recording_backend_screen.h"
@@ -46,7 +46,7 @@ public:
   void
   initialize() override
   {
-    nest::kernel().io_manager.register_recording_backend< nest::RecordingBackendScreen >( "screen2" );
+    nest::kernel::manager< nest::IOManager >.register_recording_backend< nest::RecordingBackendScreen >( "screen2" );
   }
 };
 

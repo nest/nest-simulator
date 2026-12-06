@@ -94,6 +94,7 @@ class NestModule(types.ModuleType):
 
         # Import public APIs of submodules into the `nest.` namespace
         _rel_import_star(self, ".lib.hl_api_connections")  # noqa: F821
+        _rel_import_star(self, ".lib.hl_api_event_stream")  # noqa: F821
         _rel_import_star(self, ".lib.hl_api_info")  # noqa: F821
         _rel_import_star(self, ".lib.hl_api_models")  # noqa: F821
         _rel_import_star(self, ".lib.hl_api_nodes")  # noqa: F821

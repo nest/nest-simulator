@@ -523,6 +523,8 @@ SimulationManager::prepare()
       "earlier error. Please run ResetKernel first." );
   }
 
+  check_structural_plasticity_axonal_delays_();
+
   // reset profiling timers
   reset_timers_for_dynamics();
   kernel().event_delivery_manager.reset_timers_for_dynamics();
@@ -589,12 +591,6 @@ SimulationManager::prepare()
       "Connections have changed during simulation, which is not allowed when using axonal delays!" );
   }
 
-  if ( kernel().connection_manager.have_predominant_axonal_delays()
-    and kernel().sp_manager.is_structural_plasticity_enabled() )
-  {
-    throw KernelException( "Structural plasticity is not compatible with axonal delays!" );
-  }
-
   // Only update connection infrastructure if we have not simulated yet. Otherwise,
   // there might still be spikes in the event delivery data structures destined for
   // connections that have been deleted. See #3489.
@@ -653,6 +649,18 @@ SimulationManager::assert_valid_simtime( Time const& t )
 }
 
 void
+SimulationManager::check_structural_plasticity_axonal_delays_()
+{
+  // have_predominant_axonal_delays() is rank-local, whereas is_structural_plasticity_enabled() agrees across ranks.
+  // Check structural plasticity first so all ranks enter any_true() together and skip MPI communication when off.
+  if ( kernel().sp_manager.is_structural_plasticity_enabled()
+    and kernel().mpi_manager.any_true( kernel().connection_manager.have_predominant_axonal_delays() ) )
+  {
+    throw KernelException( "Structural plasticity is not compatible with axonal delays!" );
+  }
+}
+
+void
 SimulationManager::run( Time const& t )
 {
   assert_valid_simtime( t );
@@ -665,6 +673,8 @@ SimulationManager::run( Time const& t )
     LOG( VerbosityLevel::ERROR, "SimulationManager::run", msg );
     throw KernelException();
   }
+
+  check_structural_plasticity_axonal_delays_();
 
   to_do_ += t.get_steps();
   to_do_total_ = to_do_;

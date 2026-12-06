@@ -189,6 +189,14 @@ public:
   bool get_eprop_reset_neurons_on_update() const;
 
 private:
+  /**
+   * Reject combinations of structural plasticity and predominantly axonal delays across all MPI ranks.
+   *
+   * Called by prepare() (before setting prepared_) and run() (because EnableStructuralPlasticity() can be called
+   * after Prepare() or between Run() calls).
+   */
+  void check_structural_plasticity_axonal_delays_();
+
   void call_update_();  //!< actually run simulation, aka wrap update_
   void update_();       //! actually perform simulation
   bool wfr_update_( Node* );

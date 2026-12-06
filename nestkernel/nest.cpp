@@ -575,6 +575,13 @@ cleanup()
 
 namespace
 {
+StimulationBackendEventStream&
+get_event_stream_backend_()
+{
+  return dynamic_cast< StimulationBackendEventStream& >(
+    kernel::manager< IOManager >.get_stimulation_backend( "event_stream" ) );
+}
+
 EventStream&
 get_event_stream_( long stream_id )
 {
@@ -582,18 +589,20 @@ get_event_stream_( long stream_id )
   {
     throw BadProperty( "Event stream ids are non-negative." );
   }
-  auto& backend = dynamic_cast< StimulationBackendEventStream& >(
-    kernel::manager< IOManager >.get_stimulation_backend( "event_stream" ) );
-  return backend.get_stream( stream_id );
+  return get_event_stream_backend_().get_stream( stream_id );
 }
 }  // namespace
 
 long
 create_event_stream( const Dictionary& params )
 {
-  auto& backend = dynamic_cast< StimulationBackendEventStream& >(
-    kernel::manager< IOManager >.get_stimulation_backend( "event_stream" ) );
-  return backend.create_stream( params );
+  return get_event_stream_backend_().create_stream( params );
+}
+
+bool
+has_event_streams()
+{
+  return get_event_stream_backend_().has_streams();
 }
 
 void

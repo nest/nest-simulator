@@ -192,6 +192,7 @@ EventStream::EventStream( size_t id, const Dictionary& params )
   , events_pushed_( 0 )
   , events_late_( 0 )
   , events_delivered_( 0 )
+  , events_dropped_( 0 )
 {
   params.update_value( names::source, source_ );
   params.update_value( names::file_path, file_path_ );
@@ -344,6 +345,7 @@ EventStream::get_status( Dictionary& d ) const
   d[ names::events_pushed ] = static_cast< long >( events_pushed_ );
   d[ names::events_late ] = static_cast< long >( events_late_ );
   d[ names::events_delivered ] = static_cast< long >( events_delivered_ );
+  d[ names::events_dropped ] = static_cast< long >( events_dropped_ );
   d[ names::n_events ] = static_cast< long >( queue_.size() - queue_head_ );
   if ( not file_path_.empty() )
   {
@@ -374,12 +376,23 @@ EventStream::push( const uint64_t* t,
   }
 
   std::unique_lock< std::mutex > lock( mtx_ );
+  const auto has_space = [ this ] { return closed_ or queue_.size() - queue_head_ < max_queue_size_; };
   if ( block )
   {
-    cv_.wait( lock, [ this ] { return closed_ or queue_.size() - queue_head_ < max_queue_size_; } );
+    cv_.wait( lock, has_space );
+  }
+  else if ( not cv_.wait_for( lock, std::chrono::duration< double >( timeout_ ), has_space ) )
+  {
+    throw KernelException( String::compose(
+      "Event stream %1 stayed full (max_queue_size = %2) for %3 s: the simulation does not consume events "
+      "fast enough, or is not running.",
+      id_,
+      max_queue_size_,
+      timeout_ ) );
   }
   if ( closed_ )
   {
+    events_dropped_ += n;
     return;
   }
 
@@ -656,10 +669,16 @@ StimulationBackendEventStream::post_run_hook()
 }
 
 bool
-StimulationBackendEventStream::uses_step_hook() const
+StimulationBackendEventStream::has_streams() const
 {
   std::lock_guard< std::mutex > lock( streams_mtx_ );
   return not streams_.empty();
+}
+
+bool
+StimulationBackendEventStream::uses_step_hook() const
+{
+  return has_streams();
 }
 
 void

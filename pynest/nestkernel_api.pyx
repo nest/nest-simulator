@@ -34,7 +34,9 @@ from libcpp.map cimport map as std_map
 from libcpp.string cimport string as std_string
 from libcpp.vector cimport vector as std_vector
 
+import functools
 import numbers
+import threading
 
 import nest
 import numpy
@@ -571,8 +573,27 @@ def llapi_set_kernel_status(object params):
 
 
 def llapi_simulate(double t):
-    with nogil:
-        simulate(t)
+    _simulate_or_run(t, False)
+
+
+cdef _simulate_or_run(double t, bint run_only):
+    """Without the GIL while event streams exist, so that producer threads can push meanwhile."""
+    global _simulating_thread
+    if not has_event_streams():
+        if run_only:
+            run(t)
+        else:
+            simulate(t)
+        return
+    _simulating_thread = threading.get_ident()
+    try:
+        with nogil:
+            if run_only:
+                run(t)
+            else:
+                simulate(t)
+    finally:
+        _simulating_thread = None
 
 
 def llapi_prepare():
@@ -580,8 +601,7 @@ def llapi_prepare():
 
 
 def llapi_run(double t):
-    with nogil:
-        run(t)
+    _simulate_or_run(t, True)
 
 
 def llapi_cleanup():
@@ -596,11 +616,23 @@ def llapi_create_event_stream(object params):
     return create_event_stream(params_dict)
 
 
+def _event_array(name, values, dtype):
+    """Contiguous array of an unsigned integer dtype; rejects values the cast would change."""
+    arr = numpy.asarray(values)
+    if arr.size and arr.dtype != dtype:
+        if arr.dtype.kind == "f" and not numpy.all(numpy.floor(arr) == arr):
+            raise ValueError(f"{name} must hold whole numbers.")
+        limits = numpy.iinfo(dtype)
+        if arr.min().item() < limits.min or arr.max().item() > limits.max:
+            raise ValueError(f"{name} must lie in [{limits.min}, {limits.max}].")
+    return numpy.ascontiguousarray(arr, dtype=dtype)
+
+
 def llapi_push_event_stream_events(long stream_id, t, x, y, on, int64_t clock):
-    cdef const uint64_t[::1] t_mv = numpy.ascontiguousarray(t, dtype=numpy.uint64)
-    cdef const uint16_t[::1] x_mv = numpy.ascontiguousarray(x, dtype=numpy.uint16)
-    cdef const uint16_t[::1] y_mv = numpy.ascontiguousarray(y, dtype=numpy.uint16)
-    cdef const uint8_t[::1] on_mv = numpy.ascontiguousarray(on, dtype=numpy.uint8)
+    cdef const uint64_t[::1] t_mv = _event_array("t", t, numpy.uint64)
+    cdef const uint16_t[::1] x_mv = _event_array("x", x, numpy.uint16)
+    cdef const uint16_t[::1] y_mv = _event_array("y", y, numpy.uint16)
+    cdef const uint8_t[::1] on_mv = numpy.ascontiguousarray(numpy.asarray(on) != 0, dtype=numpy.uint8)
     cdef Py_ssize_t n = t_mv.shape[0]
     if x_mv.shape[0] != n or y_mv.shape[0] != n or on_mv.shape[0] != n:
         raise ValueError("t, x, y and on must have the same length.")
@@ -990,3 +1022,26 @@ def llapi_message( severity, function, msg, fname, lineno ):
     cdef string msg_str = msg.encode('UTF-8')
     cdef string fname_str = fname.encode('UTF-8')
     message(severity, function_str, msg_str, fname_str, lineno)
+
+
+# While a simulation runs without the GIL (event streams exist), other threads may only use the
+# thread-safe event stream calls. Every other llapi function raises instead of racing with the kernel.
+
+_simulating_thread = None
+_THREAD_SAFE = {"llapi_push_event_stream_events", "llapi_set_event_stream_status", "llapi_get_event_stream_status"}
+
+
+def _guarded(func):
+    @functools.wraps(func)
+    def guarded(*args, **kwargs):
+        if _simulating_thread is not None and _simulating_thread != threading.get_ident():
+            raise RuntimeError(
+                "NEST is simulating in another thread. Until it finishes, only EventStream methods may be called."
+            )
+        return func(*args, **kwargs)
+
+    return guarded
+
+
+for _name in [name for name in globals() if name.startswith("llapi_") and name not in _THREAD_SAFE]:
+    globals()[_name] = _guarded(globals()[_name])

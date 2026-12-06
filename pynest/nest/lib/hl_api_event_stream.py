@@ -42,10 +42,13 @@ class EventStream:
     of ``off_nodes`` for OFF events. Camera time ``t`` (us) maps to simulation time
     ``origin + (t - time_origin) / 1000`` ms.
 
-    Events can be pushed from any thread, also while ``nest.Simulate`` runs (it releases the GIL). A live
-    stream (``stream.set(live=True)``, set by the feeders) makes the simulation wait before each step
-    until the camera clock has passed the end of that step. Otherwise it delivers what has been pushed and
-    never waits.
+    Events can be pushed from any thread, also while the simulation runs: while event streams exist,
+    ``nest.Simulate`` and ``nest.Run`` release the GIL. Until they return, other threads may only call
+    ``EventStream`` methods; any other NEST call raises a ``RuntimeError``.
+
+    A live stream (``stream.set(live=True)``, set by the feeders) makes the simulation wait before each
+    step until the camera clock has passed the end of that step. Otherwise it delivers what has been
+    pushed and never waits.
 
     Parameters
     ----------
@@ -68,9 +71,11 @@ class EventStream:
     time_origin : int, optional
         Camera time (us) that maps to ``origin``. Default: the first event time or clock pushed.
     timeout : float
-        Seconds a live stream may lag behind before the simulation raises an error.
+        Seconds a live stream may lag behind, or :meth:`push` may wait for queue space, before an error
+        is raised (default 10).
     max_queue_size : int, optional
-        For OpenEB recordings: number of queued events at which reading pauses.
+        Maximum number of queued events (default 10 million). At this size, OpenEB pauses reading and
+        :meth:`push` waits for the simulation to consume events.
     clock_tolerance : int, optional
         How far (us) events may be out of order (default 1000). Without an explicit clock, the stream
         clock is the latest event time minus this value.
@@ -145,6 +150,15 @@ class EventStream:
         clock : int, optional
             Camera clock (us): later pushes contain no events before it. Lets a live stream advance while
             the scene is static. Default: the latest event time minus ``clock_tolerance``.
+
+        Events pushed after :meth:`close` are dropped and counted in the status entry ``events_dropped``.
+
+        Raises
+        ------
+        ValueError
+            If a time, coordinate or clock is negative, not a whole number or too large.
+        NESTError
+            If a pixel lies outside the sensor, or the queue stays full for ``timeout`` seconds.
         """
         if events is not None:
             names = events.dtype.names or ()
@@ -159,6 +173,8 @@ class EventStream:
             t = x = y = on = numpy.empty(0, dtype=numpy.uint64)
         if on is None or x is None or y is None:
             raise ValueError("push() needs t, x, y and on.")
+        if clock is not None and clock < 0:
+            raise ValueError("clock must be non-negative.")
         nestkernel.llapi_push_event_stream_events(self._id, t, x, y, on, -1 if clock is None else int(clock))
 
     def set(self, **params):

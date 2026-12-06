@@ -230,6 +230,95 @@ def test_rejects_events_outside_sensor():
         stream.push(t=[0], x=[WIDTH], y=[0], on=[True])
 
 
+@pytest.mark.parametrize(
+    "field, values, match",
+    [
+        ("t", [-1], "t must lie in"),
+        ("t", [1.5], "whole numbers"),
+        ("x", [-1], "x must lie in"),
+        ("y", [70000], "y must lie in"),
+    ],
+)
+def test_rejects_values_the_cast_would_change(field, values, match):
+    on, off, sr, stream = build()
+    events = {"t": [1000], "x": [0], "y": [0], "on": [True]}
+    events[field] = values
+    with pytest.raises(ValueError, match=match):
+        stream.push(**events)
+    assert stream.get("events_pushed") == 0
+
+
+def test_rejects_negative_clock():
+    on, off, sr, stream = build()
+    with pytest.raises(ValueError, match="clock"):
+        stream.push(clock=-5)
+
+
+def test_other_threads_may_only_use_event_streams_while_simulating():
+    """With a stream, Simulate releases the GIL; other NEST calls from other threads raise."""
+    on, off, sr, stream = build()
+    stream.set(live=True)
+    errors = []
+
+    def producer():
+        time.sleep(0.2)  # the simulation is now waiting for this producer
+        try:
+            nest.GetKernelStatus("biological_time")
+        except RuntimeError as error:
+            errors.append(error)
+        stream.push(clock=5000)
+        stream.close()
+
+    thread = threading.Thread(target=producer)
+    thread.start()
+    nest.Simulate(5.0)
+    thread.join()
+
+    assert len(errors) == 1 and "only EventStream methods" in str(errors[0])
+    assert nest.biological_time == 5.0
+
+
+def test_push_after_close_is_counted_as_dropped():
+    on, off, sr, stream = build()
+    stream.close()
+    stream.push(t=[1000], x=[0], y=[0], on=[True])
+    assert stream.get("events_dropped") == 1
+    assert stream.get("events_pushed") == 0
+
+
+def test_full_queue_without_consumer_raises():
+    on, off, sr, stream = build(max_queue_size=2, timeout=0.2)
+    stream.push(t=[1000, 2000], x=[0, 1], y=[0, 0], on=[True, True])
+    with pytest.raises(nest.NESTError, match="stayed full"):
+        stream.push(t=[3000], x=[2], y=[0], on=[True])
+
+
+def test_full_queue_holds_producer_back():
+    """A producer far ahead of the simulation waits for queue space instead of growing the queue."""
+    on, off, sr, stream = build(max_queue_size=12)
+    stream.set(live=True)
+    n_packets, per_packet = 20, 5  # 1 ms packets; one time slice needs at most two of them queued
+    rng = np.random.default_rng(3)
+    largest_queue = []
+
+    def producer():
+        for i in range(n_packets):
+            t = np.sort(rng.integers(i * 1000, (i + 1) * 1000, per_packet))
+            x, y = rng.integers(0, WIDTH, per_packet), rng.integers(0, HEIGHT, per_packet)
+            stream.push(t=t, x=x, y=y, on=np.ones(per_packet, dtype=bool), clock=(i + 1) * 1000)
+            largest_queue.append(stream.get("n_events"))
+        stream.close()
+
+    thread = threading.Thread(target=producer)
+    thread.start()
+    nest.Simulate(25.0)
+    thread.join()
+
+    assert sr.n_events == n_packets * per_packet
+    assert stream.get("events_late") == 0
+    assert max(largest_queue) < 12 + per_packet
+
+
 class MockNeuromorphicDriversDevice:
     """Iterates like a neuromorphic-drivers device: (status, packet) pairs, in real time."""
 

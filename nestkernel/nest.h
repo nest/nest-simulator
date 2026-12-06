@@ -242,6 +242,9 @@ void synchronize();
 //! Create a stream in the event_stream stimulation backend and return its id.
 long create_event_stream( const Dictionary& params );
 
+//! True if event streams exist; PyNEST then simulates without the GIL.
+bool has_event_streams();
+
 /**
  * Push events into a stream. Thread-safe, also while the simulation runs.
  *

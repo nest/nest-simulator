@@ -212,6 +212,7 @@ const std::string error_signal( "error_signal" );
 const std::string eta( "eta" );
 const std::string events( "events" );
 const std::string events_delivered( "events_delivered" );
+const std::string events_dropped( "events_dropped" );
 const std::string events_emitted( "events_emitted" );
 const std::string events_late( "events_late" );
 const std::string events_pushed( "events_pushed" );

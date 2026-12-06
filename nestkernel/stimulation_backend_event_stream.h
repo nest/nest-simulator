@@ -103,7 +103,9 @@ public:
    *
    * t is in us (camera clock); on is non-zero for ON events. No later push may contain events before
    * `clock`. If clock is negative, it follows the latest event time minus clock_tolerance, because
-   * camera events are not strictly ordered. With `block`, wait while max_queue_size events are queued.
+   * camera events are not strictly ordered. While max_queue_size events are queued, wait for space:
+   * with `block` indefinitely (OpenEB), otherwise for up to timeout seconds, then throw. Events pushed
+   * to a closed stream are dropped and counted.
    */
   void push( const uint64_t* t,
     const uint16_t* x,
@@ -162,7 +164,7 @@ private:
   double origin_;            //!< simulation time (ms) of time_origin_
   int64_t time_origin_;      //!< camera time (us) of origin_; < 0 until the first push
   double timeout_;           //!< seconds to wait for the camera
-  size_t max_queue_size_;    //!< blocking pushes wait above this
+  size_t max_queue_size_;    //!< pushes wait while this many events are queued
   int64_t clock_tolerance_;  //!< us subtracted from clocks derived from event times
 
   struct Event
@@ -182,6 +184,7 @@ private:
   size_t events_pushed_;
   size_t events_late_;
   size_t events_delivered_;
+  size_t events_dropped_;  //!< pushed after close()
 
   //! Target node per key (nullptr if not local) and its thread
   std::vector< EventStreamTarget* > targets_;
@@ -211,6 +214,8 @@ public:
 
   //! Create a stream and return its id.
   size_t create_stream( const Dictionary& params );
+
+  bool has_streams() const;
 
   //! Throws if the stream does not exist.
   EventStream& get_stream( size_t id );

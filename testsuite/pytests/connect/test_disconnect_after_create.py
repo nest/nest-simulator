@@ -65,3 +65,25 @@ def test_disconnect_outdated_collection_raises(connected_pair):
     nest.Create("parrot_neuron")
     with pytest.raises(nest.NESTErrors.KernelException):
         conns.disconnect()
+
+
+def test_disconnect_rejects_unsupported_synapse_filters(connected_pair):
+    a, b = connected_pair
+    with pytest.raises(ValueError, match="only accepts 'synapse_model'"):
+        nest.Disconnect(a, b, syn_spec={"synapse_model": "static_synapse", "weight": 2.0})
+    assert len(nest.GetConnections(source=a, target=b)) == 1
+
+
+@pytest.mark.parametrize("syn_spec", [{}, "static_synapse", {"synapse_model": "static_synapse"}])
+def test_disconnect_accepts_synapse_model_name(connected_pair, syn_spec):
+    a, b = connected_pair
+    nest.Disconnect(a, b, syn_spec=syn_spec)
+    assert len(nest.GetConnections(source=a, target=b)) == 0
+
+
+def test_disconnect_collection_rejects_extra_options(connected_pair):
+    a, b = connected_pair
+    collection = nest.GetConnections(source=a, target=b)
+    with pytest.raises(ValueError, match="SynapseCollection"):
+        nest.Disconnect(collection, syn_spec="static_synapse")
+    assert len(nest.GetConnections(source=a, target=b)) == 1

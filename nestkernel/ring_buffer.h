@@ -140,12 +140,7 @@ public:
   }
 
 private:
-  /**
-   * Minimum delay in steps, cached when the buffer is sized.
-   *
-   * Only used in assertions. Caching it keeps connection_manager.h, which would pull a large part of the kernel
-   * into every neuron model, out of this header, while the check stays inline.
-   */
+  //! Cached min delay in steps (for assertions, avoids including connection_manager.h)
   long min_delay_;
 
   //! Buffered data
@@ -201,12 +196,7 @@ public:
   }
 
 private:
-  /**
-   * Minimum delay in steps, cached when the buffer is sized.
-   *
-   * Only used in assertions. Caching it keeps connection_manager.h, which would pull a large part of the kernel
-   * into every neuron model, out of this header, while the check stays inline.
-   */
+  //! Cached min delay in steps (see RingBuffer::min_delay_)
   long min_delay_;
 
   //! Buffered data
@@ -262,12 +252,7 @@ public:
   }
 
 private:
-  /**
-   * Minimum delay in steps, cached when the buffer is sized.
-   *
-   * Only used in assertions. Caching it keeps connection_manager.h, which would pull a large part of the kernel
-   * into every neuron model, out of this header, while the check stays inline.
-   */
+  //! Cached min delay in steps (see RingBuffer::min_delay_)
   long min_delay_;
 
   //! Buffered data

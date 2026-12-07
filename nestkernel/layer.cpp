@@ -173,7 +173,6 @@ AbstractLayer::get_metadata() const
   return node_collection_->get_metadata();
 }
 
-// Define the tiny accessors (moved from header)
 void
 AbstractLayer::set_node_collection( NodeCollectionPTR node_collection )
 {

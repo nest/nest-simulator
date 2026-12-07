@@ -202,11 +202,7 @@ private:
   size_t get_memsize_linux_() const;   //!< return VmSize in kB
   size_t get_memsize_darwin_() const;  //!< return resident_size in kB
 
-  /**
-   * All managers; order determines initialization and finalization order (latter backwards).
-   *
-   * Must list the managers in the same order as kernel::create_managers() constructs them.
-   */
+  //! All managers in initialization order (finalized in reverse); must match kernel::create_managers().
   std::vector< ManagerInterface* > managers;
 
   bool initialized_;    //!< true if the kernel is initialized
@@ -214,41 +210,27 @@ private:
 };
 
 /**
- * Global access to the managers and their lifetime.
- *
  * Managers (including KernelManager) are accessed via `kernel::manager< XManager >`, e.g.,
- * `kernel::manager< VPManager >.get_thread_id()`. Because this header only forward-declares the manager classes,
- * files using a manager must include that manager's header.
+ * `kernel::manager< VPManager >.get_thread_id()`. This header only forward-declares the manager classes, so callers
+ * must include the specific manager header they use.
  *
- * Using a plain `template < typename ManagerT > inline ManagerT manager;` does not work reliably because the C++
- * standard leaves the dynamic initialization order of implicitly instantiated variable templates unspecified (with
- * destruction running in reverse order). Since managers call into each other during construction and destruction
- * (e.g., ModuleManager logs via LoggingManager), this can access uninitialized or already-destroyed managers and
- * caused double frees at exit on some compilers. Taking their addresses in KernelManager::managers does not affect
- * construction order.
+ * Plain inline variable templates (`template < typename ManagerT > inline ManagerT manager;`) have unspecified dynamic
+ * initialization and reverse-order destruction across translation units, which caused use-before-construct and double
+ * frees at exit when managers called into each other (e.g., ModuleManager logging via LoggingManager).
  *
- * Instead, `manager_storage< ManagerT >` reserves aligned storage for each manager in a union whose `constexpr`
- * constructor only initializes the dummy `unused_` member, keeping it out of dynamic initialization (`constinit`).
- * `manager< ManagerT >` is a `constinit` reference to the union's `object` member, so
- * `kernel::manager< ManagerT >.f()` compiles to a direct access at a fixed address with no extra pointer indirection.
- * Early in the NEST startup process, `init_nest()` calls `create_managers()`, which creates all managers in a fixed
- * order and stores each manager in the union via placement `::new` (see kernel_manager.cpp). No manager may be used
- * before `create_managers()` has completed.
+ * Instead, `ManagerStorage` reserves uninitialized storage at compile time (`constinit`), and `manager< ManagerT >`
+ * binds directly to it with no extra pointer indirection. Early in the NEST startup process, `init_nest()` calls
+ * `create_managers()`, which creates all managers in a fixed order and stores each manager in the union via placement
+ * `::new` (see kernel_manager.cpp). No manager may be used before `create_managers()` has completed.
  *
- * `~ManagerStorage()` is intentionally empty, so manager destructors never run at exit. This matches the previous
- * `KernelManager` singleton, which was heap-allocated and never deleted. Cleanup belongs in `finalize()`, not in
- * destructors. When writing or adding a manager, only access managers constructed earlier in `create_managers()`, and
- * keep `create_managers()` and `KernelManager::managers` in the same order.
+ * Managers are never destroyed at exit (matching the old leaked KernelManager singleton); cleanup belongs in
+ * `finalize()`, not in destructors. New managers must only access earlier managers during construction and must appear
+ * in the same order in `create_managers()` and `KernelManager::managers`.
  */
 namespace kernel
 {
 
-/**
- * Storage for a single manager object, see the description above.
- *
- * The union reserves memory for a `ManagerT` without constructing it. The empty destructor keeps the manager alive
- * until the program ends.
- */
+//! Uninitialized compile-time storage for a manager; empty destructor keeps it alive until exit.
 template < typename ManagerT >
 union ManagerStorage
 {
@@ -257,31 +239,24 @@ union ManagerStorage
   {
   }
 
-  // Intentionally empty: managers are never destroyed, see the description above.
   ~ManagerStorage()
   {
   }
 
-  char unused_;     //!< Dummy member that is initialized instead of the manager object
-  ManagerT object;  //!< The manager, constructed explicitly by create_managers()
+  char unused_;
+  ManagerT object;
 };
 
-//! Storage for manager `ManagerT`, set up at compile time.
 template < typename ManagerT >
 constinit inline ManagerStorage< ManagerT > manager_storage {};
 
-//! Access to manager `ManagerT`. Only valid after create_managers() has been called.
+//! Direct reference to manager `ManagerT` (valid after create_managers()).
 template < typename ManagerT >
 constinit inline ManagerT& manager = manager_storage< ManagerT >.object;
 
-/**
- * Construct all managers in a fixed order.
- *
- * Must be called before any manager is used (init_nest() does this). Calling it more than once has no effect.
- */
+//! Construct all managers in fixed order (idempotent; called by init_nest()).
 void create_managers();
 
-//! Returns true if create_managers() has been called.
 bool managers_created();
 
 }  // namespace kernel

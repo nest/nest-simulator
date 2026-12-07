@@ -308,7 +308,7 @@ ConnectionManager::set_synapse_status( const size_t source_node_id,
       or ( ( source->has_proxies() and not target->has_proxies() and not target->local_receiver()
         and connections_[ tid ][ syn_id ] ) ) )
     {
-      connections_[ tid ][ syn_id ]->set_synapse_status( lcid, dict, cm );
+      connections_[ tid ][ syn_id ]->set_synapse_status( tid, lcid, dict, cm );
     }
     else if ( source->has_proxies() and not target->has_proxies() and target->local_receiver() )
     {

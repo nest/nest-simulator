@@ -135,7 +135,7 @@ TargetTableDevices::set_synapse_status_to_device( const size_t tid,
   const size_t lid = kernel().vp_manager.node_id_to_lid( source_node_id );
   if ( target_to_devices_[ tid ][ lid ][ syn_id ] )
   {
-    target_to_devices_[ tid ][ lid ][ syn_id ]->set_synapse_status( lcid, dict, cm );
+    target_to_devices_[ tid ][ lid ][ syn_id ]->set_synapse_status( tid, lcid, dict, cm );
   }
 }
 

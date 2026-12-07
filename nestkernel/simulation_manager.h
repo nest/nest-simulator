@@ -139,6 +139,12 @@ public:
   bool has_been_prepared() const;
 
   /**
+   * Return true, if Prepare has been called at least once since kernel
+   * initialization (remains true after Cleanup).
+   */
+  bool has_ever_been_prepared() const;
+
+  /**
    * Get slice number. Increased by one for each slice. Can be used
    * to choose alternating buffers.
    */
@@ -221,6 +227,8 @@ private:
   long t_real_;                     //!< Accumulated wall-clock time spent simulating (in us)
   bool prepared_;                   //!< Indicates whether the SimulationManager is in a prepared
                                     //!< state
+  bool ever_prepared_;              //!< Indicates whether Prepare has been called at least once
+                                    //!< since kernel initialization
   bool simulating_;                 //!< true if simulation in progress
   bool simulated_;                  //!< indicates whether the SimulationManager has already been
                                     //!< simulated for sometime
@@ -284,6 +292,12 @@ inline bool
 SimulationManager::has_been_prepared() const
 {
   return prepared_;
+}
+
+inline bool
+SimulationManager::has_ever_been_prepared() const
+{
+  return ever_prepared_;
 }
 
 inline size_t

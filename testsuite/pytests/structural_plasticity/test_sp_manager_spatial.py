@@ -226,7 +226,7 @@ def test_periodic_boundary_conditions_are_respected():
     build_network(positions, [1, 0, 0], [0, 1, 1], edge_wrap=False, extent=[1.0, 1.0])
     nest.EnableStructuralPlasticity(mask=nest.CreateMask("circular", {"radius": 0.2}))
     nest.Simulate(5.0)
-    assert sp_connections()[1] == []
+    assert not sp_connections()[1]
 
 
 def test_periodic_boundary_conditions_affect_kernel_values():

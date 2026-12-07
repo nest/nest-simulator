@@ -153,7 +153,8 @@ BOOST_AUTO_TEST_CASE( test_roulette_wheel_selection_rejects_degenerate_weights )
   BOOST_REQUIRE_THROW(
     sp_manager.roulette_wheel_selection( two_ids, { std::numeric_limits< double >::infinity(), 1.0 }, &rng ),
     std::runtime_error );
-  BOOST_REQUIRE_THROW( sp_manager.roulette_wheel_selection( two_ids, { std::nan( "" ), 1.0 }, &rng ), std::runtime_error );
+  BOOST_REQUIRE_THROW(
+    sp_manager.roulette_wheel_selection( two_ids, { std::nan( "" ), 1.0 }, &rng ), std::runtime_error );
 
   // Every candidate ID needs exactly one weight.
   BOOST_REQUIRE_THROW( sp_manager.roulette_wheel_selection( { 1, 2, 3 }, { 1.0, 1.0 }, &rng ), std::runtime_error );

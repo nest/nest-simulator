@@ -25,6 +25,16 @@ as NodeCollections.
 
 .. note::
 
+  A SynapseCollection refers to connections by their position in NEST's connection tables. Before the first
+  simulation, :py:func:`.GetConnections` and :py:func:`.Connect` with ``return_synapsecollection=True`` return
+  collections that stay valid during the simulation. Connections created or deleted after a simulation, or after
+  :py:func:`.Prepare`, take effect in the next :py:func:`.Simulate` or :py:func:`.Run`, which may reorder the
+  connections; a SynapseCollection obtained in between can then refer to other connections. Call
+  :py:func:`.GetConnections` again after the next simulation. NEST warns if connections are created after
+  :py:func:`.GetConnections` has been called.
+
+.. note::
+
   We now make consistent use of term ``synapse_model`` throughout NEST 3 in reference to synapse models.
   Most importantly, this will change your ``Connect`` call, where instead of passing the synapse
   model with the ``model`` key, you should now use the ``synapse_model`` key.

@@ -524,9 +524,11 @@ ConnectionManager::update_delay_extrema_( const bool communicate_anew )
   // so all ranks are up to date already. Also, once the user has set min/max_delay
   // explicitly, Connect() cannot induce new extrema. Thus, we only need to communicate
   // with other ranks if the user has not set the extrema and connections may have
-  // been created.
+  // been created. Prepare() communicates before the first simulation in any case, because
+  // GetConnections() may have reset connections_have_changed() before SetStatus() changed delays on some ranks.
   if ( not kernel().connection_manager.get_user_set_delay_extrema()
-    and kernel().connection_manager.connections_have_changed() and kernel().mpi_manager.get_num_processes() > 1 )
+    and ( communicate_anew or kernel().connection_manager.connections_have_changed() )
+    and kernel().mpi_manager.get_num_processes() > 1 )
   {
     std::vector< long > min_delays( kernel().mpi_manager.get_num_processes() );
     min_delays[ kernel().mpi_manager.get_rank() ] = min_delay_;
@@ -1165,8 +1167,23 @@ ConnectionManager::get_connections( const Dictionary& params )
   }
 
   // GetConnections() is called on all ranks: communicate the delay extrema here, see delay_extrema_communicated_.
-  // The connection infrastructure is updated only in Simulate() (#3489).
   update_delay_extrema_();
+
+  // Before the first Prepare(), build the connection infrastructure as Prepare() would. This sorts the connections,
+  // so that a SynapseCollection obtained now stays valid in Simulate(). After Prepare(), only Run() updates the
+  // infrastructure: it checks the changes, and after a simulation it waits for spikes in transit (#3489).
+  if ( not kernel().simulation_manager.has_been_simulated() and not kernel().simulation_manager.has_been_prepared()
+    and connections_have_changed() )
+  {
+    // resizes coefficient arrays for secondary events, needs to come before update_connection_infrastructure()
+    kernel().node_manager.check_wfr_use();
+
+#pragma omp parallel
+    {
+      const size_t tid = kernel().vp_manager.get_thread_id();
+      kernel().simulation_manager.update_connection_infrastructure( tid );
+    }
+  }
 
   // We check, whether a synapse model is given. If not, we will iterate all.
   if ( params.known( names::synapse_model ) )

@@ -525,7 +525,7 @@ ConnectionManager::update_delay_extrema_( const bool communicate_anew )
   min_delay_ = std::min( get_min_delay_time_().get_steps(), kernel().sp_manager.builder_min_delay() );
   max_delay_ = std::max( get_max_delay_time_().get_steps(), kernel().sp_manager.builder_max_delay() );
 
-  if ( multi_process and ( connections_have_changed_ or delay_extrema_communicated_ ) )
+  if ( multi_process and ( communicate_anew or connections_have_changed_ ) )
   {
     std::vector< long > min_delays( kernel().mpi_manager.get_num_processes() );
     min_delays[ kernel().mpi_manager.get_rank() ] = min_delay_;

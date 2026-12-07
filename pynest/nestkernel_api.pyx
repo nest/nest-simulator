@@ -831,7 +831,11 @@ def llapi_get_connections(object params):
             inc(it)
         inc(vd_it)
 
-    return nest.SynapseCollection(connections_list)
+    return nest.SynapseCollection(connections_list, get_connection_table_version())
+
+
+def llapi_get_connection_table_version():
+    return get_connection_table_version()
 
 def llapi_get_connection_status(object conns):
     cdef vector[Dictionary] connection_statuses

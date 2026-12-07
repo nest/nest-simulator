@@ -405,6 +405,9 @@ public:
    */
   bool use_compressed_spikes() const;
 
+  size_t get_connection_table_version() const;
+  void increment_connection_table_version();
+
   /**
    * Sorts connections in the presynaptic infrastructure by increasing
    * source node ID.
@@ -731,6 +734,9 @@ private:
    */
   bool use_compressed_spikes_;
 
+  //! Monotonic version counter bumped whenever connection table indices may change or on kernel reset.
+  size_t connection_table_version_;
+
   //! Whether primary connections (spikes) exist.
   bool has_primary_connections_;
 
@@ -947,6 +953,18 @@ inline bool
 ConnectionManager::use_compressed_spikes() const
 {
   return use_compressed_spikes_;
+}
+
+inline size_t
+ConnectionManager::get_connection_table_version() const
+{
+  return connection_table_version_;
+}
+
+inline void
+ConnectionManager::increment_connection_table_version()
+{
+  ++connection_table_version_;
 }
 
 inline double

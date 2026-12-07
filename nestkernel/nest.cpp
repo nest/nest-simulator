@@ -513,6 +513,12 @@ get_connections( const Dictionary& dict )
   return connectome;
 }
 
+size_t
+get_connection_table_version()
+{
+  return kernel().connection_manager.get_connection_table_version();
+}
+
 void
 simulate( const double t )
 {

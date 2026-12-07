@@ -25,6 +25,14 @@ as NodeCollections.
 
 .. note::
 
+  A ``SynapseCollection`` refers to connections by their position in NEST's connection tables. Whenever
+  :py:func:`.Simulate` or :py:func:`.Run` applies new or deleted connections, the connection tables may be reordered
+  and any previously obtained ``SynapseCollection`` becomes invalid (the same happens on :py:func:`.ResetKernel`).
+  Accessing or modifying an invalidated ``SynapseCollection`` raises an error; call :py:func:`.GetConnections` again
+  afterwards.
+
+.. note::
+
   We now make consistent use of term ``synapse_model`` throughout NEST 3 in reference to synapse models.
   Most importantly, this will change your ``Connect`` call, where instead of passing the synapse
   model with the ``model`` key, you should now use the ``synapse_model`` key.

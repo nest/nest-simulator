@@ -83,6 +83,9 @@ def GetConnections(source=None, target=None, synapse_model=None, synapse_label=N
     - Only connections with targets on the MPI process executing the command are returned.
     - If `source` or `target` is given, it must be a :py:class:`.NodeCollection` containing either only neurons or
       only devices. Slices of :py:class:`.NodeCollection` objects that interleave neurons and devices are not supported.
+    - A returned :py:class:`.SynapseCollection` becomes invalid whenever :py:func:`.Simulate` or :py:func:`.Run`
+      applies new or deleted connections (including on the first simulation call) or when :py:func:`.ResetKernel` is
+      called. Call ``GetConnections()`` again after the simulation.
     """
 
     params = {}

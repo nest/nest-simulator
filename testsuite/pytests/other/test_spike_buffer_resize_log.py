@@ -23,7 +23,8 @@
 Test that the spike buffer resize log only contains entries for actual changes of the buffer size.
 
 Previously, an entry was added in every spike-exchange round in which few or no spikes were sent, even though the
-buffer was already at its minimum size, so that the log (and the time taken by ``GetKernelStatus()``) grew without bound.
+buffer was already at its minimum size, so that the log (and the time taken by ``GetKernelStatus()``) grew without
+bound.
 """
 
 import time

@@ -37,7 +37,6 @@ from .hl_api_helper import (
     restructure_data,
 )
 from .hl_api_parallel_computing import NumProcesses, Rank
-from .hl_api_simulation import GetKernelStatus
 
 try:
     import pandas

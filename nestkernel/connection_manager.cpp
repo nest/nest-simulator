@@ -1166,10 +1166,6 @@ ConnectionManager::get_connections( const Dictionary& params )
     }
   }
 
-  // GetConnections() is called on all ranks: communicate the delay extrema here, see delay_extrema_communicated_.
-  // The connection infrastructure is updated only in Simulate() (#3489).
-  update_delay_extrema_();
-
   // We check, whether a synapse model is given. If not, we will iterate all.
   if ( params.known( names::synapse_model ) )
   {

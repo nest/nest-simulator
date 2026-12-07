@@ -1166,6 +1166,18 @@ ConnectionManager::get_connections( const Dictionary& params )
     }
   }
 
+  // GetConnections() is called on all ranks: communicate the delay extrema here, see delay_extrema_communicated_.
+  // Sync flags across ranks first so rank-local SynapseCollection.disconnect() cannot cause a collective mismatch.
+  if ( not kernel().simulation_manager.has_been_simulated() )
+  {
+    if ( kernel().mpi_manager.any_true( connections_have_changed() ) and not connections_have_changed() )
+    {
+      set_connections_have_changed();
+    }
+    const bool need_comm = kernel().mpi_manager.any_true( not delay_extrema_communicated_ );
+    update_delay_extrema_( need_comm );
+  }
+
   // We check, whether a synapse model is given. If not, we will iterate all.
   if ( params.known( names::synapse_model ) )
   {

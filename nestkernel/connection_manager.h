@@ -721,7 +721,7 @@ private:
    * True once update_delay_extrema_() has communicated the extrema after the last change of connections.
    *
    * connections_have_changed_ stays true until the connection infrastructure is rebuilt in the next Simulate(). The
-   * extrema are communicated by the first call after a change, GetKernelStatus() or Prepare(), and kept by later
+   * extrema are communicated by the first call after a change, GetConnections() or Prepare(), and kept by later
    * calls, so that GetKernelStatus() on a subset of ranks does not enter a collective. Prepare() communicates anew,
    * to include delays changed by SetStatus() on synapses.
    */

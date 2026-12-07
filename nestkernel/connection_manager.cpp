@@ -205,7 +205,8 @@ ConnectionManager::set_status( const Dictionary& d )
 
   d.update_value( names::use_compressed_spikes, use_compressed_spikes_ );
 
-  //  Need to update the saved values if we have changed the delay bounds.
+  // Need to update the saved values if we have changed the delay bounds.
+  // Since all ranks will execute this code simultaneously, we do not need to force MPI exchange.
   if ( d.known( names::min_delay ) or d.known( names::max_delay ) )
   {
     update_delay_extrema_();
@@ -516,7 +517,7 @@ ConnectionManager::update_delay_extrema_( const bool communicate_anew )
   const bool multi_process = kernel().mpi_manager.get_num_processes() > 1;
 
   // Keep the communicated values; recomputing them from the local delay checkers would give rank-dependent extrema.
-  if ( delay_extrema_communicated_ and not communicate_anew and multi_process )
+  if ( multi_process and delay_extrema_communicated_ and not communicate_anew )
   {
     return;
   }

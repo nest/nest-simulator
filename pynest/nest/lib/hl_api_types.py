@@ -645,9 +645,6 @@ class SynapseCollection:
     A SynapseCollection is created by the :py:func:`.GetConnections` function.
     """
 
-    _datum = None
-    _version = None
-
     def __init__(self, data, version=None):
         if isinstance(data, list):
             for datum in data:

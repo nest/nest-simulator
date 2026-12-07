@@ -190,6 +190,13 @@ public:
 
 private:
   /**
+   * Agree on changes of connections across ranks and reject them after prepare() or a simulation with axonal delays.
+   *
+   * Called by prepare() and run(), because update_() rebuilds the connection infrastructure also between Run() calls.
+   */
+  void check_connection_changes_();
+
+  /**
    * Reject combinations of structural plasticity and predominantly axonal delays across all MPI ranks.
    *
    * Called by prepare() (before setting prepared_) and run() (because EnableStructuralPlasticity() can be called

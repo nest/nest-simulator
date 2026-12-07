@@ -86,6 +86,40 @@ setting the number of threads, because such parameters would not work
 correctly.
 
 
+Breaking changes
+----------------
+
+``SynapseCollection`` objects returned by :py:func:`.GetConnections` depend tightly
+on NEST's internal representation of connections. NEST 3.11 systematically enforces
+that only valid ``SynapseCollection`` objects can be used to get or set synapse properties.
+The internal representation changes when you call :py:func:`.Simulate` or :py:func:`.Run`
+after connecting or disconnecting neurons, thus invalidating existing ``SynapseCollections``,
+even on the first call to :py:func:`.Simulate` in a script. Therefore, if you want to
+inspect or modify connections after :py:func:`.Simulate`, you must call :py:func:`.GetConnections`
+*after* calling :py:func:`.Simulate`. You do not need to call it between repeated calls to
+:py:func:`.Simulate` if you do not connect or disconnect between the calls.
+
+Thus, instead of
+
+.. code-block:: python
+
+   n = nest.Create("parrot_neuron", 3)
+   nest.Connect(n, n)
+   conns = nest.GetConnections()
+   nest.Simulate(10)
+   print(conns.weight)
+
+you need to do
+
+.. code-block:: python
+
+   n = nest.Create("parrot_neuron", 3)
+   nest.Connect(n, n)
+   nest.Simulate(10)
+   conns = nest.GetConnections()
+   print(conns.weight)
+
+
 Changes that may affect simulation results
 ------------------------------------------
 
@@ -112,19 +146,6 @@ Changes that may affect simulation results
 - Calling ``disconnect()`` on a ``SynapseCollection`` now raises an error if
   nodes were created after the collection was obtained. Call
   ``GetConnections()`` again before disconnecting.
-
-- A ``SynapseCollection`` obtained before a ``Simulate()`` or ``Run()`` call
-  that applies created or deleted connections (including the first simulation),
-  or before ``ResetKernel()``, now raises an error when accessed instead of
-  returning mismatched values or ``{}``. Scripts that inspect connections after
-  simulation must call ``GetConnections()`` again afterwards:
-
-  .. code-block:: python
-
-     nest.Connect(pre, post)
-     nest.Simulate(10.0)
-     conns = nest.GetConnections()
-     print(conns.weight)
 
 
 CMake configuration modernization

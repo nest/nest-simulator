@@ -71,6 +71,23 @@ AbstractLayer::create_layer( const Dictionary& layer_dict )
       const auto pos = layer_dict.get< std::vector< std::vector< double > > >( names::positions );
       length = pos.size();
       num_dimensions = pos[ 0 ].size();
+
+      if ( length > 1 and ( num_dimensions == 2 or num_dimensions == 3 ) and not layer_dict.known( names::extent )
+        and layer_dict.known( names::edge_wrap ) and layer_dict.get< bool >( names::edge_wrap )
+        and std::all_of( pos.begin(), pos.end(), [ num_dimensions ]( const auto& point ) {
+          return point.size() == static_cast< size_t >( num_dimensions );
+        } ) )
+      {
+        for ( size_t dim = 0; dim < pos.front().size(); ++dim )
+        {
+          if ( std::all_of( pos.begin(), pos.end(), [ &pos, dim ]( const auto& point ) {
+            return point[ dim ] == pos.front()[ dim ];
+          } ) )
+          {
+            throw BadProperty( "A wrapped spatial extent must be positive in every dimension. Specify a positive extent." );
+          }
+        }
+      }
     }
     else if ( std::holds_alternative< std::shared_ptr< Parameter > >( positions ) )
     {

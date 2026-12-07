@@ -231,8 +231,9 @@ private:
  * constructor only initializes the dummy `unused_` member, keeping it out of dynamic initialization (`constinit`).
  * `manager< ManagerT >` is a `constinit` reference to the union's `object` member, so
  * `kernel::manager< ManagerT >.f()` compiles to a direct access at a fixed address with no extra pointer indirection.
- * At the start of `init_nest()`, `create_managers()` placement-news all managers in a fixed order (see
- * kernel_manager.cpp). No manager may be used before that call.
+ * Early in the NEST startup process, `init_nest()` calls `create_managers()`, which creates all managers in a fixed
+ * order and stores each manager in the union via placement `::new` (see kernel_manager.cpp). No manager may be used
+ * before `create_managers()` has completed.
  *
  * `~ManagerStorage()` is intentionally empty, so manager destructors never run at exit. This matches the previous
  * `KernelManager` singleton, which was heap-allocated and never deleted. Cleanup belongs in `finalize()`, not in

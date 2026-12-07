@@ -25,11 +25,9 @@ as NodeCollections.
 
 .. note::
 
-  A ``SynapseCollection`` refers to connections by their position in NEST's connection tables. Whenever
-  :py:func:`.Simulate` or :py:func:`.Run` applies new or deleted connections, the connection tables may be reordered
-  and any previously obtained ``SynapseCollection`` becomes invalid (the same happens on :py:func:`.ResetKernel`).
-  Accessing or modifying an invalidated ``SynapseCollection`` raises an error. Instead, call :py:func:`.GetConnections` again
-  afterwards.
+  A ``SynapseCollection`` becomes invalid after :py:func:`.Simulate` or :py:func:`.Run` if connections have been
+  created or deleted since the previous simulation (including before the first simulation), or after
+  :py:func:`.ResetKernel`. Call :py:func:`.GetConnections` again if you need to access connections afterwards.
 
 .. note::
 

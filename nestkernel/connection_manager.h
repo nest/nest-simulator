@@ -405,7 +405,10 @@ public:
    */
   bool use_compressed_spikes() const;
 
+  //! Returns the current version of the connection tables.
   size_t get_connection_table_version() const;
+
+  //! Increments the version of the connection tables to invalidate existing SynapseCollections.
   void increment_connection_table_version();
 
   /**

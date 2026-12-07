@@ -817,6 +817,8 @@ SimulationManager::update_connection_infrastructure( const size_t tid )
 
   sw_communicate_prepare_.start();
 
+  // Only sort when connections changed: sort_connections() uses an unstable sort, so rebuilding after Create() alone
+  // would reorder connections with the same source and invalidate existing SynapseCollections.
   if ( kernel().connection_manager.connections_have_changed() )
   {
     kernel().connection_manager.sort_connections( tid );

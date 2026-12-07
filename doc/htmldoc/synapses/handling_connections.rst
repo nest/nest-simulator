@@ -25,9 +25,12 @@ as NodeCollections.
 
 .. note::
 
-  A ``SynapseCollection`` becomes invalid after :py:func:`.Simulate` or :py:func:`.Run` if connections have been
-  created or deleted since the previous simulation (including before the first simulation), or after
-  :py:func:`.ResetKernel`. Call :py:func:`.GetConnections` again if you need to access connections afterwards.
+  A ``SynapseCollection`` depends tightly on NEST's internal representation of connections. This representation
+  changes when you call :py:func:`.Simulate` or :py:func:`.Run` after connecting or disconnecting neurons. This
+  invalidates existing ``SynapseCollections``, even on the first call to :py:func:`.Simulate` in a script.
+  Therefore, if you want to inspect or modify connections after :py:func:`.Simulate`, you must call
+  :py:func:`.GetConnections` *after* calling :py:func:`.Simulate`. You do not need to call it between repeated calls
+  to :py:func:`.Simulate` if you do not connect or disconnect between the calls.
 
 .. note::
 

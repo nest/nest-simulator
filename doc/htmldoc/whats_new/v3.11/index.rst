@@ -113,6 +113,19 @@ Changes that may affect simulation results
   nodes were created after the collection was obtained. Call
   ``GetConnections()`` again before disconnecting.
 
+- A ``SynapseCollection`` obtained before a ``Simulate()`` or ``Run()`` call
+  that applies created or deleted connections (including the first simulation),
+  or before ``ResetKernel()``, now raises an error when accessed instead of
+  returning mismatched values or ``{}``. Scripts that inspect connections after
+  simulation must call ``GetConnections()`` again afterwards:
+
+  .. code-block:: python
+
+     nest.Connect(pre, post)
+     nest.Simulate(10.0)
+     conns = nest.GetConnections()
+     print(conns.weight)
+
 
 CMake configuration modernization
 ---------------------------------

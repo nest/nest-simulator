@@ -197,6 +197,13 @@ public:
   Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::MasterOnly >& get_mpi_synchronization_stopwatch();
 
 private:
+  /**
+   * Agree on changes of connections across ranks and reject them after prepare() or a simulation with axonal delays.
+   *
+   * Called by prepare() and run(), because update_() rebuilds the connection infrastructure also between Run() calls.
+   */
+  void check_connection_changes_();
+
   void call_update_();  //!< actually run simulation, aka wrap update_
   void update_();       //! actually perform simulation
   bool wfr_update_( Node* );

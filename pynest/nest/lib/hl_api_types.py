@@ -594,6 +594,9 @@ class NodeCollection:
         if attr == "_ipython_canary_method_should_not_exist_":
             raise NotImplementedError("_ipython_canary_method_should_not_exist_")
 
+        if attr == "__custom_documentations__":  # IPython method introspection
+            raise AttributeError(attr)
+
         if attr == "spatial":
             metadata = nestkernel.llapi_get_nc_metadata(self._datum)
             val = metadata if metadata else None
@@ -777,6 +780,9 @@ class SynapseCollection:
         return result
 
     def __getattr__(self, attr):
+        if attr == "__custom_documentations__":  # IPython method introspection
+            raise AttributeError(attr)
+
         if attr == "distance":
             dist = nestkernel.llapi_distance(self._datum)
             super().__setattr__(attr, dist)

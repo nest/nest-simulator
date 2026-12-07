@@ -37,6 +37,8 @@ def test_issue_1957():
 
     nest.ResetKernel()
 
+    output_file = OTHER_LABEL.format(*nest.get("num_processes", "mpi_rank"))  # noqa: F821
+
     nrn = nest.Create("parrot_neuron")
 
     # Create two connections so we get lists back from pre_conns.get() and can build a DataFrame
@@ -44,12 +46,10 @@ def test_issue_1957():
     nest.Connect(nrn, nrn)
 
     pre_conns = nest.GetConnections()
-    num_processes = nest.num_processes
-    rank = nest.Rank()
     if pre_conns:
         # need to do this here, Disconnect invalidates pre_conns
         df = pd.DataFrame.from_dict(pre_conns.get()).drop(labels="target_thread", axis=1)
-        df.to_csv(OTHER_LABEL.format(num_processes, rank), index=False, sep="\t")  # noqa: F821
+        df.to_csv(output_file, index=False, sep="\t")
 
     nest.Disconnect(nrn, nrn)
     nest.Disconnect(nrn, nrn)

@@ -35,7 +35,6 @@
 #include "numerics.h"
 
 // Includes from nestkernel:
-#include "connection_manager_impl.h"
 #include "event_delivery_manager.h"
 #include "kernel_manager.h"
 #include "stopwatch_impl.h"
@@ -524,6 +523,8 @@ SimulationManager::prepare()
       "earlier error. Please run ResetKernel first." );
   }
 
+  check_structural_plasticity_axonal_delays_();
+
   // reset profiling timers
   reset_timers_for_dynamics();
   kernel().event_delivery_manager.reset_timers_for_dynamics();
@@ -532,9 +533,11 @@ SimulationManager::prepare()
   t_slice_begin_ = timeval();  // set to timeval{0, 0} as unset flag
   t_slice_end_ = timeval();    // set to timeval{0, 0} as unset flag
 
+  check_connection_changes_();
+
   // find shortest and longest delay across all MPI processes
   // this call sets the member variables
-  kernel().connection_manager.update_delay_extrema_();
+  kernel().connection_manager.update_delay_extrema_( true );
   kernel().event_delivery_manager.init_moduli();
 
   // if at the beginning of a simulation, set up spike buffers
@@ -546,6 +549,16 @@ SimulationManager::prepare()
   kernel().node_manager.update_thread_local_node_data();
   kernel().node_manager.prepare_nodes();
 
+  // Nodes created after a Simulate() that ended inside a slice are updated, and can spike, before the connection
+  // infrastructure is rebuilt at the start of the next slice; the target table must have their entries by then.
+  if ( simulated_ and kernel().node_manager.have_nodes_changed() )
+  {
+#pragma omp parallel
+    {
+      kernel().connection_manager.prepare_target_table( kernel().vp_manager.get_thread_id() );
+    }
+  }
+
   // we have to do enter_runtime after prepare_nodes, since we use
   // calibrate to map the ports of MUSIC devices, which has to be done
   // before enter_runtime
@@ -556,12 +569,17 @@ SimulationManager::prepare()
   }
   prepared_ = true;
 
-  // check whether waveform relaxation is used on any MPI process;
-  // needs to be called before update_connection_intrastructure_since
-  // it resizes coefficient arrays for secondary events
+  // check whether waveform relaxation is used on any MPI process; needs to be called before
+  // update_connection_infrastructure() since it resizes coefficient arrays for secondary events
   kernel().node_manager.check_wfr_use();
 
-  if ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed() )
+  // Only update connection infrastructure if we have not simulated yet. Otherwise,
+  // there might still be spikes in the event delivery data structures destined for
+  // connections that have been deleted. See #3489.
+  // We must do this here once before the first simulation round because WFR otherwise
+  // cannot do its pre-step in the first time slice.
+  if ( not simulated_
+    and ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed() ) )
   {
 #pragma omp parallel
     {
@@ -613,6 +631,43 @@ SimulationManager::assert_valid_simtime( Time const& t )
 }
 
 void
+SimulationManager::check_connection_changes_()
+{
+  // SynapseCollection.disconnect() changes only local connections and can be called on some ranks only, as in
+  // `if conns: conns.disconnect()`. update_delay_extrema_() in prepare() and update_() decide on each rank from these
+  // flags whether to enter MPI collectives, so all ranks must agree. Checked in builds with assertions.
+  if ( kernel().mpi_manager.any_true( kernel().connection_manager.connections_have_changed() )
+    and not kernel().connection_manager.connections_have_changed() )
+  {
+    kernel().connection_manager.set_connections_have_changed();
+  }
+  assert( kernel().mpi_manager.equal_cross_ranks(
+    kernel().node_manager.have_nodes_changed() + 2 * kernel().connection_manager.connections_have_changed() ) );
+
+  // The correction entries of neurons with predominantly axonal delays refer to synapses by their local connection
+  // index, which the rebuild of the connection infrastructure after a change renumbers, and their buffers are sized
+  // in prepare(). The flag of the change agrees across ranks, so either all ranks or none enter any_true() and throw.
+  if ( ( simulated_ or prepared_ ) and kernel().connection_manager.connections_have_changed()
+    and kernel().mpi_manager.any_true( kernel().connection_manager.have_predominant_axonal_delays() ) )
+  {
+    throw KernelException(
+      "Connections have changed during simulation, which is not allowed when using axonal delays!" );
+  }
+}
+
+void
+SimulationManager::check_structural_plasticity_axonal_delays_()
+{
+  // have_predominant_axonal_delays() is rank-local, whereas is_structural_plasticity_enabled() agrees across ranks.
+  // Check structural plasticity first so all ranks enter any_true() together and skip MPI communication when off.
+  if ( kernel().sp_manager.is_structural_plasticity_enabled()
+    and kernel().mpi_manager.any_true( kernel().connection_manager.have_predominant_axonal_delays() ) )
+  {
+    throw KernelException( "Structural plasticity is not compatible with axonal delays!" );
+  }
+}
+
+void
 SimulationManager::run( Time const& t )
 {
   assert_valid_simtime( t );
@@ -625,6 +680,11 @@ SimulationManager::run( Time const& t )
     LOG( VerbosityLevel::ERROR, "SimulationManager::run", msg );
     throw KernelException();
   }
+
+  // Run() does not call prepare(), but update_() rebuilds the connection infrastructure after changes between Run()
+  // calls, so the same checks apply.
+  check_connection_changes_();
+  check_structural_plasticity_axonal_delays_();
 
   to_do_ += t.get_steps();
   to_do_total_ = to_do_;
@@ -933,9 +993,17 @@ SimulationManager::update_()
 // end of master section, all threads have to synchronize at this point
 #pragma omp barrier
 #endif
+
+          // The spikes and secondary events of the previous slice have been delivered through the tables they were
+          // sent with, so the connection infrastructure can be rebuilt now (#3489). Rebuilding before the
+          // waveform-relaxation iterations and the structural-plasticity update lets both use the new tables.
+          if ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed() )
+          {
+            update_connection_infrastructure( tid );
+          }
         }  // if from_step == 0
 
-        // preliminary update of nodes that use waveform relaxtion, only
+        // preliminary update of nodes that use waveform relaxation, only
         // necessary if secondary connections exist and any node uses
         // wfr
         if ( kernel().connection_manager.secondary_connections_exist() and kernel().node_manager.wfr_is_used() )

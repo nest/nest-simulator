@@ -18,7 +18,7 @@ scipy >= 1.10.1, < 1.18
 seaborn >= 0.12.2
 sphinx >= 8.2.0
 sphinx-copybutton >= 0.5.2
-sphinx-design
+sphinx-design>=0.8.0
 sphinx-gallery
 sphinx-material
 sphinx-notfound-page >= 0.8.3

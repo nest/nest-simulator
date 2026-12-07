@@ -13,9 +13,9 @@ All about neurons in NEST
        :class-header: sd-d-flex-row sd-align-minor-center sd-bg-info sd-text-white
 
 
-       |neuron|  Neuron types in NEST
-       ^^^
+       .. card-header::
 
+          |neuron|  Neuron types in NEST
 
        * :ref:`types_neurons`: Find out about the various neuron models and their mechanisms that are available in NEST
 
@@ -26,8 +26,9 @@ All about neurons in NEST
        :class-header: sd-d-flex-row sd-align-minor-center sd-bg-info sd-text-white
 
 
-       |python| Using neurons in PyNEST scripts
-       ^^^
+       .. card-header::
+
+          |python| Using neurons in PyNEST scripts
 
        * :ref:`Manipulating nodes (neurons and devices) <node_handles>`: understand basic functionality of nodes
        * :ref:`param_ex`: explore how to use parameter objects in NEST
@@ -37,9 +38,9 @@ All about neurons in NEST
        :class-header: sd-d-flex-row sd-align-minor-center sd-bg-info sd-text-white
 
 
-       |math| Find a specific model
-       ^^^
+       .. card-header::
 
+          |math| Find a specific model
 
        For details on individual models, please take alook at our model directory, where you can
        select various tags and refine the results to your choosing, or look up our A-Z list.
@@ -86,6 +87,7 @@ All about neurons in NEST
    :hidden:
 
    neuron_types
+   neuron_update
    parametrization
    node_handles
    exact-integration

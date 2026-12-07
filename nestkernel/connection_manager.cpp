@@ -25,9 +25,9 @@
 // C++ includes:
 #include <algorithm>
 #include <cassert>
-#include <cmath>
 #include <iomanip>
 #include <limits>
+#include <numeric>
 #include <set>
 #include <vector>
 
@@ -72,13 +72,17 @@ ConnectionManager::ConnectionManager()
   , max_delay_( 1 )
   , keep_source_table_( true )
   , connections_have_changed_( false )
+  , have_predominant_axonal_delays_( false )
+  , check_axonal_delays_()
   , get_connections_has_been_called_( false )
+  , delay_extrema_communicated_( false )
   , use_compressed_spikes_( true )
   , has_primary_connections_( false )
   , check_primary_connections_()
   , secondary_connections_exist_( false )
   , check_secondary_connections_()
   , stdp_eps_( 1.0e-6 )
+  , num_corrections_()
 {
 }
 
@@ -111,6 +115,7 @@ ConnectionManager::initialize( const bool adjust_number_of_threads_or_rng_only )
     keep_source_table_ = true;
     connections_have_changed_ = false;
     get_connections_has_been_called_ = false;
+    delay_extrema_communicated_ = false;
     use_compressed_spikes_ = true;
     stdp_eps_ = 1.0e-6;
     min_delay_ = max_delay_ = 1;
@@ -121,6 +126,9 @@ ConnectionManager::initialize( const bool adjust_number_of_threads_or_rng_only )
   connections_.resize( num_threads );
   secondary_recv_buffer_pos_.resize( num_threads );
   compressed_spike_data_.resize( 0 );
+  have_predominant_axonal_delays_ = false;
+  check_axonal_delays_.initialize( num_threads, false );
+  num_corrections_.assign( num_threads, 0 );
 
   has_primary_connections_ = false;
   check_primary_connections_.initialize( num_threads, false );
@@ -159,6 +167,7 @@ ConnectionManager::finalize( const bool adjust_number_of_threads_or_rng_only )
   std::vector< std::vector< ConnectorBase* > >().swap( connections_ );
   std::vector< std::vector< std::vector< size_t > > >().swap( secondary_recv_buffer_pos_ );
   compressed_spike_data_.clear();
+  num_corrections_.clear();
 
   if ( not adjust_number_of_threads_or_rng_only )
   {
@@ -199,7 +208,7 @@ ConnectionManager::set_status( const Dictionary& d )
   //  Need to update the saved values if we have changed the delay bounds.
   if ( d.known( names::min_delay ) or d.known( names::max_delay ) )
   {
-    update_delay_extrema_();
+    update_delay_extrema_( true );
   }
 }
 
@@ -220,6 +229,9 @@ ConnectionManager::get_status( Dictionary& dict )
   dict[ names::num_connections ] = static_cast< long >( n );
   dict[ names::keep_source_table ] = keep_source_table_;
   dict[ names::use_compressed_spikes ] = use_compressed_spikes_;
+
+  dict[ names::num_corrections ] =
+    static_cast< long >( std::accumulate( num_corrections_.begin(), num_corrections_.end(), size_t( 0 ) ) );
 
   sw_construction_connect.get_status( dict, names::time_construction_connect, names::time_construction_connect_cpu );
 
@@ -482,12 +494,18 @@ ConnectionManager::connect( NodeCollectionPTR sources,
 }
 
 void
-ConnectionManager::update_delay_extrema_()
+ConnectionManager::update_delay_extrema_( const bool communicate_anew )
 {
   if ( kernel().simulation_manager.has_been_simulated() )
   {
     // Once simulation has started, min/max_delay can no longer change,
     // so there is nothing to update.
+    return;
+  }
+
+  // Keep the communicated values; recomputing them from the local delay checkers would give rank-dependent extrema.
+  if ( delay_extrema_communicated_ and not communicate_anew and kernel().mpi_manager.get_num_processes() > 1 )
+  {
     return;
   }
 
@@ -502,9 +520,9 @@ ConnectionManager::update_delay_extrema_()
     max_delay_ = std::max( max_delay_, kernel().sp_manager.builder_max_delay() );
   }
 
-  // If the user explicitly set min/max_delay, this happend on all MPI ranks,
+  // If the user explicitly set min/max_delay, this happened on all MPI ranks,
   // so all ranks are up to date already. Also, once the user has set min/max_delay
-  // explicitly, Connect() cannot induce new extrema. Thuse, we only need to communicate
+  // explicitly, Connect() cannot induce new extrema. Thus, we only need to communicate
   // with other ranks if the user has not set the extrema and connections may have
   // been created.
   if ( not kernel().connection_manager.get_user_set_delay_extrema()
@@ -519,6 +537,7 @@ ConnectionManager::update_delay_extrema_()
     max_delays[ kernel().mpi_manager.get_rank() ] = max_delay_;
     kernel().mpi_manager.communicate( max_delays );
     max_delay_ = *std::max_element( max_delays.begin(), max_delays.end() );
+    delay_extrema_communicated_ = true;
   }
 
   if ( min_delay_ == Time::pos_inf().get_steps() )
@@ -535,6 +554,8 @@ ConnectionManager::connect( const size_t snode_id,
   const synindex syn_id,
   const Dictionary& params,
   const double delay,
+  const double dendritic_delay,
+  const double axonal_delay,
   const double weight )
 {
   kernel().model_manager.assert_valid_syn_id( syn_id, kernel().vp_manager.get_thread_id() );
@@ -546,7 +567,7 @@ ConnectionManager::connect( const size_t snode_id,
   switch ( connection_type )
   {
   case CONNECT:
-    connect_( *source, *target, snode_id, target_thread, syn_id, params, delay, weight );
+    connect_( *source, *target, snode_id, target_thread, syn_id, params, delay, dendritic_delay, axonal_delay, weight );
     break;
   case CONNECT_FROM_DEVICE:
     connect_from_device_( *source, *target, target_thread, syn_id, params, delay, weight );
@@ -606,6 +627,8 @@ ConnectionManager::connect_arrays( const long* sources,
   const long* targets,
   const double* weights,
   const double* delays,
+  const double* dendritic_delays,
+  const double* axonal_delays,
   const std::vector< std::string >& p_keys,
   const double* p_values,
   size_t n,
@@ -665,7 +688,10 @@ ConnectionManager::connect_arrays( const long* sources,
   }
 
   // Increments pointers to weight and delay, if they are specified.
-  auto increment_wd = [ weights, delays ]( decltype( weights ) & w, decltype( delays ) & d )
+  auto increment_wd = [ weights, delays, dendritic_delays, axonal_delays ]( decltype( weights ) & w,
+                        decltype( delays ) & d,
+                        decltype( dendritic_delays ) & dend,
+                        decltype( axonal_delays ) & axonal )
   {
     if ( weights )
     {
@@ -674,6 +700,14 @@ ConnectionManager::connect_arrays( const long* sources,
     if ( delays )
     {
       ++d;
+    }
+    if ( dendritic_delays )
+    {
+      ++dend;
+    }
+    if ( axonal_delays )
+    {
+      ++axonal;
     }
   };
 
@@ -692,8 +726,12 @@ ConnectionManager::connect_arrays( const long* sources,
       auto t = targets;
       auto w = weights;
       auto d = delays;
+      auto dend = dendritic_delays;
+      auto axonal = axonal_delays;
       double weight_buffer = numerics::nan;
       double delay_buffer = numerics::nan;
+      double dendritic_delay_buffer = numerics::nan;
+      double axonal_delay_buffer = numerics::nan;
       int index_counter = 0;  // Index of the current connection, for connection parameters
 
       for ( ; s != sources + n; ++s, ++t, ++index_counter )
@@ -709,7 +747,7 @@ ConnectionManager::connect_arrays( const long* sources,
         auto target_node = kernel().node_manager.get_node_or_proxy( *t, tid );
         if ( target_node->is_proxy() )
         {
-          increment_wd( w, d );
+          increment_wd( w, d, dend, axonal );
           continue;
         }
 
@@ -722,6 +760,14 @@ ConnectionManager::connect_arrays( const long* sources,
         if ( delays )
         {
           delay_buffer = *d;
+        }
+        if ( dendritic_delays )
+        {
+          dendritic_delay_buffer = *dend;
+        }
+        if ( axonal_delays )
+        {
+          axonal_delay_buffer = *axonal;
         }
 
         // Store the key-value pair of each parameter in the Dictionary.
@@ -751,9 +797,17 @@ ConnectionManager::connect_arrays( const long* sources,
           }
         }
 
-        connect( *s, target_node, tid, synapse_model_id, param_dicts[ tid ], delay_buffer, weight_buffer );
+        connect( *s,
+          target_node,
+          tid,
+          synapse_model_id,
+          param_dicts[ tid ],
+          delay_buffer,
+          dendritic_delay_buffer,
+          axonal_delay_buffer,
+          weight_buffer );
 
-        increment_wd( w, d );
+        increment_wd( w, d, dend, axonal );
       }
     }
     catch ( ... )
@@ -872,6 +926,8 @@ ConnectionManager::connect_( Node& source,
   const synindex syn_id,
   const Dictionary& params,
   const double delay,
+  const double dendritic_delay,
+  const double axonal_delay,
   const double weight )
 {
   ConnectorModel& conn_model = kernel().model_manager.get_connection_model( syn_id, tid );
@@ -899,23 +955,18 @@ ConnectionManager::connect_( Node& source,
   }
 
   const bool is_primary = conn_model.has_property( ConnectionModelProperties::IS_PRIMARY );
-  conn_model.add_connection( source, target, connections_[ tid ], syn_id, params, delay, weight );
+  conn_model.add_connection(
+    source, target, connections_[ tid ], syn_id, params, delay, dendritic_delay, axonal_delay, weight );
   source_table_.add_source( tid, syn_id, s_node_id, is_primary );
 
   increase_connection_count( tid, syn_id );
 
-  // We do not check has_primary_connections_ and secondary_connections_exist_
-  // directly as this led to worse performance on the supercomputer Piz Daint.
   if ( check_primary_connections_[ tid ].is_false() and is_primary )
   {
-#pragma omp atomic write
-    has_primary_connections_ = true;
     check_primary_connections_.set_true( tid );
   }
   else if ( check_secondary_connections_[ tid ].is_false() and not is_primary )
   {
-#pragma omp atomic write
-    secondary_connections_exist_ = true;
     check_secondary_connections_.set_true( tid );
   }
 }
@@ -975,7 +1026,8 @@ ConnectionManager::find_connection( const size_t tid,
   const size_t snode_id,
   const size_t tnode_id )
 {
-  if ( use_compressed_spikes_ )
+  // Binary search over the sources requires sorted sources, see SourceTable::is_sorted_
+  if ( use_compressed_spikes_ and source_table_.is_sorted_[ tid ].is_true() )
   {
     const size_t source_index = source_table_.find_first_source( tid, syn_id, snode_id );
     if ( source_index == invalid_index )
@@ -1112,25 +1164,9 @@ ConnectionManager::get_connections( const Dictionary& params )
     }
   }
 
-  // If connections have changed, (re-)build presynaptic infrastructure,
-  // as this may involve sorting connections by source node IDs.
-  if ( connections_have_changed() )
-  {
-    // We need to update min_delay because it is used by check_wfr_use() below
-    // to set secondary event data size.
-    update_delay_extrema_();
-
-    // Check whether waveform relaxation is used on any MPI process;
-    // needs to be called before update_connection_infrastructure since
-    // it resizes coefficient arrays for secondary events
-    kernel().node_manager.check_wfr_use();
-
-#pragma omp parallel
-    {
-      const size_t tid = kernel().vp_manager.get_thread_id();
-      kernel().simulation_manager.update_connection_infrastructure( tid );
-    }
-  }
+  // GetConnections() is called on all ranks: communicate the delay extrema here, see delay_extrema_communicated_.
+  // The connection infrastructure is updated only in Simulate() (#3489).
+  update_delay_extrema_();
 
   // We check, whether a synapse model is given. If not, we will iterate all.
   if ( params.known( names::synapse_model ) )
@@ -1165,6 +1201,8 @@ ConnectionManager::get_connections( std::vector< std::deque< ConnectionID > >& c
     return;
   }
 
+  std::vector< std::deque< ConnectionID > > conns_per_thread( kernel().vp_manager.get_num_threads() );
+
 #pragma omp parallel
   {
     if ( is_source_table_cleared() )
@@ -1189,12 +1227,15 @@ ConnectionManager::get_connections( std::vector< std::deque< ConnectionID > >& c
       get_connections_from_sources_( tid, conns_in_thread, source, target, syn_id, synapse_label );
     }
 
-    if ( conns_in_thread.size() > 0 )
+    conns_per_thread[ tid ] = std::move( conns_in_thread );
+  }
+
+  // Append in the order of the threads, so that the result does not depend on which thread finishes first.
+  for ( auto& conns : conns_per_thread )
+  {
+    if ( not conns.empty() )
     {
-#pragma omp critical( get_connections )
-      {
-        connectome.push_back( std::move( conns_in_thread ) );
-      }
+      connectome.push_back( std::move( conns ) );
     }
   }
 }
@@ -1449,6 +1490,7 @@ ConnectionManager::sort_connections( const size_t tid )
       }
     }
     remove_disabled_connections_( tid );
+    source_table_.is_sorted_.set_true( tid );
   }
 }
 
@@ -1616,7 +1658,7 @@ ConnectionManager::connection_required( Node*& source, Node*& target, size_t tid
 void
 ConnectionManager::set_stdp_eps( const double stdp_eps )
 {
-  if ( not( stdp_eps < Time::get_resolution().get_ms() ) )
+  if ( stdp_eps >= Time::get_resolution().get_ms() )
   {
     throw KernelException(
       "The epsilon used for spike-time comparison in STDP must be less "
@@ -1737,12 +1779,20 @@ ConnectionManager::resize_connections()
 void
 ConnectionManager::sync_has_primary_connections()
 {
+  for ( size_t tid = 0; tid < kernel().vp_manager.get_num_threads(); ++tid )
+  {
+    has_primary_connections_ = has_primary_connections_ or check_primary_connections_[ tid ].is_true();
+  }
   has_primary_connections_ = kernel().mpi_manager.any_true( has_primary_connections_ );
 }
 
 void
 ConnectionManager::check_secondary_connections_exist()
 {
+  for ( size_t tid = 0; tid < kernel().vp_manager.get_num_threads(); ++tid )
+  {
+    secondary_connections_exist_ = secondary_connections_exist_ or check_secondary_connections_[ tid ].is_true();
+  }
   secondary_connections_exist_ = kernel().mpi_manager.any_true( secondary_connections_exist_ );
 }
 
@@ -1761,6 +1811,7 @@ ConnectionManager::set_connections_have_changed()
   }
 
   connections_have_changed_ = true;
+  delay_extrema_communicated_ = false;
 }
 
 void
@@ -1811,6 +1862,9 @@ ConnectionManager::fill_target_buffer( const size_t tid,
     return true;  // this thread has previously written all its targets
   }
 
+  // assume we will be able to send all data in this round
+  bool source_table_read = true;
+
   do
   {
     const auto& conn_model = kernel().model_manager.get_connection_model( syn_id, tid );
@@ -1832,12 +1886,8 @@ ConnectionManager::fill_target_buffer( const size_t tid,
         // When the we have filled the buffer space for one rank, we stop. If we continued for other ranks,
         // we would need to introduce "processed" markers to avoid multiple insertion (similar to base case).
         // Since sources should be evenly distributed, this should not matter very much.
-        //
-        // We store where we need to continue and stop iteration for now.
-        iteration_state_.at( tid ) =
-          std::pair< size_t, std::map< size_t, CSDMapEntry >::const_iterator >( syn_id, source_2_idx );
-
-        return false;  // there is data left to communicate
+        source_table_read = false;
+        break;
       }
 
       TargetData next_target_data;
@@ -1875,6 +1925,13 @@ ConnectionManager::fill_target_buffer( const size_t tid,
       ++source_2_idx;
     }  // end while
 
+    // If we broke out of the while() loop, we also need to break out here as there is no more space
+    // for data in this thread's chunk.
+    if ( not source_table_read )
+    {
+      break;
+    }
+
     ++syn_id;
     if ( syn_id < csd_maps.size() )
     {
@@ -1882,9 +1939,10 @@ ConnectionManager::fill_target_buffer( const size_t tid,
     }
   } while ( syn_id < csd_maps.size() );
 
-  // Store iteration state for this thread. If we get here, ther is nothing more to do for
-  // this thread so we store a non-existing syn_id with a meaningless iterator to inform that
-  // this thread has nothing to do in the next round.
+  // Store iteration state for this thread. If there is data left to communicate, this will mark
+  // where to pick up. If all data was delivered, syn_id will be larger than any existing syn_id
+  // and the iterator will be irrelevant. This indicates that this thread has nothing to do in
+  // future rounds.
   iteration_state_.at( tid ) =
     std::pair< size_t, std::map< size_t, CSDMapEntry >::const_iterator >( syn_id, source_2_idx );
 
@@ -1903,8 +1961,7 @@ ConnectionManager::fill_target_buffer( const size_t tid,
     }
   }
 
-  // If we get here, this thread has written everything.
-  return true;
+  return source_table_read;
 }
 
 void

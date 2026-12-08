@@ -174,7 +174,7 @@ cdef object any_to_pyobj(any_type operand):
         return numpy.array(get[vector[vector[vector[double]]]](operand))
 
     if holds_alternative[vector[string]](operand):
-        return [s.decode("utf-8") for s in get[vector[string]](operand)]
+        return [string_to_pystr(s) for s in get[vector[string]](operand)]
 
     if holds_alternative[Dictionary](operand):
         return dictionary_to_pydict(get[Dictionary](operand))

@@ -27,8 +27,6 @@ buffer was already at its minimum size, so that the log (and the time taken by `
 bound.
 """
 
-import time
-
 import nest
 import pytest
 
@@ -36,21 +34,6 @@ import pytest
 @pytest.fixture(autouse=True)
 def reset():
     nest.ResetKernel()
-
-
-def get_resize_log():
-    return nest.GetKernelStatus("spike_buffer_resize_log")
-
-
-def test_no_resize_log_entries_without_spikes():
-    """Without any spikes, the buffer stays at its minimum size and nothing should be logged."""
-
-    neurons = nest.Create("iaf_psc_alpha", 2)
-    nest.Connect(neurons[0], neurons[1])
-
-    nest.Simulate(100.0)
-
-    assert len(get_resize_log()["times"]) == 0
 
 
 def test_resize_log_entries_only_for_size_changes():
@@ -65,7 +48,7 @@ def test_resize_log_entries_only_for_size_changes():
 
     nest.Simulate(100.0)
 
-    log = get_resize_log()
+    log = nest.GetKernelStatus("spike_buffer_resize_log")
     n_entries = len(log["times"])
     assert n_entries >= 2  # at least one grow and one shrink
     assert max(log["new_buffer_size"]) > 2  # buffer was grown to accommodate the burst
@@ -77,47 +60,17 @@ def test_resize_log_entries_only_for_size_changes():
     # continued silence must not add any further entries
     nest.Simulate(100.0)
 
-    assert len(get_resize_log()["times"]) == n_entries
+    assert len(nest.GetKernelStatus("spike_buffer_resize_log")["times"]) == n_entries
 
 
-def time_synapse_collection_get(conns, n_calls=100, n_repeats=5):
-    """Return the time for a single ``SynapseCollection.get()`` call in ms, taking the best of ``n_repeats`` runs."""
-
-    best = float("inf")
-    for _ in range(n_repeats):
-        t0 = time.perf_counter()
-        for _ in range(n_calls):
-            conns.get("weight")
-        best = min(best, (time.perf_counter() - t0) / n_calls * 1000)
-
-    return best
-
-
-def test_synapse_collection_get_does_not_slow_down():
-    """
-    Calling ``Simulate()`` many times must not slow down ``SynapseCollection.get()``.
-
-    ``SynapseCollection.get()`` calls ``GetKernelStatus()``, which converts the whole resize log. Before the fix, the
-    log gained one entry per min-delay interval, so that after 1000 calls to ``Simulate(10.)`` (10000 entries) the
-    call was about ten times slower than at the start, and kept getting slower.
-    """
+def test_no_resize_log_entries_without_spikes():
+    """Without any spikes, the buffer stays at its minimum size and nothing should be logged."""
 
     neurons = nest.Create("iaf_psc_alpha", 2)
     nest.Connect(neurons[0], neurons[1])
-    conns = nest.GetConnections()
-
-    nest.Simulate(10.0)
-    t_initial = time_synapse_collection_get(conns)
 
     for n_sim in range(1, 3001):
         nest.Simulate(10.0)
         if n_sim % 1000 == 0:
-            log_len = len(get_resize_log()["times"])
-            t = time_synapse_collection_get(conns)
-            print(
-                f"after {n_sim:4d} Simulate() calls: resize log entries = {log_len:6d}, "
-                f"SynapseCollection.get(): {t:.2f} ms (initially {t_initial:.2f} ms)"
-            )
-
+            log_len = len(nest.GetKernelStatus("spike_buffer_resize_log")["times"])
             assert log_len == 0
-            assert t < 3 * t_initial

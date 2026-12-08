@@ -24,8 +24,14 @@
 #include "stopwatch_impl.h"
 
 // C++ includes:
+#include <array>
+#include <bit>
+#include <cstdint>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 
 #ifdef __APPLE__
 // C includes:
@@ -35,11 +41,29 @@
 
 namespace nest
 {
+namespace
+{
+constexpr auto status_table = build_kernel_status_table< KernelManager,
+  &KernelManager::logging_manager,
+  &KernelManager::mpi_manager,
+  &KernelManager::vp_manager,
+  &KernelManager::module_manager,
+  &KernelManager::random_manager,
+  &KernelManager::simulation_manager,
+  &KernelManager::connection_manager,
+  &KernelManager::sp_manager,
+  &KernelManager::event_delivery_manager,
+  &KernelManager::io_manager,
+  &KernelManager::model_manager,
+  &KernelManager::node_manager,
+  kernel_self_tag >();
+}  // namespace
+
 KernelManager* KernelManager::kernel_manager_instance_ = nullptr;
 
 
 Dictionary
-KernelManager::get_build_info_()
+KernelManager::get_build_info_() const
 {
   // Exit codes
   constexpr unsigned int EXITCODE_UNKNOWN_ERROR = 10;
@@ -296,47 +320,122 @@ KernelManager::change_number_of_threads( size_t new_num_threads )
   sw_mpi_synchronization_.reset();
 }
 
+long
+KernelManager::get_memory_size_() const
+{
+  if ( std::string_view( NEST_HOSTOS ) == "linux" )
+  {
+    return static_cast< long >( get_memsize_linux_() );
+  }
+  if ( std::string_view( NEST_HOSTOS ) == "darwin" )
+  {
+    return static_cast< long >( get_memsize_darwin_() );
+  }
+  // Not available for this OS.
+  return -1;
+}
+
 void
 KernelManager::set_status( const Dictionary& dict )
 {
   assert( is_initialized() );
 
-  for ( auto& manager : managers )
+  std::array< uint64_t, decltype( status_table )::num_words > pending {};
+
+  for ( const auto& [ key, val ] : dict )
   {
-    manager->set_status( dict );
+    ( void ) val;
+    const auto* entry = status_table.find( key );
+    if ( entry != nullptr and entry->set_slot != KernelStatusEntry< KernelManager >::kNoSetter )
+    {
+      pending[ entry->set_slot / 64 ] |= ( uint64_t { 1 } << ( entry->set_slot % 64 ) );
+    }
+  }
+
+  for ( size_t w = 0; w < pending.size(); ++w )
+  {
+    uint64_t bits = pending[ w ];
+    while ( bits != 0 )
+    {
+      const unsigned bit = static_cast< unsigned >( std::countr_zero( bits ) );
+      const size_t slot = w * 64 + bit;
+      bits &= ( bits - 1 );
+      status_table.setters[ slot ].fn( *this, dict, status_table.setters[ slot ].key );
+    }
   }
 }
 
 void
-KernelManager::get_status( Dictionary& dict )
+KernelManager::get_status( Dictionary& dict, const bool local_only )
 {
   assert( is_initialized() );
 
-  for ( auto& manager : managers )
+  connection_manager.update_delay_extrema_( /* communicate_anew */ false, local_only );
+
+  for ( const auto& entry : status_table.entries )
   {
-    manager->get_status( dict );
+    if ( entry.getter != nullptr )
+    {
+      dict.emplace_hint_end( entry.key, entry.getter( *this ) );
+    }
+  }
+}
+
+any_type
+KernelManager::get_status( const std::string_view key, const bool local_only )
+{
+  assert( is_initialized() );
+
+  const auto* entry = status_table.find( key );
+  if ( entry == nullptr or entry->getter == nullptr )
+  {
+    throw std::out_of_range( std::string( key ) );
   }
 
-  dict[ names::build_info ] = get_build_info_();
-  if ( NEST_HOSTOS == std::string( "linux" ) )
+  if ( entry->delay_sync == DelaySync::Required )
   {
-    dict[ names::memory_size ] = static_cast< long >( get_memsize_linux_() );
-  }
-  else if ( NEST_HOSTOS == std::string( "darwin" ) )
-  {
-    dict[ names::memory_size ] = static_cast< long >( get_memsize_darwin_() );
-  }
-  else
-  {
-    // Not available for this OS.
-    dict[ names::memory_size ] = -1;
+    connection_manager.update_delay_extrema_( /* communicate_anew */ false, local_only );
   }
 
-  sw_omp_synchronization_construction_.get_status(
-    dict, names::time_omp_synchronization_construction, names::time_omp_synchronization_construction_cpu );
-  sw_omp_synchronization_simulation_.get_status(
-    dict, names::time_omp_synchronization_simulation, names::time_omp_synchronization_simulation_cpu );
-  sw_mpi_synchronization_.get_status( dict, names::time_mpi_synchronization, names::time_mpi_synchronization_cpu );
+  return entry->getter( *this );
+}
+
+std::vector< any_type >
+KernelManager::get_status( const std::vector< std::string_view >& keys, const bool local_only )
+{
+  assert( is_initialized() );
+
+  std::vector< const KernelStatusEntry< KernelManager >* > resolved;
+  resolved.reserve( keys.size() );
+  bool needs_delay_sync = false;
+
+  for ( const std::string_view key : keys )
+  {
+    const auto* entry = status_table.find( key );
+    if ( entry == nullptr or entry->getter == nullptr )
+    {
+      throw std::out_of_range( std::string( key ) );
+    }
+    if ( entry->delay_sync == DelaySync::Required )
+    {
+      needs_delay_sync = true;
+    }
+    resolved.push_back( entry );
+  }
+
+  if ( needs_delay_sync )
+  {
+    connection_manager.update_delay_extrema_( /* communicate_anew */ false, local_only );
+  }
+
+  std::vector< any_type > values;
+  values.reserve( resolved.size() );
+  for ( const auto* entry : resolved )
+  {
+    values.push_back( entry->getter( *this ) );
+  }
+
+  return values;
 }
 
 void

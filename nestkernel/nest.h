@@ -25,6 +25,8 @@
 
 // C++ includes:
 #include <ostream>
+#include <string>
+#include <vector>
 
 // Includes from libnestutil:
 #include "dictionary.h"
@@ -68,7 +70,9 @@ std::string pprint_to_string( NodeCollectionPTR nc );
 size_t nc_size( NodeCollectionPTR nc );
 
 void set_kernel_status( const Dictionary& dict );
-Dictionary get_kernel_status();
+Dictionary get_kernel_status( const bool local_only = false );
+any_type get_kernel_status( const std::string& key, const bool local_only = false );
+std::vector< any_type > get_kernel_status( const std::vector< std::string >& keys, const bool local_only = false );
 
 Dictionary get_nc_status( NodeCollectionPTR node_collection );
 void set_nc_status( NodeCollectionPTR nc, std::vector< Dictionary >& params );
@@ -105,9 +109,6 @@ void print_nodes_to_stream( std::ostream& out = std::cout );
 RngPtr get_rank_synced_rng();
 RngPtr get_vp_synced_rng( size_t tid );
 RngPtr get_vp_specific_rng( size_t tid );
-
-void set_kernel_status( const Dictionary& dict );
-Dictionary get_kernel_status();
 
 /**
  * Create bipartite connections.

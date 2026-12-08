@@ -96,8 +96,14 @@ VPManager::get_OMP_NUM_THREADS() const
   }
 }
 
+size_t
+VPManager::get_num_virtual_processes_() const
+{
+  return get_num_virtual_processes();
+}
+
 void
-VPManager::set_status( const Dictionary& d )
+VPManager::set_num_threads_or_vps_( const Dictionary& d )
 {
   size_t n_threads = get_num_threads();
   size_t n_vps = get_num_virtual_processes();
@@ -174,13 +180,6 @@ VPManager::set_status( const Dictionary& d )
 
     kernel().change_number_of_threads( n_threads );
   }
-}
-
-void
-VPManager::get_status( Dictionary& d )
-{
-  d[ names::local_num_threads ] = static_cast< long >( get_num_threads() );
-  d[ names::total_num_virtual_procs ] = static_cast< long >( get_num_virtual_processes() );
 }
 
 void

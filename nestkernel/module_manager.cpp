@@ -92,20 +92,16 @@ ModuleManager::reinitialize_dynamic_modules()
   }
 }
 
-void
-ModuleManager::get_status( Dictionary& d )
+std::vector< std::string >
+ModuleManager::get_loaded_modules_() const
 {
   std::vector< std::string > loaded;
+  loaded.reserve( modules_.size() );
   for ( const auto& [ name, module_info ] : modules_ )
   {
     loaded.emplace_back( name );
   }
-  d[ names::modules ] = loaded;
-}
-
-void
-ModuleManager::set_status( const Dictionary& )
-{
+  return loaded;
 }
 
 void

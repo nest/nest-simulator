@@ -128,22 +128,20 @@ RandomManager::finalize( const bool adjust_number_of_threads_or_rng_only )
   }
 }
 
-void
-RandomManager::get_status( Dictionary& d )
+std::vector< std::string >
+RandomManager::get_rng_types_() const
 {
   std::vector< std::string > rng_types;
-  for ( auto rng = rng_types_.begin(); rng != rng_types_.end(); ++rng )
+  rng_types.reserve( rng_types_.size() );
+  for ( const auto& rng : rng_types_ )
   {
-    rng_types.push_back( rng->first );
+    rng_types.push_back( rng.first );
   }
-
-  d[ names::rng_types ] = rng_types;
-  d[ names::rng_seed ] = static_cast< long >( base_seed_ );  // casting to avoid checking for exotic types
-  d[ names::rng_type ] = current_rng_type_;
+  return rng_types;
 }
 
 void
-RandomManager::set_status( const Dictionary& d )
+RandomManager::set_rng_params_( const Dictionary& d )
 {
   long rng_seed;
   bool rng_seed_updated = d.update_value( names::rng_seed, rng_seed );

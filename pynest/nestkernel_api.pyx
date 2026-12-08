@@ -544,9 +544,38 @@ def llapi_to_string(NodeCollectionObject nc):
     return string_to_pystr(pprint_to_string(nc.thisptr))
 
 
-def llapi_get_kernel_status():
-    cdef Dictionary cdict = get_kernel_status()
-    return dictionary_to_pydict(cdict)
+def llapi_get_kernel_status(object keys=None, cbool local_only=False):
+    cdef Dictionary cdict
+    cdef any_type cval
+    cdef vector[string] ckeys
+    cdef vector[any_type] cvals
+    cdef size_t i
+
+    if keys is None:
+        cdict = get_kernel_status(local_only)
+        return dictionary_to_pydict(cdict)
+
+    if isinstance(keys, str):
+        try:
+            cval = get_kernel_status(pystr_to_string(keys), local_only)
+        except IndexError as e:
+            raise KeyError(str(e)) from None
+        return any_to_pyobj(cval)
+
+    for k in keys:
+        if not isinstance(k, str):
+            raise KeyError(k)
+        ckeys.push_back(pystr_to_string(k))
+
+    try:
+        cvals = get_kernel_status(ckeys, local_only)
+    except IndexError as e:
+        raise KeyError(str(e)) from None
+
+    res = []
+    for i in range(cvals.size()):
+        res.append(any_to_pyobj(cvals[i]))
+    return tuple(res)
 
 
 def llapi_get_defaults(object model_name):

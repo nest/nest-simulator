@@ -35,6 +35,8 @@
 #include "conn_builder.h"
 #include "connection_id.h"
 #include "connector_base.h"
+#include "kernel_status.h"
+#include "nest_names.h"
 #include "nest_time.h"
 #include "nest_timeconverter.h"
 #include "nest_types.h"
@@ -61,6 +63,7 @@ class SpikeData;
 
 class ConnectionManager : public ManagerInterface
 {
+  friend class KernelManager;      // update_delay_extrema_
   friend class SimulationManager;  // update_delay_extrema_
 public:
   enum ConnectionType
@@ -76,8 +79,24 @@ public:
 
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const Dictionary& ) override;
-  void get_status( Dictionary& ) override;
+
+  static constexpr auto
+  status_entries()
+  {
+    return concat(
+      status_pair< &ConnectionManager::get_min_delay_ms_,
+        &ConnectionManager::get_max_delay_ms_,
+        &ConnectionManager::set_delay_extrema_ >( names::min_delay, names::max_delay, DelaySync::Required ),
+      status_entry< &ConnectionManager::keep_source_table_, &ConnectionManager::set_keep_source_table_ >(
+        names::keep_source_table ),
+      status_entry< &ConnectionManager::use_compressed_spikes_ >(
+        names::use_compressed_spikes, StatusAccess::ReadWrite ),
+      status_entry< &ConnectionManager::get_num_connections_long_ >( names::num_connections ),
+      status_entry< &ConnectionManager::get_num_corrections_ >( names::num_corrections ),
+      stopwatch_entries< &ConnectionManager::sw_construction_connect >(
+        names::time_construction_connect, names::time_construction_connect_cpu ),
+      status_entry< &ConnectionManager::get_connection_rules_ >( names::connection_rules ) );
+  }
 
   bool valid_connection_rule( std::string );
 
@@ -529,9 +548,18 @@ private:
    *
    * @param communicate_anew Recompute and communicate the extrema even if they have been communicated since the
    *                         last change of connections.
-   * @note This entails MPI communication.
+   * @param local_only       Skip MPI communication when computing delay extrema.
+   * @note Calling with @c local_only = false may entail MPI communication.
    */
-  void update_delay_extrema_( const bool communicate_anew = false );
+  void update_delay_extrema_( const bool communicate_anew = false, const bool local_only = false );
+
+  double get_min_delay_ms_() const;
+  double get_max_delay_ms_() const;
+  long get_num_connections_long_() const;
+  long get_num_corrections_() const;
+  std::vector< std::string > get_connection_rules_() const;
+  void set_delay_extrema_( const Dictionary& );
+  void set_keep_source_table_( const Dictionary& );
 
   /**
    * This method queries and finds the minimum delay

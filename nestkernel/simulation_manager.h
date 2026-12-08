@@ -35,6 +35,8 @@
 
 // Includes from nestkernel:
 #include "cycle_time_log.h"
+#include "kernel_status.h"
+#include "nest_names.h"
 #include "nest_time.h"
 #include "nest_types.h"
 
@@ -50,8 +52,61 @@ public:
 
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const Dictionary& ) override;
-  void get_status( Dictionary& ) override;
+
+  static constexpr auto
+  status_entries()
+  {
+    constexpr auto base =
+      concat( status_entry< &SimulationManager::get_biological_time_ms_, &SimulationManager::set_biological_time_ >(
+                names::biological_time ),
+        status_entry< &SimulationManager::print_time_ >( names::print_time, StatusAccess::ReadWrite ),
+        status_pair< &SimulationManager::get_tics_per_ms_,
+          &SimulationManager::get_resolution_ms_,
+          &SimulationManager::set_time_representation_ >( names::tics_per_ms, names::resolution ),
+        status_entry< &SimulationManager::use_wfr_, &SimulationManager::set_use_wfr_ >( names::use_wfr ),
+        status_entry< &SimulationManager::wfr_comm_interval_, &SimulationManager::set_wfr_comm_interval_ >(
+          names::wfr_comm_interval ),
+        status_entry< &SimulationManager::wfr_tol_, &SimulationManager::set_wfr_tol_ >( names::wfr_tol ),
+        status_entry< &SimulationManager::wfr_max_iterations_, &SimulationManager::set_wfr_max_iterations_ >(
+          names::wfr_max_iterations ),
+        status_entry< &SimulationManager::wfr_interpolation_order_, &SimulationManager::set_wfr_interpolation_order_ >(
+          names::wfr_interpolation_order ),
+        status_entry< &SimulationManager::update_time_limit_, &SimulationManager::set_update_time_limit_ >(
+          names::update_time_limit ),
+        status_entry< &SimulationManager::eprop_update_interval_, &SimulationManager::set_eprop_update_interval_ >(
+          names::eprop_update_interval ),
+        status_entry< &SimulationManager::eprop_learning_window_, &SimulationManager::set_eprop_learning_window_ >(
+          names::eprop_learning_window ),
+        status_entry< &SimulationManager::eprop_reset_neurons_on_update_ >(
+          names::eprop_reset_neurons_on_update, StatusAccess::ReadWrite ),
+        status_entry< &SimulationManager::get_ms_per_tic_ >( names::ms_per_tic ),
+        status_entry< &SimulationManager::get_tics_per_step_ >( names::tics_per_step ),
+        status_entry< &SimulationManager::get_t_min_ms_ >( names::T_min ),
+        status_entry< &SimulationManager::get_t_max_ms_ >( names::T_max ),
+        status_entry< &SimulationManager::to_do_ >( names::to_do ),
+        status_entry< &SimulationManager::prepared_ >( names::prepared ),
+        status_entry< &SimulationManager::min_update_time_ >( names::min_update_time ),
+        status_entry< &SimulationManager::max_update_time_ >( names::max_update_time ),
+        stopwatch_entries< &SimulationManager::sw_simulate_ >( names::time_simulate, names::time_simulate_cpu ),
+        stopwatch_entries< &SimulationManager::sw_communicate_prepare_ >(
+          names::time_communicate_prepare, names::time_communicate_prepare_cpu ),
+        stopwatch_entries< &SimulationManager::sw_gather_spike_data_ >(
+          names::time_gather_spike_data, names::time_gather_spike_data_cpu ),
+        stopwatch_entries< &SimulationManager::sw_gather_secondary_data_ >(
+          names::time_gather_secondary_data, names::time_gather_secondary_data_cpu ),
+        stopwatch_entries< &SimulationManager::sw_update_ >( names::time_update, names::time_update_cpu ),
+        stopwatch_entries< &SimulationManager::sw_gather_target_data_ >(
+          names::time_gather_target_data, names::time_gather_target_data_cpu ),
+        stopwatch_entries< &SimulationManager::sw_deliver_spike_data_ >(
+          names::time_deliver_spike_data, names::time_deliver_spike_data_cpu ),
+        stopwatch_entries< &SimulationManager::sw_deliver_secondary_data_ >(
+          names::time_deliver_secondary_data, names::time_deliver_secondary_data_cpu ) );
+#ifdef CYCLE_TIMERS
+    return concat( base, status_entry< &SimulationManager::get_cycle_time_log_ >( names::cycle_time_log ) );
+#else
+    return base;
+#endif
+  }
 
   /**
    *  Check for errors in time before run
@@ -209,6 +264,29 @@ private:
   bool wfr_update_( Node* );
   void advance_time_();    //!< Update time to next time step
   void print_progress_();  //!< TODO: Remove, replace by logging!
+
+  double get_ms_per_tic_() const;
+  tic_t get_tics_per_ms_() const;
+  long get_tics_per_step_() const;
+  double get_resolution_ms_() const;
+  double get_t_min_ms_() const;
+  double get_t_max_ms_() const;
+  double get_biological_time_ms_() const;
+
+  void set_biological_time_( const Dictionary& );
+  void set_time_representation_( const Dictionary& );
+  void set_use_wfr_( const Dictionary& );
+  void set_wfr_comm_interval_( const Dictionary& );
+  void set_wfr_tol_( const Dictionary& );
+  void set_wfr_max_iterations_( const Dictionary& );
+  void set_wfr_interpolation_order_( const Dictionary& );
+  void set_update_time_limit_( const Dictionary& );
+  void set_eprop_update_interval_( const Dictionary& );
+  void set_eprop_learning_window_( const Dictionary& );
+
+#ifdef CYCLE_TIMERS
+  Dictionary get_cycle_time_log_() const;
+#endif
 
   Time clock_;                      //!< SimulationManager clock, updated once per slice
   long slice_;                      //!< current update slice

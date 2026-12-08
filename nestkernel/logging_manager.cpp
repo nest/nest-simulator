@@ -60,20 +60,6 @@ LoggingManager::finalize( const bool )
 {
 }
 
-void
-LoggingManager::set_status( const Dictionary& dict )
-{
-  dict.update_value( names::dict_miss_is_error, dict_miss_is_error_ );
-  dict.update_value( names::verbosity, logging_level_ );  // safe, because entry must be VerbosityLevel
-}
-
-void
-LoggingManager::get_status( Dictionary& dict )
-{
-  dict[ names::dict_miss_is_error ] = dict_miss_is_error_;
-  dict[ names::verbosity ] = logging_level_;
-}
-
 
 void
 LoggingManager::register_logging_client( const deliver_logging_event_ptr callback )

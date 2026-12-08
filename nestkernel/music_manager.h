@@ -50,8 +50,6 @@ class MUSICManager : public ManagerInterface
 public:
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const Dictionary& ) override;
-  void get_status( Dictionary& ) override;
 
   MUSICManager();
 

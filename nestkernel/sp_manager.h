@@ -24,13 +24,14 @@
 #define SP_MANAGER_H
 
 // C++ includes:
+#include <string>
 #include <vector>
-
-// Includes from libnestutil:
-#include "manager_interface.h"
 
 // Includes from nestkernel:
 #include "growth_curve_factory.h"
+#include "kernel_status.h"
+#include "manager_interface.h"
+#include "nest_names.h"
 #include "nest_time.h"
 #include "nest_types.h"
 #include "node_collection.h"
@@ -59,15 +60,15 @@ public:
   void initialize( const bool ) override;
   void finalize( const bool ) override;
 
-  void get_status( Dictionary& ) override;
-
-  /**
-   * Set status of synaptic plasticity variables: synaptic update interval,
-   * synapses and synaptic elements.
-   *
-   * @param d dictionary containing the values to be set
-   */
-  void set_status( const Dictionary& ) override;
+  static constexpr auto
+  status_entries()
+  {
+    return concat( status_entry< &SPManager::structural_plasticity_update_interval_ >(
+                     names::structural_plasticity_update_interval, StatusAccess::ReadWrite ),
+      status_entry< &SPManager::get_structural_plasticity_synapses_, &SPManager::set_structural_plasticity_synapses_ >(
+        names::structural_plasticity_synapses ),
+      status_entry< &SPManager::get_growth_curves_ >( names::growth_curves ) );
+  }
 
   /**
    * Create a new Growth Curve object using the GrowthCurve Factory
@@ -184,6 +185,10 @@ public:
   void serialize_id( std::vector< size_t >& id, std::vector< int >& n, std::vector< size_t >& res );
 
 private:
+  Dictionary get_structural_plasticity_synapses_() const;
+  void set_structural_plasticity_synapses_( const Dictionary& );
+  std::vector< std::string > get_growth_curves_() const;
+
   /**
    * Time interval for structural plasticity update (creation/deletion of
    * synapses).

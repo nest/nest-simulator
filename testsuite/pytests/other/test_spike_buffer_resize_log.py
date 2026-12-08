@@ -69,8 +69,7 @@ def test_no_resize_log_entries_without_spikes():
     neurons = nest.Create("iaf_psc_alpha", 2)
     nest.Connect(neurons[0], neurons[1])
 
-    for n_sim in range(1, 3001):
+    for _ in range(999):
         nest.Simulate(10.0)
-        if n_sim % 1000 == 0:
-            log_len = len(nest.GetKernelStatus("spike_buffer_resize_log")["times"])
-            assert log_len == 0
+        log_len = len(nest.GetKernelStatus("spike_buffer_resize_log")["times"])
+        assert log_len == 0

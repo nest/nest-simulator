@@ -25,6 +25,15 @@ as NodeCollections.
 
 .. note::
 
+  A ``SynapseCollection`` depends tightly on NEST's internal representation of connections. This representation
+  changes when you call :py:func:`.Simulate` or :py:func:`.Run` after connecting or disconnecting neurons. This
+  invalidates existing ``SynapseCollections``, even on the first call to :py:func:`.Simulate` in a script.
+  Therefore, if you want to inspect or modify connections after :py:func:`.Simulate`, you must call
+  :py:func:`.GetConnections` *after* calling :py:func:`.Simulate`. You do not need to call it between repeated calls
+  to :py:func:`.Simulate` if you do not connect or disconnect between the calls.
+
+.. note::
+
   We now make consistent use of term ``synapse_model`` throughout NEST 3 in reference to synapse models.
   Most importantly, this will change your ``Connect`` call, where instead of passing the synapse
   model with the ``model`` key, you should now use the ``synapse_model`` key.

@@ -73,7 +73,7 @@ weight_recorder::Parameters_::get( Dictionary& d ) const
 void
 weight_recorder::Parameters_::set( const Dictionary& d )
 {
-  auto update_nc = [ &d ]( NodeCollectionPTR& nc, const std::string& key )
+  auto update_nc = [ &d ]( NodeCollectionPTR& nc, const std::string_view key )
   {
     if ( d.known( key ) )
     {
@@ -105,7 +105,8 @@ weight_recorder::Parameters_::set( const Dictionary& d )
 void
 weight_recorder::pre_run_hook()
 {
-  RecordingDevice::pre_run_hook( { names::weights }, { names::targets, names::receptors, names::ports } );
+  RecordingDevice::pre_run_hook( { std::string( names::weights ) },
+    { std::string( names::targets ), std::string( names::receptors ), std::string( names::ports ) } );
 }
 
 void

@@ -29,7 +29,9 @@
 
 // C++ includes:
 #include <map>
+#include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Includes from libnestutil
@@ -201,7 +203,7 @@ private:
     hsize_t index,
     const bool dataset_exists,
     std::vector< double >& data,
-    const std::string& name );
+    const std::string_view name );
 
   /**
    * @brief Manage the sequential chunkwise connections to be created.
@@ -267,7 +269,7 @@ private:
   typedef std::map< std::string, std::shared_ptr< ConnParameter > > ConnParameterMap;
 
   //! synapse-specific parameters that should be skipped when we set default synapse parameters
-  std::set< std::string > skip_syn_params_;
+  std::set< std::string_view > skip_syn_params_;
 
   //! Dictionary containing SONATA graph specifications
   Dictionary graph_specs_;

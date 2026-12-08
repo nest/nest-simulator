@@ -82,7 +82,7 @@ Device::Parameters_::get( Dictionary& d ) const
 }
 
 void
-Device::Parameters_::update_( const Dictionary& d, const std::string& name, Time& value )
+Device::Parameters_::update_( const Dictionary& d, const std::string_view name, Time& value )
 {
   // We cannot update the Time values directly, since updateValue()
   // doesn't support Time objects. We thus read the value in ms into
@@ -98,7 +98,7 @@ Device::Parameters_::update_( const Dictionary& d, const std::string& name, Time
     const Time t = Time::ms( val );
     if ( t.is_finite() and not t.is_grid_time() )
     {
-      throw BadProperty( name + " must be a multiple of the simulation resolution." );
+      throw BadProperty( std::string( name ) + " must be a multiple of the simulation resolution." );
     }
     value = t;
   }

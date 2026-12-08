@@ -33,6 +33,7 @@
 // C++ includes:
 #include <map>
 #include <set>
+#include <string_view>
 #include <vector>
 
 // Includes from libnestutil
@@ -293,7 +294,7 @@ private:
   std::vector< ConnParameterMap > synapse_params_;
 
   //! synapse-specific parameters that should be skipped when we set default synapse parameters
-  std::set< std::string > skip_syn_params_;
+  std::set< std::string_view > skip_syn_params_;
 
   /**
    * Collects all array parameters in a vector.

@@ -29,6 +29,7 @@
 // C++ includes:
 #include <chrono>
 #include <iostream>
+#include <string_view>
 #include <vector>
 
 // Includes from libnestutil:
@@ -313,6 +314,8 @@ class Stopwatch
   using StopwatchTimerType = std::conditional_t< enable_timer, InternalTimerType< ClockType >, NoOpStopwatch >;
 
 public:
+  static constexpr bool is_enabled = enable_timer;
+
   void start();
 
   void stop();
@@ -325,7 +328,10 @@ public:
     timers::timeunit_t timeunit = timers::timeunit_t::SECONDS,
     std::ostream& os = std::cout ) const;
 
-  void get_status( Dictionary& d, const std::string& walltime_name, const std::string& cputime_name ) const;
+  void get_status( Dictionary& d, const std::string_view walltime_name, const std::string_view cputime_name ) const;
+
+  any_type get_walltime_any() const;
+  any_type get_cputime_any() const;
 
 private:
   bool is_running_() const;

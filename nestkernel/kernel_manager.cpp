@@ -317,19 +317,19 @@ KernelManager::get_status( Dictionary& dict )
     manager->get_status( dict );
   }
 
-  dict[ "build_info" ] = get_build_info_();
+  dict[ names::build_info ] = get_build_info_();
   if ( NEST_HOSTOS == std::string( "linux" ) )
   {
-    dict[ "memory_size" ] = static_cast< long >( get_memsize_linux_() );
+    dict[ names::memory_size ] = static_cast< long >( get_memsize_linux_() );
   }
   else if ( NEST_HOSTOS == std::string( "darwin" ) )
   {
-    dict[ "memory_size" ] = static_cast< long >( get_memsize_darwin_() );
+    dict[ names::memory_size ] = static_cast< long >( get_memsize_darwin_() );
   }
   else
   {
     // Not available for this OS.
-    dict[ "memory_size" ] = -1;
+    dict[ names::memory_size ] = -1;
   }
 
   sw_omp_synchronization_construction_.get_status(

@@ -93,7 +93,7 @@ def get_names(fname, pattern):
 names_defined = set()
 for names_file in names_files:
     fname = os.path.join(source_dir, names_file)
-    names_header = get_names(fname + ".h", r"const\s+std::string\s+(\w+)\(.*")
+    names_header = get_names(fname + ".h", r"inline\s+constexpr\s+std::string_view\s+(\w+)\s*=")
     for h in names_header:
         names_defined.add(h)
 

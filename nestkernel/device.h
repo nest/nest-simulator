@@ -23,6 +23,9 @@
 #ifndef DEVICE_H
 #define DEVICE_H
 
+// C++ includes:
+#include <string_view>
+
 
 // Includes from nestkernel:
 #include "nest_time.h"
@@ -136,7 +139,7 @@ private:
 
   private:
     //! Update given Time parameter including error checking
-    static void update_( const Dictionary&, const std::string&, Time& );
+    static void update_( const Dictionary&, const std::string_view, Time& );
   };
 
 

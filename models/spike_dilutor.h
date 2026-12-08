@@ -108,7 +108,7 @@ public:
   std::string
   get_element_type() const override
   {
-    return names::stimulator;
+    return std::string( names::stimulator );
   }
 
   using Node::event_hook;

@@ -228,7 +228,7 @@ voltmeter::voltmeter()
   : multimeter()
 {
   Dictionary vmdict;
-  const std::vector< std::string > ad = { names::V_m };
+  const std::vector< std::string > ad = { std::string( names::V_m ) };
   vmdict[ names::record_from ] = ad;
   set_status( vmdict );
 }

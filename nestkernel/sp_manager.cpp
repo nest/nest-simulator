@@ -272,11 +272,11 @@ SPManager::roulette_wheel_selection( const std::vector< size_t >& ids,
 {
   if ( weights.empty() )
   {
-    throw std::runtime_error( "Weight vector is empty." );
+    throw KernelException( "Weight vector is empty." );
   }
   if ( ids.size() != weights.size() )
   {
-    throw std::runtime_error( "Each candidate ID needs exactly one weight." );
+    throw KernelException( "Each candidate ID needs exactly one weight." );
   }
 
   std::vector< double > cumulative( weights.size() );
@@ -285,7 +285,7 @@ SPManager::roulette_wheel_selection( const std::vector< size_t >& ids,
   const double sum = cumulative.back();
   if ( not std::isfinite( sum ) or sum <= 0.0 )
   {
-    throw std::runtime_error( "Sum of selection weights must be finite and greater than zero." );
+    throw KernelException( "Sum of selection weights must be finite and greater than zero." );
   }
 
   // Generate a random number in the range [0, sum)

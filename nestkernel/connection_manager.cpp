@@ -207,10 +207,11 @@ ConnectionManager::set_status( const Dictionary& d )
 
   d.update_value( names::use_compressed_spikes, use_compressed_spikes_ );
 
-  //  Need to update the saved values if we have changed the delay bounds.
+  // Need to update the saved values if we have changed the delay bounds.
+  // Since all ranks will execute this code simultaneously, we do not need to force MPI exchange.
   if ( d.known( names::min_delay ) or d.known( names::max_delay ) )
   {
-    update_delay_extrema_( true );
+    update_delay_extrema_();
   }
 }
 
@@ -505,30 +506,29 @@ ConnectionManager::update_delay_extrema_( const bool communicate_anew )
     return;
   }
 
+  if ( get_user_set_delay_extrema() )
+  {
+    // If the user explicitly set min/max_delay, this happened on all MPI ranks,
+    // so all ranks are up to date already. Also, once the user has set min/max_delay
+    // explicitly, Connect() and SPBuilders cannot induce new extrema.
+    min_delay_ = get_min_delay_time_().get_steps();
+    max_delay_ = get_max_delay_time_().get_steps();
+    return;
+  }
+
+  const bool multi_process = kernel().mpi_manager.get_num_processes() > 1;
+
   // Keep the communicated values; recomputing them from the local delay checkers would give rank-dependent extrema.
-  if ( delay_extrema_communicated_ and not communicate_anew and kernel().mpi_manager.get_num_processes() > 1 )
+  if ( multi_process and delay_extrema_communicated_ and not communicate_anew )
   {
     return;
   }
 
-  min_delay_ = get_min_delay_time_().get_steps();
-  max_delay_ = get_max_delay_time_().get_steps();
+  // If no min/max_delay is set explicitly, the default delay used by the SPBuilders must be respected.
+  min_delay_ = std::min( get_min_delay_time_().get_steps(), kernel().sp_manager.builder_min_delay() );
+  max_delay_ = std::max( get_max_delay_time_().get_steps(), kernel().sp_manager.builder_max_delay() );
 
-  if ( not get_user_set_delay_extrema() )
-  {
-    // If no min/max_delay is set explicitly, then the default delay used by the
-    // SPBuilders have to be respected for min/max_delay.
-    min_delay_ = std::min( min_delay_, kernel().sp_manager.builder_min_delay() );
-    max_delay_ = std::max( max_delay_, kernel().sp_manager.builder_max_delay() );
-  }
-
-  // If the user explicitly set min/max_delay, this happened on all MPI ranks,
-  // so all ranks are up to date already. Also, once the user has set min/max_delay
-  // explicitly, Connect() cannot induce new extrema. Thus, we only need to communicate
-  // with other ranks if the user has not set the extrema and connections may have
-  // been created.
-  if ( not kernel().connection_manager.get_user_set_delay_extrema()
-    and kernel().connection_manager.connections_have_changed() and kernel().mpi_manager.get_num_processes() > 1 )
+  if ( multi_process and ( communicate_anew or connections_have_changed_ ) )
   {
     std::vector< long > min_delays( kernel().mpi_manager.get_num_processes() );
     min_delays[ kernel().mpi_manager.get_rank() ] = min_delay_;

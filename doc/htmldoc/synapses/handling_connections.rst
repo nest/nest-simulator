@@ -31,6 +31,7 @@ as NodeCollections.
   Therefore, if you want to inspect or modify connections after :py:func:`.Simulate`, you must call
   :py:func:`.GetConnections` *after* calling :py:func:`.Simulate`. You do not need to call it between repeated calls
   to :py:func:`.Simulate` if you do not connect or disconnect between the calls.
+NEST throws an error if you try to use an invalid ``SynapseCollection``.
 
 .. note::
 

@@ -77,6 +77,7 @@ ConnectionManager::ConnectionManager()
   , get_connections_has_been_called_( false )
   , delay_extrema_communicated_( false )
   , use_compressed_spikes_( true )
+  , connection_table_version_( 0 )
   , has_primary_connections_( false )
   , check_primary_connections_()
   , secondary_connections_exist_( false )
@@ -117,6 +118,7 @@ ConnectionManager::initialize( const bool adjust_number_of_threads_or_rng_only )
     get_connections_has_been_called_ = false;
     delay_extrema_communicated_ = false;
     use_compressed_spikes_ = true;
+    ++connection_table_version_;  // invalidate tables also across ResetKernel() calls
     stdp_eps_ = 1.0e-6;
     min_delay_ = max_delay_ = 1;
     sw_construction_connect.reset();
@@ -1163,10 +1165,6 @@ ConnectionManager::get_connections( const Dictionary& params )
       throw KernelException( "target must either contain only neurons or only devices." );
     }
   }
-
-  // GetConnections() is called on all ranks: communicate the delay extrema here, see delay_extrema_communicated_.
-  // The connection infrastructure is updated only in Simulate() (#3489).
-  update_delay_extrema_();
 
   // We check, whether a synapse model is given. If not, we will iterate all.
   if ( params.known( names::synapse_model ) )

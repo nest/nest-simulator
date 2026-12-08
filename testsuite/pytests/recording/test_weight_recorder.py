@@ -68,11 +68,11 @@ class WeightRecorderTestCase(unittest.TestCase):
         nest.Connect(pre, post, syn_spec="stdp_synapse_rec")
         nest.Connect(sg, pre)
 
-        connections = nest.GetConnections(pre, post)
-
         weights = np.array([])
         for i in range(100):
             nest.Simulate(1)
+            if i == 0:
+                connections = nest.GetConnections(pre, post)
             weights = np.append(weights, connections.weight)
 
         wr_weights = wr.events["weights"]
@@ -97,11 +97,11 @@ class WeightRecorderTestCase(unittest.TestCase):
         nest.Connect(pre, post, syn_spec="stdp_synapse_rec")
         nest.Connect(sg, pre)
 
-        connections = nest.GetConnections(pre, post)
-
         weights = np.array([])
         for i in range(100):
             nest.Simulate(1)
+            if i == 0:
+                connections = nest.GetConnections(pre, post)
             weights = np.append(weights, connections.weight)
 
         wr_weights = wr.events["weights"]
@@ -126,11 +126,12 @@ class WeightRecorderTestCase(unittest.TestCase):
         nest.Connect(sg, pre)
 
         wr.senders = pre[:3]
-        connections = nest.GetConnections(pre[:3], post)
 
         senders = np.array([])
         for i in range(100):
             nest.Simulate(1)
+            if i == 0:
+                connections = nest.GetConnections(pre[:3], post)
             senders = np.append(senders, connections.source)
 
         wr_senders = wr.events["senders"]
@@ -155,11 +156,12 @@ class WeightRecorderTestCase(unittest.TestCase):
         nest.Connect(sg, pre)
 
         wr.targets = post[:3]
-        connections = nest.GetConnections(pre, post[:3])
 
         targets = np.array([])
         for i in range(100):
             nest.Simulate(1)
+            if i == 0:
+                connections = nest.GetConnections(pre, post[:3])
             targets = np.append(targets, connections.target)
 
         wr_targets = wr.events["targets"]

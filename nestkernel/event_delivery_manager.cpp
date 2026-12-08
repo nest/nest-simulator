@@ -368,10 +368,17 @@ EventDeliveryManager::gather_spike_data_( std::vector< SpikeDataT >& send_buffer
   {
     const size_t new_buff_size_per_rank =
       std::max( 2UL, static_cast< size_t >( ( 1 + send_recv_buffer_shrink_spare_ ) * global_max_spikes_per_rank_ ) );
-    kernel().mpi_manager.set_buffer_size_spike_data(
-      kernel().mpi_manager.get_num_processes() * new_buff_size_per_rank );
-    resize_send_recv_buffers_spike_data_();
-    send_recv_buffer_resize_log_.add_entry( global_max_spikes_per_rank_, new_buff_size_per_rank );
+
+    // Once the buffer has reached its minimum size, the shrink condition above remains true in every round with
+    // (almost) no spikes, while the size does not change. Only resize and log if the size actually changes, so that
+    // the resize log does not grow without bound.
+    if ( new_buff_size_per_rank != old_buff_size_per_rank )
+    {
+      kernel().mpi_manager.set_buffer_size_spike_data(
+        kernel().mpi_manager.get_num_processes() * new_buff_size_per_rank );
+      resize_send_recv_buffers_spike_data_();
+      send_recv_buffer_resize_log_.add_entry( global_max_spikes_per_rank_, new_buff_size_per_rank );
+    }
   }
 
   /* The following do-while loop is executed

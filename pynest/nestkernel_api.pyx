@@ -47,6 +47,10 @@ def init(args):
     global NESTErrors
     cdef int argc = len(args)
 
+    # c_argv only borrows the buffers of these bytes objects, so the list must
+    # stay alive until init_nest() has returned.
+    cdef list argv_bytes = [pystr_to_string(x) for x in args]
+
     # OpenMPI depends on last entry of argv being null
     cdef char** c_argv = <char**>malloc(sizeof(char*) * (argc + 1))
     if c_argv is NULL:
@@ -55,7 +59,7 @@ def init(args):
     c_argv[argc] = NULL
 
     try:
-        for idx, s in enumerate([pystr_to_string(x) for x in args]):
+        for idx, s in enumerate(argv_bytes):
             c_argv[idx] = s
         init_nest(&argc, &c_argv)
         create_exceptions()  # requires fully initialized NEST kernel
@@ -315,8 +319,8 @@ cdef vector[Dictionary] pylist_to_dictvec(object pylist):
     return vec
 
 
-cdef object string_to_pystr(string s):
-    return s.decode('utf-8')
+cdef str string_to_pystr(const string& s):
+    return s.c_str().decode('utf-8')
 
 
 cdef string pystr_to_string(object s):

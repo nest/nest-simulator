@@ -212,6 +212,7 @@ class ParrotNeuronSTDPTestCase(unittest.TestCase):
         nest.Simulate(last_time + 2 * delay)
 
         # get weight post protocol
+        syn = nest.GetConnections(source=pre_parrot, synapse_model="stdp_synapse")
         w_post = syn.weight
 
         return w_pre, w_post

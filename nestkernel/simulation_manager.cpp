@@ -817,7 +817,12 @@ SimulationManager::update_connection_infrastructure( const size_t tid )
 
   sw_communicate_prepare_.start();
 
-  kernel().connection_manager.sort_connections( tid );
+  // Only sort when connections changed: sort_connections() uses an unstable sort, so rebuilding after Create() alone
+  // would reorder connections with the same source and invalidate existing SynapseCollections.
+  if ( kernel().connection_manager.connections_have_changed() )
+  {
+    kernel().connection_manager.sort_connections( tid );
+  }
   sw_gather_target_data_.start();
   kernel().connection_manager.restructure_connection_tables( tid );
   kernel().connection_manager.collect_compressed_spike_data( tid );
@@ -889,6 +894,11 @@ SimulationManager::update_connection_infrastructure( const size_t tid )
   {
     kernel().connection_manager.clear_compressed_spike_data_map();
     kernel().node_manager.set_have_nodes_changed( false );
+    if ( kernel().connection_manager.use_compressed_spikes()
+      and kernel().connection_manager.connections_have_changed() )
+    {
+      kernel().connection_manager.increment_connection_table_version();
+    }
     kernel().connection_manager.unset_connections_have_changed();
   }
   sw_communicate_prepare_.stop();

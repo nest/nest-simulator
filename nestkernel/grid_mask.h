@@ -125,14 +125,14 @@ template <>
 inline std::string
 GridMask< 2 >::get_name()
 {
-  return names::grid;
+  return std::string( names::grid );
 }
 
 template <>
 inline std::string
 GridMask< 3 >::get_name()
 {
-  return names::grid3d;
+  return std::string( names::grid3d );
 }
 
 template < int D >

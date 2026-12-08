@@ -349,7 +349,7 @@ struct AxonalDendriticDelay
   {
     if ( d.known( names::delay ) )
     {
-      throw BadParameter( "Setting the total transmission delay via the parameter '" + names::delay
+      throw BadParameter( "Setting the total transmission delay via the parameter '" + std::string( names::delay )
         + "' is not allowed for synapse types which use both dendritic and axonal delays, because of ambiguity." );
     }
 

@@ -71,20 +71,23 @@ ConnBuilder::ConnBuilder( const std::string& primary_rule,
   : third_in_builder_( new ThirdInBuilder( sources,
       third,
       third_conn_spec,
-      const_cast< std::map< std::string, std::vector< Dictionary > >& >( syn_specs )[ names::third_in ] ) )
+      const_cast< std::map< std::string, std::vector< Dictionary > >& >(
+        syn_specs )[ std::string( names::third_in ) ] ) )
   , third_out_builder_( kernel().connection_manager.get_third_conn_builder( third_rule,
       third,
       targets,
       third_in_builder_,
       third_conn_spec,
       // const_cast here seems required, clang complains otherwise; try to clean up when Datums disappear
-      const_cast< std::map< std::string, std::vector< Dictionary > >& >( syn_specs )[ names::third_out ] ) )
+      const_cast< std::map< std::string, std::vector< Dictionary > >& >(
+        syn_specs )[ std::string( names::third_out ) ] ) )
   , primary_builder_( kernel().connection_manager.get_conn_builder( primary_rule,
       sources,
       targets,
       third_out_builder_,
       conn_spec,
-      const_cast< std::map< std::string, std::vector< Dictionary > >& >( syn_specs )[ names::primary ] ) )
+      const_cast< std::map< std::string, std::vector< Dictionary > >& >(
+        syn_specs )[ std::string( names::primary ) ] ) )
 {
 }
 

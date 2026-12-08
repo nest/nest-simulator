@@ -179,7 +179,9 @@ cdef extern from "nest.h" namespace "nest":
     string print_nodes_to_string()
     string pprint_to_string( NodeCollectionPTR nc ) except +custom_exception_handler
     size_t nc_size( NodeCollectionPTR nc ) except +custom_exception_handler
-    Dictionary get_kernel_status() except +custom_exception_handler
+    Dictionary get_kernel_status( const cbool local_only ) except +custom_exception_handler
+    any_type get_kernel_status( const string& key, const cbool local_only ) except +custom_exception_handler
+    vector[any_type] get_kernel_status( const vector[string]& keys, const cbool local_only ) except +custom_exception_handler
     Dictionary get_model_defaults( const string& ) except +custom_exception_handler
     void set_model_defaults( const string&, const Dictionary& ) except +custom_exception_handler
     NodeCollectionPTR get_nodes( const Dictionary& params, const cbool local_only ) except +custom_exception_handler

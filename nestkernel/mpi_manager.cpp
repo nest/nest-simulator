@@ -221,10 +221,8 @@ MPIManager::finalize( const bool )
 }
 
 void
-MPIManager::set_status( const Dictionary& dict )
+MPIManager::set_max_buffer_size_target_data_( const Dictionary& dict )
 {
-  dict.update_value( names::adaptive_target_buffers, adaptive_target_buffers_ );
-
   long mbstd = 0;
   if ( dict.update_value( names::max_buffer_size_target_data, mbstd ) )
   {
@@ -240,7 +238,11 @@ MPIManager::set_status( const Dictionary& dict )
       set_buffer_size_target_data( max_buffer_size_target_data_ );
     }
   }
+}
 
+void
+MPIManager::set_buffer_size_target_data_from_dict_( const Dictionary& dict )
+{
   long new_buffer_size_target_data = buffer_size_target_data_;
   dict.update_value( names::buffer_size_target_data, new_buffer_size_target_data );
   if ( new_buffer_size_target_data < 2 * num_processes_
@@ -252,15 +254,22 @@ MPIManager::set_status( const Dictionary& dict )
   {
     set_buffer_size_target_data( new_buffer_size_target_data );
   }
+}
 
+void
+MPIManager::set_buffer_size_spike_data_from_dict_( const Dictionary& dict )
+{
   long new_buffer_size_spike_data = buffer_size_spike_data_;
   dict.update_value( names::buffer_size_spike_data, new_buffer_size_spike_data );
   if ( new_buffer_size_spike_data != static_cast< long >( buffer_size_spike_data_ ) )
   {
     set_buffer_size_spike_data( new_buffer_size_spike_data );
   }
+}
 
-  dict.update_value( names::growth_factor_buffer_spike_data, growth_factor_buffer_spike_data_ );
+void
+MPIManager::set_growth_factor_buffer_target_data_( const Dictionary& dict )
+{
   double new_growth_factor_buffer_target_data = 0;
   if ( dict.update_value( names::growth_factor_buffer_target_data, new_growth_factor_buffer_target_data ) )
   {
@@ -272,25 +281,12 @@ MPIManager::set_status( const Dictionary& dict )
     }
     growth_factor_buffer_target_data_ = new_growth_factor_buffer_target_data;
   }
-
-  dict.update_value( names::shrink_factor_buffer_spike_data, shrink_factor_buffer_spike_data_ );
 }
 
 void
-MPIManager::get_status( Dictionary& dict )
+MPIManager::set_shrink_factor_buffer_spike_data_( const Dictionary& dict )
 {
-  dict[ names::num_processes ] = num_processes_;
-  dict[ names::mpi_rank ] = rank_;
-  dict[ names::adaptive_target_buffers ] = adaptive_target_buffers_;
-  dict[ names::buffer_size_target_data ] = static_cast< long >( buffer_size_target_data_ );
-  dict[ names::buffer_size_spike_data ] = static_cast< long >( buffer_size_spike_data_ );
-  dict[ names::send_buffer_size_secondary_events ] =
-    static_cast< long >( get_send_buffer_size_secondary_events_in_int() );
-  dict[ names::recv_buffer_size_secondary_events ] =
-    static_cast< long >( get_recv_buffer_size_secondary_events_in_int() );
-  dict[ names::max_buffer_size_target_data ] = static_cast< long >( max_buffer_size_target_data_ );
-  dict[ names::growth_factor_buffer_spike_data ] = growth_factor_buffer_spike_data_;
-  dict[ names::growth_factor_buffer_target_data ] = growth_factor_buffer_target_data_;
+  dict.update_value( names::shrink_factor_buffer_spike_data, shrink_factor_buffer_spike_data_ );
 }
 
 #ifdef HAVE_MPI

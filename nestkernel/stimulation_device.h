@@ -236,7 +236,7 @@ private:
 inline std::string
 StimulationDevice::get_element_type() const
 {
-  return names::stimulator;
+  return std::string( names::stimulator );
 }
 
 inline bool

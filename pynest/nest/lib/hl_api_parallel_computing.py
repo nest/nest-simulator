@@ -54,7 +54,7 @@ def Rank():
     may complete but generate nonsensical results.
     """
 
-    return nestkernel.llapi_get_kernel_status()["mpi_rank"]
+    return nestkernel.llapi_get_kernel_status("mpi_rank")
 
 
 def NumProcesses():
@@ -66,7 +66,7 @@ def NumProcesses():
         Number of overall MPI processes
     """
 
-    return nestkernel.llapi_get_kernel_status()["num_processes"]
+    return nestkernel.llapi_get_kernel_status("num_processes")
 
 
 def SetAcceptableLatency(port_name, latency):
@@ -118,5 +118,5 @@ def GetLocalVPs():
     # VPManager::get_vp(). mpitest_get_local_vps ensures this is in
     # sync with the kernel.
 
-    n_vp = nestkernel.llapi_get_kernel_status()["total_num_virtual_procs"]
+    n_vp = nestkernel.llapi_get_kernel_status("total_num_virtual_procs")
     return range(Rank(), n_vp, NumProcesses())

@@ -153,10 +153,8 @@ Stopwatch< detailed_timer, threaded_timer >::print( const std::string& msg,
 }
 
 template < StopwatchGranularity detailed_timer, StopwatchParallelism threaded_timer >
-void
-Stopwatch< detailed_timer, threaded_timer >::get_status( Dictionary& d,
-  const std::string& walltime_name,
-  const std::string& cputime_name ) const
+any_type
+Stopwatch< detailed_timer, threaded_timer >::get_walltime_any() const
 {
   if constexpr ( enable_timer )
   {
@@ -168,20 +166,50 @@ Stopwatch< detailed_timer, threaded_timer >::get_status( Dictionary& d,
         walltime_timer_.end(),
         wall_times.begin(),
         []( const timers::StopwatchTimer< CLOCK_MONOTONIC >& timer ) { return timer.elapsed(); } );
-      d[ walltime_name ] = wall_times;
+      return wall_times;
+    }
+    else
+    {
+      return walltime_timer_.elapsed();
+    }
+  }
+  return {};
+}
 
+template < StopwatchGranularity detailed_timer, StopwatchParallelism threaded_timer >
+any_type
+Stopwatch< detailed_timer, threaded_timer >::get_cputime_any() const
+{
+  if constexpr ( enable_timer )
+  {
+    kernel().vp_manager.assert_single_threaded();
+    if constexpr ( use_timer_array )
+    {
       std::vector< double > cpu_times( cputime_timer_.size() );
       std::transform( cputime_timer_.begin(),
         cputime_timer_.end(),
         cpu_times.begin(),
         []( const timers::StopwatchTimer< CLOCK_THREAD_CPUTIME_ID >& timer ) { return timer.elapsed(); } );
-      d[ cputime_name ] = cpu_times;
+      return cpu_times;
     }
     else
     {
-      d[ walltime_name ] = walltime_timer_.elapsed();
-      d[ cputime_name ] = cputime_timer_.elapsed();
+      return cputime_timer_.elapsed();
     }
+  }
+  return {};
+}
+
+template < StopwatchGranularity detailed_timer, StopwatchParallelism threaded_timer >
+void
+Stopwatch< detailed_timer, threaded_timer >::get_status( Dictionary& d,
+  const std::string_view walltime_name,
+  const std::string_view cputime_name ) const
+{
+  if constexpr ( enable_timer )
+  {
+    d[ walltime_name ] = get_walltime_any();
+    d[ cputime_name ] = get_cputime_any();
   }
 }
 

@@ -137,18 +137,8 @@ SimulationManager::reset_timers_for_dynamics()
 }
 
 void
-SimulationManager::set_status( const Dictionary& d )
+SimulationManager::set_biological_time_( const Dictionary& d )
 {
-  // Create an instance of time converter here to capture the current
-  // representation of time objects: TICS_PER_MS and TICS_PER_STEP
-  // will be stored in time_converter.
-  // This object can then be used to convert times in steps
-  // (e.g. Connection::delay_) or tics to the new representation.
-  // We pass this object to ConnectionManager::calibrate to update
-  // all time objects in the connection system to the new representation.
-  // MH 08-04-14
-  TimeConverter time_converter;
-
   double time;
   if ( d.update_value( names::biological_time, time ) )
   {
@@ -161,7 +151,7 @@ SimulationManager::set_status( const Dictionary& d )
     {
       // reset only if time has passed
       LOG( VerbosityLevel::WARNING,
-        "SimulationManager::set_status",
+        "SimulationManager::set_biological_time_",
         "Simulation time reset to t=0.0. Resetting the simulation time is not "
         "fully supported in NEST at present. Some spikes may be lost, and "
         "stimulation devices may behave unexpectedly. PLEASE REVIEW YOUR "
@@ -174,8 +164,20 @@ SimulationManager::set_status( const Dictionary& d )
       kernel().event_delivery_manager.configure_spike_data_buffers();
     }
   }
+}
 
-  d.update_value( names::print_time, print_time_ );
+void
+SimulationManager::set_time_representation_( const Dictionary& d )
+{
+  // Create an instance of time converter here to capture the current
+  // representation of time objects: TICS_PER_MS and TICS_PER_STEP
+  // will be stored in time_converter.
+  // This object can then be used to convert times in steps
+  // (e.g. Connection::delay_) or tics to the new representation.
+  // We pass this object to ConnectionManager::calibrate to update
+  // all time objects in the connection system to the new representation.
+  // MH 08-04-14
+  TimeConverter time_converter;
 
   // tics_per_ms and resolution must come after local_num_thread /
   // total_num_threads because they might reset the network and the time
@@ -244,7 +246,7 @@ SimulationManager::set_status( const Dictionary& d )
             old_res,
             tics_per_ms,
             resd );
-        LOG( VerbosityLevel::INFO, "SimulationManager::set_status", msg );
+        LOG( VerbosityLevel::INFO, "SimulationManager::set_time_representation_", msg );
 
         // make sure that wfr communication interval is always greater or equal
         // to resolution if no wfr is used explicitly set wfr_comm_interval
@@ -276,7 +278,7 @@ SimulationManager::set_status( const Dictionary& d )
         kernel().model_manager.calibrate( time_converter );
 
         std::string msg = String::compose( "Temporal resolution changed from %1 to %2 ms.", old_res, resd );
-        LOG( VerbosityLevel::INFO, "SimulationManager::set_status", msg );
+        LOG( VerbosityLevel::INFO, "SimulationManager::set_time_representation_", msg );
 
         // make sure that wfr communication interval is always greater or equal
         // to resolution if no wfr is used explicitly set wfr_comm_interval
@@ -292,7 +294,11 @@ SimulationManager::set_status( const Dictionary& d )
       throw KernelException( "Change of tics_per_ms requires simultaneous specification of resolution." );
     }
   }
+}
 
+void
+SimulationManager::set_use_wfr_( const Dictionary& d )
+{
   // The decision whether the waveform relaxation is used
   // must be set before nodes are created.
   // Important: wfr_comm_interval_ may change depending on use_wfr_
@@ -302,7 +308,7 @@ SimulationManager::set_status( const Dictionary& d )
     if ( kernel().node_manager.size() > 0 )
     {
       LOG( VerbosityLevel::ERROR,
-        "SimulationManager::set_status",
+        "SimulationManager::set_use_wfr_",
         "Cannot enable/disable usage of waveform relaxation after nodes have "
         "been created. Please call ResetKernel first." );
       throw KernelException();
@@ -318,7 +324,11 @@ SimulationManager::set_status( const Dictionary& d )
       }
     }
   }
+}
 
+void
+SimulationManager::set_wfr_comm_interval_( const Dictionary& d )
+{
   // wfr_comm_interval_ can only be changed if use_wfr_ is true and before
   // connections are created. If use_wfr_ is false wfr_comm_interval_ is set to
   // the resolution whenever the resolution changes.
@@ -328,7 +338,7 @@ SimulationManager::set_status( const Dictionary& d )
     if ( not use_wfr_ )
     {
       LOG( VerbosityLevel::ERROR,
-        "SimulationManager::set_status",
+        "SimulationManager::set_wfr_comm_interval_",
         "Cannot set waveform communication interval when usage of waveform "
         "relaxation is disabled. Set use_wfr to true first." );
       throw KernelException();
@@ -336,7 +346,7 @@ SimulationManager::set_status( const Dictionary& d )
     else if ( kernel().connection_manager.get_num_connections() != 0 )
     {
       LOG( VerbosityLevel::ERROR,
-        "SimulationManager::set_status",
+        "SimulationManager::set_wfr_comm_interval_",
         "Cannot change waveform communication interval after connections have "
         "been created. Please call ResetKernel first." );
       throw KernelException();
@@ -344,7 +354,7 @@ SimulationManager::set_status( const Dictionary& d )
     else if ( wfr_interval < Time::get_resolution().get_ms() )
     {
       LOG( VerbosityLevel::ERROR,
-        "SimulationManager::set_status",
+        "SimulationManager::set_wfr_comm_interval_",
         "Communication interval of the waveform relaxation must be greater or "
         "equal to the resolution of the simulation." );
       throw KernelException();
@@ -352,19 +362,23 @@ SimulationManager::set_status( const Dictionary& d )
     else
     {
       LOG( VerbosityLevel::INFO,
-        "SimulationManager::set_status",
+        "SimulationManager::set_wfr_comm_interval_",
         "Waveform communication interval changed successfully. " );
       wfr_comm_interval_ = wfr_interval;
     }
   }
+}
 
+void
+SimulationManager::set_wfr_tol_( const Dictionary& d )
+{
   // set the convergence tolerance for the waveform relaxation method
   double tol;
   if ( d.update_value( names::wfr_tol, tol ) )
   {
     if ( tol < 0.0 )
     {
-      LOG( VerbosityLevel::ERROR, "SimulationManager::set_status", "Tolerance must be zero or positive" );
+      LOG( VerbosityLevel::ERROR, "SimulationManager::set_wfr_tol_", "Tolerance must be zero or positive" );
       throw KernelException();
     }
     else
@@ -372,7 +386,11 @@ SimulationManager::set_status( const Dictionary& d )
       wfr_tol_ = tol;
     }
   }
+}
 
+void
+SimulationManager::set_wfr_max_iterations_( const Dictionary& d )
+{
   // set the maximal number of iterations for the waveform relaxation method
   long max_iter;
   if ( d.update_value( names::wfr_max_iterations, max_iter ) )
@@ -380,7 +398,7 @@ SimulationManager::set_status( const Dictionary& d )
     if ( max_iter <= 0 )
     {
       LOG( VerbosityLevel::ERROR,
-        "SimulationManager::set_status",
+        "SimulationManager::set_wfr_max_iterations_",
         "Maximal number of iterations  for the waveform relaxation must be "
         "positive. To disable waveform relaxation set use_wfr instead." );
       throw KernelException();
@@ -390,14 +408,20 @@ SimulationManager::set_status( const Dictionary& d )
       wfr_max_iterations_ = max_iter;
     }
   }
+}
 
+void
+SimulationManager::set_wfr_interpolation_order_( const Dictionary& d )
+{
   // set the interpolation order for the waveform relaxation method
   long interp_order;
   if ( d.update_value( names::wfr_interpolation_order, interp_order ) )
   {
     if ( ( interp_order < 0 ) or ( interp_order == 2 ) or ( interp_order > 3 ) )
     {
-      LOG( VerbosityLevel::ERROR, "SimulationManager::set_status", "Interpolation order must be 0, 1, or 3." );
+      LOG( VerbosityLevel::ERROR,
+        "SimulationManager::set_wfr_interpolation_order_",
+        "Interpolation order must be 0, 1, or 3." );
       throw KernelException();
     }
     else
@@ -405,104 +429,117 @@ SimulationManager::set_status( const Dictionary& d )
       wfr_interpolation_order_ = interp_order;
     }
   }
+}
 
+void
+SimulationManager::set_update_time_limit_( const Dictionary& d )
+{
   // update time limit
   double t_new = 0.0;
   if ( d.update_value( names::update_time_limit, t_new ) )
   {
     if ( t_new <= 0 )
     {
-      LOG( VerbosityLevel::ERROR, "SimulationManager::set_status", "update_time_limit > 0 required." );
+      LOG( VerbosityLevel::ERROR, "SimulationManager::set_update_time_limit_", "update_time_limit > 0 required." );
       throw KernelException();
     }
 
     update_time_limit_ = t_new;
   }
+}
 
-  // eprop update interval
+void
+SimulationManager::set_eprop_update_interval_( const Dictionary& d )
+{
   double eprop_update_interval_new = 0.0;
   if ( d.update_value( names::eprop_update_interval, eprop_update_interval_new ) )
   {
     if ( eprop_update_interval_new <= 0 )
     {
-      LOG( VerbosityLevel::ERROR, "SimulationManager::set_status", "eprop_update_interval > 0 required." );
+      LOG(
+        VerbosityLevel::ERROR, "SimulationManager::set_eprop_update_interval_", "eprop_update_interval > 0 required." );
       throw KernelException();
     }
 
     eprop_update_interval_ = eprop_update_interval_new;
   }
+}
 
-  // eprop learning window
+void
+SimulationManager::set_eprop_learning_window_( const Dictionary& d )
+{
   double eprop_learning_window_new = 0.0;
   if ( d.update_value( names::eprop_learning_window, eprop_learning_window_new ) )
   {
     if ( eprop_learning_window_new <= 0 )
     {
-      LOG( VerbosityLevel::ERROR, "SimulationManager::set_status", "eprop_learning_window > 0 required." );
+      LOG(
+        VerbosityLevel::ERROR, "SimulationManager::set_eprop_learning_window_", "eprop_learning_window > 0 required." );
       throw KernelException();
     }
     if ( eprop_learning_window_new > eprop_update_interval_ )
     {
       LOG( VerbosityLevel::ERROR,
-        "SimulationManager::set_status",
+        "SimulationManager::set_eprop_learning_window_",
         "eprop_learning_window <= eprop_update_interval required." );
       throw KernelException();
     }
 
     eprop_learning_window_ = eprop_learning_window_new;
   }
-
-  d.update_value( names::eprop_reset_neurons_on_update, eprop_reset_neurons_on_update_ );
 }
 
-void
-SimulationManager::get_status( Dictionary& d )
+double
+SimulationManager::get_ms_per_tic_() const
 {
-  d[ names::ms_per_tic ] = Time::get_ms_per_tic();
-  d[ names::tics_per_ms ] = Time::get_tics_per_ms();
-  d[ names::tics_per_step ] =
-    static_cast< long >( Time::get_tics_per_step() );  // casting to avoid extra checks of any types
-  d[ names::resolution ] = Time::get_resolution().get_ms();
+  return Time::get_ms_per_tic();
+}
 
-  d[ names::T_min ] = Time::min().get_ms();
-  d[ names::T_max ] = Time::max().get_ms();
+tic_t
+SimulationManager::get_tics_per_ms_() const
+{
+  return Time::get_tics_per_ms();
+}
 
-  d[ names::biological_time ] = get_time().get_ms();
-  d[ names::to_do ] = static_cast< long >( to_do_ );  // casting to avoid extra checks of any types
-  d[ names::print_time ] = print_time_;
+long
+SimulationManager::get_tics_per_step_() const
+{
+  return static_cast< long >( Time::get_tics_per_step() );
+}
 
-  d[ names::prepared ] = prepared_;
+double
+SimulationManager::get_resolution_ms_() const
+{
+  return Time::get_resolution().get_ms();
+}
 
-  d[ names::use_wfr ] = use_wfr_;
-  d[ names::wfr_comm_interval ] = wfr_comm_interval_;
-  d[ names::wfr_tol ] = wfr_tol_;
-  d[ names::wfr_max_iterations ] = wfr_max_iterations_;
-  d[ names::wfr_interpolation_order ] = static_cast< long >( wfr_interpolation_order_ );
+double
+SimulationManager::get_t_min_ms_() const
+{
+  return Time::min().get_ms();
+}
 
-  d[ names::update_time_limit ] = update_time_limit_;
-  d[ names::min_update_time ] = min_update_time_;
-  d[ names::max_update_time ] = max_update_time_;
+double
+SimulationManager::get_t_max_ms_() const
+{
+  return Time::max().get_ms();
+}
 
-  sw_simulate_.get_status( d, names::time_simulate, names::time_simulate_cpu );
-  sw_communicate_prepare_.get_status( d, names::time_communicate_prepare, names::time_communicate_prepare_cpu );
-  sw_gather_spike_data_.get_status( d, names::time_gather_spike_data, names::time_gather_spike_data_cpu );
-  sw_gather_secondary_data_.get_status( d, names::time_gather_secondary_data, names::time_gather_secondary_data_cpu );
-  sw_update_.get_status( d, names::time_update, names::time_update_cpu );
-  sw_gather_target_data_.get_status( d, names::time_gather_target_data, names::time_gather_target_data_cpu );
-  sw_deliver_spike_data_.get_status( d, names::time_deliver_spike_data, names::time_deliver_spike_data_cpu );
-  sw_deliver_secondary_data_.get_status(
-    d, names::time_deliver_secondary_data, names::time_deliver_secondary_data_cpu );
-
-  d[ names::eprop_update_interval ] = eprop_update_interval_;
-  d[ names::eprop_learning_window ] = eprop_learning_window_;
-  d[ names::eprop_reset_neurons_on_update ] = eprop_reset_neurons_on_update_;
+double
+SimulationManager::get_biological_time_ms_() const
+{
+  return get_time().get_ms();
+}
 
 #ifdef CYCLE_TIMERS
+Dictionary
+SimulationManager::get_cycle_time_log_() const
+{
   Dictionary log_events;
   cycle_time_log_.to_dict( log_events );
-  d[ names::cycle_time_log ] = log_events;
-#endif
+  return log_events;
 }
+#endif
 
 void
 SimulationManager::prepare()

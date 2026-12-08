@@ -26,10 +26,12 @@
 // C++ includes:
 #include <set>
 #include <string>
+#include <vector>
 
-// Includes from libnestutil:
+// Includes from nestkernel:
+#include "kernel_status.h"
 #include "manager_interface.h"
-
+#include "nest_names.h"
 #include "recording_backend.h"
 #include "stimulation_backend.h"
 
@@ -54,8 +56,16 @@ public:
 
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const Dictionary& ) override;
-  void get_status( Dictionary& ) override;
+
+  static constexpr auto
+  status_entries()
+  {
+    return concat( status_pair< &IOManager::data_path_, &IOManager::data_prefix_, &IOManager::set_data_path_prefix_ >(
+                     names::data_path, names::data_prefix ),
+      status_entry< &IOManager::overwrite_files_ >( names::overwrite_files, StatusAccess::ReadWrite ),
+      status_entry< &IOManager::get_recording_backends_ >( names::recording_backends ),
+      status_entry< &IOManager::get_stimulation_backends_ >( names::stimulation_backends ) );
+  }
 
   void set_recording_backend_status( std::string, const Dictionary& );
   Dictionary get_recording_backend_status( std::string );
@@ -154,6 +164,9 @@ private:
   //! Delete and remove all backends except those named in keep.
   template < typename BackendT >
   void remove_backends_( std::map< std::string, BackendT* >& backends, const std::set< std::string >& keep );
+
+  std::vector< std::string > get_recording_backends_() const;
+  std::vector< std::string > get_stimulation_backends_() const;
 
   std::string data_path_;    //!< Path for all files written by devices
   std::string data_prefix_;  //!< Prefix for all files written by devices

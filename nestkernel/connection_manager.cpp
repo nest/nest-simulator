@@ -190,27 +190,29 @@ ConnectionManager::finalize( const bool adjust_number_of_threads_or_rng_only )
 }
 
 void
-ConnectionManager::set_status( const Dictionary& d )
+ConnectionManager::set_delay_extrema_( const Dictionary& d )
 {
   for ( size_t i = 0; i < delay_checkers_.size(); ++i )
   {
     delay_checkers_[ i ].set_status( d );
   }
 
+  // Need to update the saved values if we have changed the delay bounds.
+  if ( d.known( names::min_delay ) or d.known( names::max_delay ) )
+  {
+    update_delay_extrema_();
+  }
+}
+
+void
+ConnectionManager::set_keep_source_table_( const Dictionary& d )
+{
   d.update_value( names::keep_source_table, keep_source_table_ );
   if ( not keep_source_table_ and kernel().sp_manager.is_structural_plasticity_enabled() )
   {
     throw KernelException(
       "If structural plasticity is enabled, keep_source_table can not be set "
       "to false." );
-  }
-
-  d.update_value( names::use_compressed_spikes, use_compressed_spikes_ );
-
-  //  Need to update the saved values if we have changed the delay bounds.
-  if ( d.known( names::min_delay ) or d.known( names::max_delay ) )
-  {
-    update_delay_extrema_( true );
   }
 }
 
@@ -220,29 +222,40 @@ ConnectionManager::get_delay_checker()
   return delay_checkers_[ kernel().vp_manager.get_thread_id() ];
 }
 
-void
-ConnectionManager::get_status( Dictionary& dict )
+double
+ConnectionManager::get_min_delay_ms_() const
 {
-  update_delay_extrema_();
-  dict[ names::min_delay ] = Time( Time::step( min_delay_ ) ).get_ms();
-  dict[ names::max_delay ] = Time( Time::step( max_delay_ ) ).get_ms();
+  return Time( Time::step( min_delay_ ) ).get_ms();
+}
 
-  const size_t n = get_num_connections();
-  dict[ names::num_connections ] = static_cast< long >( n );
-  dict[ names::keep_source_table ] = keep_source_table_;
-  dict[ names::use_compressed_spikes ] = use_compressed_spikes_;
+double
+ConnectionManager::get_max_delay_ms_() const
+{
+  return Time( Time::step( max_delay_ ) ).get_ms();
+}
 
-  dict[ names::num_corrections ] =
-    static_cast< long >( std::accumulate( num_corrections_.begin(), num_corrections_.end(), size_t( 0 ) ) );
+long
+ConnectionManager::get_num_connections_long_() const
+{
+  return static_cast< long >( get_num_connections() );
+}
 
-  sw_construction_connect.get_status( dict, names::time_construction_connect, names::time_construction_connect_cpu );
+long
+ConnectionManager::get_num_corrections_() const
+{
+  return static_cast< long >( std::accumulate( num_corrections_.begin(), num_corrections_.end(), size_t( 0 ) ) );
+}
 
+std::vector< std::string >
+ConnectionManager::get_connection_rules_() const
+{
   std::vector< std::string > connection_rules;
+  connection_rules.reserve( connruledict_.size() );
   for ( auto const& element : connruledict_ )
   {
     connection_rules.push_back( element.first );
   }
-  dict[ names::connection_rules ] = connection_rules;
+  return connection_rules;
 }
 
 Dictionary
@@ -496,7 +509,7 @@ ConnectionManager::connect( NodeCollectionPTR sources,
 }
 
 void
-ConnectionManager::update_delay_extrema_( const bool communicate_anew )
+ConnectionManager::update_delay_extrema_( const bool communicate_anew, const bool local_only )
 {
   if ( kernel().simulation_manager.has_been_simulated() )
   {
@@ -505,30 +518,29 @@ ConnectionManager::update_delay_extrema_( const bool communicate_anew )
     return;
   }
 
+  if ( get_user_set_delay_extrema() )
+  {
+    // If the user explicitly set min/max_delay, this happened on all MPI ranks,
+    // so all ranks are up to date already. Also, once the user has set min/max_delay
+    // explicitly, Connect() and SPBuilders cannot induce new extrema.
+    min_delay_ = get_min_delay_time_().get_steps();
+    max_delay_ = get_max_delay_time_().get_steps();
+    return;
+  }
+
+  const bool multi_process = kernel().mpi_manager.get_num_processes() > 1;
+
   // Keep the communicated values; recomputing them from the local delay checkers would give rank-dependent extrema.
-  if ( delay_extrema_communicated_ and not communicate_anew and kernel().mpi_manager.get_num_processes() > 1 )
+  if ( delay_extrema_communicated_ and not communicate_anew and multi_process )
   {
     return;
   }
 
-  min_delay_ = get_min_delay_time_().get_steps();
-  max_delay_ = get_max_delay_time_().get_steps();
+  // If no min/max_delay is set explicitly, the default delay used by the SPBuilders must be respected.
+  min_delay_ = std::min( get_min_delay_time_().get_steps(), kernel().sp_manager.builder_min_delay() );
+  max_delay_ = std::max( get_max_delay_time_().get_steps(), kernel().sp_manager.builder_max_delay() );
 
-  if ( not get_user_set_delay_extrema() )
-  {
-    // If no min/max_delay is set explicitly, then the default delay used by the
-    // SPBuilders have to be respected for min/max_delay.
-    min_delay_ = std::min( min_delay_, kernel().sp_manager.builder_min_delay() );
-    max_delay_ = std::max( max_delay_, kernel().sp_manager.builder_max_delay() );
-  }
-
-  // If the user explicitly set min/max_delay, this happened on all MPI ranks,
-  // so all ranks are up to date already. Also, once the user has set min/max_delay
-  // explicitly, Connect() cannot induce new extrema. Thus, we only need to communicate
-  // with other ranks if the user has not set the extrema and connections may have
-  // been created.
-  if ( not kernel().connection_manager.get_user_set_delay_extrema()
-    and kernel().connection_manager.connections_have_changed() and kernel().mpi_manager.get_num_processes() > 1 )
+  if ( not local_only and multi_process and ( communicate_anew or connections_have_changed_ ) )
   {
     std::vector< long > min_delays( kernel().mpi_manager.get_num_processes() );
     min_delays[ kernel().mpi_manager.get_rank() ] = min_delay_;

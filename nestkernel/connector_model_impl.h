@@ -249,7 +249,7 @@ GenericConnectorModel< ConnectionT >::add_connection( Node& src,
     {
       if ( not numerics::is_nan( delay ) )
       {
-        throw BadProperty( "Setting the total transmission delay via the parameter '" + names::delay
+        throw BadProperty( "Setting the total transmission delay via the parameter '" + std::string( names::delay )
           + "' is not allowed for synapse types which use both dendritic and axonal delays, because of ambiguity." );
       }
 
@@ -257,7 +257,7 @@ GenericConnectorModel< ConnectionT >::add_connection( Node& src,
       {
         if ( p.known( names::delay ) )
         {
-          throw BadProperty( "Setting the total transmission delay via the parameter '" + names::delay
+          throw BadProperty( "Setting the total transmission delay via the parameter '" + std::string( names::delay )
             + "' is not allowed for synapse types which use both dendritic and axonal delays, because of ambiguity." );
         }
 

@@ -1207,7 +1207,7 @@ Node::is_proxy() const
 inline std::string
 Node::get_element_type() const
 {
-  return names::neuron;
+  return std::string( names::neuron );
 }
 
 inline size_t

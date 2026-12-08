@@ -25,8 +25,10 @@
 
 // C++ includes:
 #include <cassert>
+#include <functional>
 #include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 
 // Includes from nestkernel:
@@ -57,9 +59,9 @@ namespace nest
  * @ingroup Devices
  */
 template < typename HostNode >
-class RecordablesMap : public std::map< std::string, double ( HostNode::* )() const >
+class RecordablesMap : public std::map< std::string, double ( HostNode::* )() const, std::less<> >
 {
-  typedef std::map< std::string, double ( HostNode::* )() const > Base_;
+  typedef std::map< std::string, double ( HostNode::* )() const, std::less<> > Base_;
 
 public:
   virtual ~RecordablesMap()
@@ -103,9 +105,9 @@ public:
 private:
   //! Insertion functions to be used in create(), adds entry to map and list
   void
-  insert_( const std::string& n, const DataAccessFct f )
+  insert_( const std::string_view n, const DataAccessFct f )
   {
-    Base_::insert( std::make_pair( n, f ) );
+    Base_::emplace( std::string( n ), f );
 
     // Line below leads to seg-fault if nest is quit right after start,
     // see comment on get_list()
@@ -166,9 +168,9 @@ public:
  * @ingroup Devices
  */
 template < typename HostNode >
-class DynamicRecordablesMap : public std::map< std::string, const DataAccessFunctor< HostNode > >
+class DynamicRecordablesMap : public std::map< std::string, const DataAccessFunctor< HostNode >, std::less<> >
 {
-  typedef std::map< std::string, const DataAccessFunctor< HostNode > > Base_;
+  typedef std::map< std::string, const DataAccessFunctor< HostNode >, std::less<> > Base_;
 
 public:
   virtual ~DynamicRecordablesMap()
@@ -208,21 +210,21 @@ public:
 
   //! Insertion functions to be used in create(), adds entry to map and list
   void
-  insert( const std::string& n, const DataAccessFct& f )
+  insert( const std::string_view n, const DataAccessFct& f )
   {
-    Base_::insert( std::make_pair( n, f ) );
+    Base_::emplace( std::string( n ), f );
   }
 
   //! Erase functions to be used when setting state, removes entry from map and
   //! list
   void
-  erase( const std::string& n )
+  erase( const std::string_view n )
   {
     typename DynamicRecordablesMap< HostNode >::iterator it = this->find( n );
     // If the string is not in the map, throw an error
     if ( it == this->end() )
     {
-      throw KeyError( n, "DynamicRecordablesMap", "erase" );
+      throw KeyError( std::string( n ), "DynamicRecordablesMap", "erase" );
     }
 
     Base_::erase( it );

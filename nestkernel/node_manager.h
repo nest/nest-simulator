@@ -27,11 +27,13 @@
 #include <vector>
 
 // Includes from libnestutil:
-#include "manager_interface.h"
 #include "stopwatch.h"
 
 // Includes from nestkernel:
 #include "conn_builder.h"
+#include "kernel_status.h"
+#include "manager_interface.h"
+#include "nest_names.h"
 #include "nest_types.h"
 #include "node_collection.h"
 #include "sparse_node_array.h"
@@ -51,8 +53,14 @@ public:
 
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const Dictionary& ) override;
-  void get_status( Dictionary& ) override;
+
+  static constexpr auto
+  status_entries()
+  {
+    return concat( status_entry< &NodeManager::size >( names::network_size ),
+      stopwatch_entries< &NodeManager::sw_construction_create_ >(
+        names::time_construction_create, names::time_construction_create_cpu ) );
+  }
 
   /**
    * Get properties of a node.

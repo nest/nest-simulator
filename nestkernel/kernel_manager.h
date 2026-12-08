@@ -23,6 +23,11 @@
 #ifndef KERNEL_MANAGER_H
 #define KERNEL_MANAGER_H
 
+// C++ includes:
+#include <fstream>
+#include <string_view>
+#include <vector>
+
 // Includes from libnestutil
 #include "config.h"
 
@@ -30,12 +35,14 @@
 #include "connection_manager.h"
 #include "event_delivery_manager.h"
 #include "io_manager.h"
+#include "kernel_status.h"
 #include "logging_manager.h"
 #include "model_manager.h"
 #include "modelrange_manager.h"
 #include "module_manager.h"
 #include "mpi_manager.h"
 #include "music_manager.h"
+#include "nest_names.h"
 #include "node_manager.h"
 #include "random_manager.h"
 #include "simulation_manager.h"
@@ -43,7 +50,6 @@
 #include "vp_manager.h"
 
 #include "compose.hpp"
-#include <fstream>
 
 /**
  * Wrap debugging output code for easy enabling/disabling via -Dwith-full-logging=ON/OFF.
@@ -157,7 +163,7 @@ private:
   KernelManager( KernelManager const& );   // do not implement
   void operator=( KernelManager const& );  // do not implement
 
-  Dictionary get_build_info_();
+  Dictionary get_build_info_() const;
 
 public:
   /**
@@ -204,7 +210,22 @@ public:
   void change_number_of_threads( size_t new_num_threads );
 
   void set_status( const Dictionary& );
-  void get_status( Dictionary& );
+  void get_status( Dictionary&, const bool local_only = false );
+  any_type get_status( const std::string_view key, const bool local_only = false );
+  std::vector< any_type > get_status( const std::vector< std::string_view >& keys, const bool local_only = false );
+
+  static constexpr auto
+  status_entries()
+  {
+    return concat( status_entry< &KernelManager::get_build_info_ >( names::build_info ),
+      status_entry< &KernelManager::get_memory_size_ >( names::memory_size ),
+      stopwatch_entries< &KernelManager::sw_omp_synchronization_construction_ >(
+        names::time_omp_synchronization_construction, names::time_omp_synchronization_construction_cpu ),
+      stopwatch_entries< &KernelManager::sw_omp_synchronization_simulation_ >(
+        names::time_omp_synchronization_simulation, names::time_omp_synchronization_simulation_cpu ),
+      stopwatch_entries< &KernelManager::sw_mpi_synchronization_ >(
+        names::time_mpi_synchronization, names::time_mpi_synchronization_cpu ) );
+  }
 
   void prepare();
   void cleanup();
@@ -266,6 +287,7 @@ public:
   }
 
 private:
+  long get_memory_size_() const;
   size_t get_memsize_linux_() const;   //!< return VmSize in kB
   size_t get_memsize_darwin_() const;  //!< return resident_size in kB
 

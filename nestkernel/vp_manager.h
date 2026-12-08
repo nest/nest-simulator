@@ -27,6 +27,8 @@
 #include "manager_interface.h"
 
 // Includes from nestkernel:
+#include "kernel_status.h"
+#include "nest_names.h"
 #include "nest_types.h"
 
 
@@ -57,8 +59,13 @@ public:
   void initialize( const bool ) override;
   void finalize( const bool ) override;
 
-  virtual void set_status( const Dictionary& ) override;
-  virtual void get_status( Dictionary& ) override;
+  static constexpr auto
+  status_entries()
+  {
+    return status_pair< &VPManager::get_num_threads,
+      &VPManager::get_num_virtual_processes_,
+      &VPManager::set_num_threads_or_vps_ >( names::local_num_threads, names::total_num_virtual_procs );
+  }
 
   /**
    * Gets ID of local thread.
@@ -168,6 +175,9 @@ public:
   AssignedRanks get_assigned_ranks( const size_t tid );
 
 private:
+  size_t get_num_virtual_processes_() const;
+  void set_num_threads_or_vps_( const Dictionary& );
+
   const bool force_singlethreading_;
   size_t n_threads_;  //!< Number of threads per process.
 };

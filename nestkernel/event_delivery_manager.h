@@ -29,13 +29,15 @@
 #include <vector>
 
 // Includes from libnestutil:
-#include "manager_interface.h"
 #include "stopwatch.h"
 
 // Includes from nestkernel:
 #include "buffer_resize_log.h"
 #include "event.h"
+#include "kernel_status.h"
+#include "manager_interface.h"
 #include "mpi_manager.h"  // OffGridSpike
+#include "nest_names.h"
 #include "nest_time.h"
 #include "nest_types.h"
 #include "node.h"
@@ -63,8 +65,27 @@ public:
 
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const Dictionary& ) override;
-  void get_status( Dictionary& ) override;
+
+  static constexpr auto
+  status_entries()
+  {
+    return concat(
+      status_entry< &EventDeliveryManager::off_grid_spiking_ >( names::off_grid_spiking, StatusAccess::ReadWrite ),
+      status_entry< &EventDeliveryManager::get_local_spike_counter_ >( names::local_spike_counter ),
+      status_entry< &EventDeliveryManager::send_recv_buffer_shrink_limit_,
+        &EventDeliveryManager::set_spike_buffer_shrink_limit_ >( names::spike_buffer_shrink_limit ),
+      status_entry< &EventDeliveryManager::send_recv_buffer_shrink_spare_,
+        &EventDeliveryManager::set_spike_buffer_shrink_spare_ >( names::spike_buffer_shrink_spare ),
+      status_entry< &EventDeliveryManager::send_recv_buffer_grow_extra_,
+        &EventDeliveryManager::set_spike_buffer_grow_extra_ >( names::spike_buffer_grow_extra ),
+      status_entry< &EventDeliveryManager::get_spike_buffer_resize_log_ >( names::spike_buffer_resize_log ),
+      stopwatch_entries< &EventDeliveryManager::sw_collocate_spike_data_ >(
+        names::time_collocate_spike_data, names::time_collocate_spike_data_cpu ),
+      stopwatch_entries< &EventDeliveryManager::sw_communicate_spike_data_ >(
+        names::time_communicate_spike_data, names::time_communicate_spike_data_cpu ),
+      stopwatch_entries< &EventDeliveryManager::sw_communicate_target_data_ >(
+        names::time_communicate_target_data, names::time_communicate_target_data_cpu ) );
+  }
 
   /**
    * Standard routine for sending events.
@@ -461,6 +482,12 @@ private:
 
   //! whether size of MPI buffer for communication of connections was changed
   bool buffer_size_target_data_has_changed_;
+
+  long get_local_spike_counter_() const;
+  Dictionary get_spike_buffer_resize_log_() const;
+  void set_spike_buffer_shrink_limit_( const Dictionary& );
+  void set_spike_buffer_shrink_spare_( const Dictionary& );
+  void set_spike_buffer_grow_extra_( const Dictionary& );
 
   /**
    * Largest number of spikes sent from any rank to any other rank in last spike exchange round.

@@ -29,9 +29,12 @@
 // C++ includes:
 #include <map>
 #include <string>
+#include <vector>
 
 // Includes from nestkernel:
+#include "kernel_status.h"
 #include "manager_interface.h"
+#include "nest_names.h"
 
 // DynamicLoaderModule defined only if libltdl is available
 #ifdef HAVE_LIBLTDL
@@ -55,12 +58,16 @@ public:
   //! To be called after change of number of threads to re-register components provided by modules
   void reinitialize_dynamic_modules();
 
-  void get_status( Dictionary& ) override;
-  void set_status( const Dictionary& ) override;
+  static constexpr auto
+  status_entries()
+  {
+    return status_entry< &ModuleManager::get_loaded_modules_ >( names::modules );
+  }
 
   void install( const std::string& name );
 
 private:
+  std::vector< std::string > get_loaded_modules_() const;
   struct ModuleMapEntry_
   {
     ModuleMapEntry_() = default;
@@ -108,13 +115,10 @@ public:
   {
   }
 
-  void
-  get_status( Dictionary& ) override
+  static constexpr auto
+  status_entries()
   {
-  }
-  void
-  set_status( const Dictionary& ) override
-  {
+    return std::array< ManagerStatusEntry< ModuleManager >, 0 > {};
   }
 
   void

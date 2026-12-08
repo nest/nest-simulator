@@ -210,14 +210,6 @@ IOManager::set_recording_backend_status( std::string recording_backend, const Di
   recording_backends_[ recording_backend ]->set_status( d );
 }
 
-void
-IOManager::set_status( const Dictionary& d )
-{
-  set_data_path_prefix_( d );
-
-  d.update_value( names::overwrite_files, overwrite_files_ );
-}
-
 Dictionary
 IOManager::get_recording_backend_status( std::string recording_backend )
 {
@@ -227,26 +219,28 @@ IOManager::get_recording_backend_status( std::string recording_backend )
   return status;
 }
 
-void
-IOManager::get_status( Dictionary& d )
+std::vector< std::string >
+IOManager::get_recording_backends_() const
 {
-  d[ names::data_path ] = data_path_;
-  d[ names::data_prefix ] = data_prefix_;
-  d[ names::overwrite_files ] = overwrite_files_;
-
   std::vector< std::string > recording_backends;
+  recording_backends.reserve( recording_backends_.size() );
   for ( const auto& it : recording_backends_ )
   {
     recording_backends.push_back( it.first );
   }
-  d[ names::recording_backends ] = recording_backends;
+  return recording_backends;
+}
 
+std::vector< std::string >
+IOManager::get_stimulation_backends_() const
+{
   std::vector< std::string > stimulation_backends;
+  stimulation_backends.reserve( stimulation_backends_.size() );
   for ( const auto& it : stimulation_backends_ )
   {
     stimulation_backends.push_back( it.first );
   }
-  d[ names::stimulation_backends ] = stimulation_backends;
+  return stimulation_backends;
 }
 
 void

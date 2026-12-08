@@ -54,29 +54,29 @@ operator<<( std::ostream& os, const std::vector< T >& vec )
 }
 
 any_type&
-Dictionary::operator[]( const std::string& key )
+Dictionary::operator[]( const std::string_view key )
 {
   return ( **this )[ key ];
 }
-any_type&
-Dictionary::operator[]( std::string&& key )
+void
+Dictionary::emplace_hint_end( const std::string_view key, any_type&& value )
 {
-  return ( **this )[ std::move( key ) ];
+  ( *this )->emplace_hint_end( key, std::move( value ) );
 }
 any_type&
-Dictionary::at( const std::string& key )
+Dictionary::at( const std::string_view key )
 {
   return ( *this )->at( key );
 }
 const any_type&
-Dictionary::at( const std::string& key ) const
+Dictionary::at( const std::string_view key ) const
 {
   return ( *this )->at( key );
 }
 
 template <>
 double
-dictionary_::cast_value_< double >( const any_type& value, const std::string& key ) const
+dictionary_::cast_value_< double >( const any_type& value, const std::string_view key ) const
 {
   return std::visit(
     [ &key, debug_name = get_typename( value ) ]( auto&& arg ) -> double
@@ -88,7 +88,8 @@ dictionary_::cast_value_< double >( const any_type& value, const std::string& ke
       }
       else
       {
-        const std::string msg = String::compose( "Failed to cast '%1' from %2 to type double.", key, debug_name );
+        const std::string msg =
+          String::compose( "Failed to cast '%1' from %2 to type double.", std::string( key ), debug_name );
         throw nest::TypeMismatch( msg );
       }
     },
@@ -97,7 +98,7 @@ dictionary_::cast_value_< double >( const any_type& value, const std::string& ke
 
 template <>
 std::vector< double >
-dictionary_::cast_value_< std::vector< double > >( const any_type& value, const std::string& key ) const
+dictionary_::cast_value_< std::vector< double > >( const any_type& value, const std::string_view key ) const
 {
   if ( std::holds_alternative< EmptyList >( value ) )
   {
@@ -120,8 +121,8 @@ dictionary_::cast_value_< std::vector< double > >( const any_type& value, const 
   }
   catch ( const std::bad_variant_access& )
   {
-    const std::string msg =
-      String::compose( "Failed to cast '%1' from %2 to type std::vector<double>", key, get_typename( value ) );
+    const std::string msg = String::compose(
+      "Failed to cast '%1' from %2 to type std::vector<double>", std::string( key ), get_typename( value ) );
     throw nest::TypeMismatch( msg );
   }
 }
@@ -129,7 +130,7 @@ dictionary_::cast_value_< std::vector< double > >( const any_type& value, const 
 
 template <>
 std::vector< std::string >
-dictionary_::cast_value_< std::vector< std::string > >( const any_type& value, const std::string& key ) const
+dictionary_::cast_value_< std::vector< std::string > >( const any_type& value, const std::string_view key ) const
 {
   if ( std::holds_alternative< EmptyList >( value ) )
   {
@@ -146,8 +147,8 @@ dictionary_::cast_value_< std::vector< std::string > >( const any_type& value, c
   }
   catch ( const std::bad_variant_access& )
   {
-    const std::string msg =
-      String::compose( "Failed to cast '%1' from %2 to type std::vector<string>", key, get_typename( value ) );
+    const std::string msg = String::compose(
+      "Failed to cast '%1' from %2 to type std::vector<string>", std::string( key ), get_typename( value ) );
     throw nest::TypeMismatch( msg );
   }
 }
@@ -318,43 +319,49 @@ dictionary_::register_access_( const DictEntry_& entry ) const
 }
 
 any_type&
-dictionary_::operator[]( const std::string& key )
+dictionary_::operator[]( const std::string_view key )
 {
-  auto& entry = maptype_::operator[]( key );
-  // op[] inserts entry if key was not known before, so we are sure entry exists
-  register_access_( entry );
-  return entry.item;
+  auto it = maptype_::find( key );
+  if ( it == end() )
+  {
+    it = maptype_::emplace( std::string( key ), DictEntry_() ).first;
+  }
+  register_access_( it->second );
+  return it->second.item;
+}
+
+void
+dictionary_::emplace_hint_end( const std::string_view key, any_type&& value )
+{
+  maptype_::emplace_hint( maptype_::end(), std::string( key ), DictEntry_( std::move( value ) ) );
 }
 
 any_type&
-dictionary_::operator[]( std::string&& key )
+dictionary_::at( const std::string_view key )
 {
-  auto& entry = maptype_::operator[]( std::move( key ) );
-  // op[] inserts entry if key was not known before, so we are sure entry exists
-  register_access_( entry );
-  return entry.item;
-}
-
-any_type&
-dictionary_::at( const std::string& key )
-{
-  auto& entry = maptype_::at( key );
-  // at() throws if key is not know, so we are sure entry exists
-  register_access_( entry );
-  return entry.item;
+  const auto it = maptype_::find( key );
+  if ( it == end() )
+  {
+    throw std::out_of_range( "dictionary_::at: key not found" );
+  }
+  register_access_( it->second );
+  return it->second.item;
 }
 
 const any_type&
-dictionary_::at( const std::string& key ) const
+dictionary_::at( const std::string_view key ) const
 {
-  const auto& entry = maptype_::at( key );
-  // at() throws if key is not know, so we are sure entry exists
-  register_access_( entry );
-  return entry.item;
+  const auto it = maptype_::find( key );
+  if ( it == end() )
+  {
+    throw std::out_of_range( "dictionary_::at: key not found" );
+  }
+  register_access_( it->second );
+  return it->second.item;
 }
 
 dictionary_::iterator
-dictionary_::find( const std::string& key )
+dictionary_::find( const std::string_view key )
 {
   const auto it = maptype_::find( key );
   if ( it != end() )
@@ -365,7 +372,7 @@ dictionary_::find( const std::string& key )
 }
 
 dictionary_::const_iterator
-dictionary_::find( const std::string& key ) const
+dictionary_::find( const std::string_view key ) const
 {
   const auto it = maptype_::find( key );
   if ( it != end() )

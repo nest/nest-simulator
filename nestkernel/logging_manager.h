@@ -33,7 +33,8 @@
 #include "manager_interface.h"
 
 
-// Inclused from nestkernel:
+// Includes from nestkernel:
+#include "kernel_status.h"
 #include "nest_names.h"
 
 namespace nest
@@ -49,8 +50,14 @@ public:
 
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const Dictionary& ) override;
-  void get_status( Dictionary& ) override;
+
+  static constexpr auto
+  status_entries()
+  {
+    return concat(
+      status_entry< &LoggingManager::dict_miss_is_error_ >( names::dict_miss_is_error, StatusAccess::ReadWrite ),
+      status_entry< &LoggingManager::logging_level_ >( names::verbosity, StatusAccess::ReadWrite ) );
+  }
 
   /**
    * Register a logging client.

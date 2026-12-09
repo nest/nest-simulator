@@ -282,6 +282,10 @@ EventStream::~EventStream()
 void
 EventStream::set_status( const Dictionary& params )
 {
+  if ( params.known( names::live ) )
+  {
+    throw BadProperty( "live is read-only: sources inside NEST (OpenEB) make a stream live." );
+  }
   std::lock_guard< std::mutex > lock( mtx_ );
 
   params.update_value( names::origin, origin_ );
@@ -310,7 +314,6 @@ EventStream::set_status( const Dictionary& params )
     }
     clock_tolerance_ = tmp;
   }
-  params.update_value( names::live, live_ );
   bool closed = false;
   if ( params.update_value( names::closed, closed ) and closed )
   {

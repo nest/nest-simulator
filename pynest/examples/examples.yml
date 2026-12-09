@@ -176,13 +176,6 @@ examples:
   models:
   - iaf_psc_exp
   - voltmeter
-- name: event_camera_neuromorphic_drivers
-  path: event_camera/event_camera_neuromorphic_drivers.py
-  models:
-  - event_stream_injector
-  - iaf_psc_exp
-  - spike_recorder
-  notes: Uses a connected event camera via neuromorphic-drivers if available, otherwise a synthetic camera
 - name: event_camera_openeb
   path: event_camera/event_camera_openeb.py
   models:
@@ -190,6 +183,13 @@ examples:
   - spike_recorder
   skip: all
   notes: Requires NEST built with OpenEB and an event camera or recording
+- name: event_camera_push
+  path: event_camera/event_camera_push.py
+  models:
+  - event_stream_injector
+  - iaf_psc_exp
+  - spike_recorder
+  notes: Uses a synthetic camera
 - name: gap_junctions_inhibitory_network
   path: gap_junctions_inhibitory_network.py
   models:

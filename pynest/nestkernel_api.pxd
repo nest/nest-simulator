@@ -191,14 +191,12 @@ cdef extern from "nest.h" namespace "nest":
     vector[Dictionary] get_connection_status(const deque[ConnectionID]&) except +custom_exception_handler
     void set_connection_status(const deque[ConnectionID]&, const Dictionary&) except +custom_exception_handler
     void set_connection_status(const deque[ConnectionID]&, const vector[Dictionary]&) except +custom_exception_handler
-    # nogil: called without the GIL while event streams exist, see llapi_simulate()
-    void simulate( const double& t ) except +custom_exception_handler nogil
+    void simulate( const double& t ) except +custom_exception_handler
     void prepare() except +custom_exception_handler
-    void run( const double& t ) except +custom_exception_handler nogil
+    void run( const double& t ) except +custom_exception_handler
     void cleanup() except +custom_exception_handler
     void synchronize() except +custom_exception_handler
     long create_event_stream( const Dictionary& params ) except +custom_exception_handler
-    cbool has_event_streams() except +custom_exception_handler
     void push_event_stream_events( long stream_id, const uint64_t* t, const uint16_t* x, const uint16_t* y, const uint8_t* on, size_t n, int64_t clock ) except +custom_exception_handler nogil
     void set_event_stream_status( long stream_id, const Dictionary& params ) except +custom_exception_handler
     Dictionary get_event_stream_status( long stream_id ) except +custom_exception_handler

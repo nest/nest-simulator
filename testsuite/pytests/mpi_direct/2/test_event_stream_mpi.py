@@ -25,8 +25,6 @@ Event streams with MPI: events pushed on one process reach the pixel nodes on al
 Run with ``mpirun -np 2 pytest test_event_stream_mpi.py``.
 """
 
-import threading
-import time
 import warnings
 
 import nest
@@ -91,26 +89,17 @@ def test_events_pushed_on_one_process_reach_all(threads):
 
 
 @pytest.mark.skipif_missing_mpi
-def test_live_producer_on_one_process():
-    """Only rank 0 has a live producer; rank 1 follows through the collective exchange."""
+def test_chunks_pushed_between_runs_on_one_process():
+    """Only rank 0 pushes, one chunk before each run; rank 1 follows through the collective exchange."""
     on, off, sr, stream = build(1)
     t, x, y, polarity = events()
 
-    def producer():
-        for start in range(0, 20_000, 1000):  # 20 packets of 1 ms camera time
-            time.sleep(0.005)
-            sel = (t >= start) & (t < start + 1000)
-            stream.push(t=t[sel], x=x[sel], y=y[sel], on=polarity[sel], clock=start + 1000)
-        stream.close()
-
-    thread = None
-    if nest.Rank() == 0:
-        stream.set(live=True)
-        thread = threading.Thread(target=producer)
-        thread.start()
-    nest.Simulate(25.0)
-    if thread is not None:
-        thread.join()
+    with nest.RunManager():
+        for start in range(0, 20_000, 1000):  # 20 chunks of 1 ms camera time
+            if nest.Rank() == 0:
+                sel = (t > start) & (t <= start + 1000)
+                stream.push(t=t[sel], x=x[sel], y=y[sel], on=polarity[sel], clock=start + 1000)
+            nest.Run(1.0)
 
     senders, times = recorded(sr)
     exp_senders, exp_times = expected_local(on, off, t, x, y, polarity)

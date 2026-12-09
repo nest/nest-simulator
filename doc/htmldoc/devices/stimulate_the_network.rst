@@ -48,9 +48,8 @@ of available stimulation backends:
 Event-based cameras
 -------------------
 
-The ``event_stream`` backend feeds event-camera input into ``event_stream_injector`` nodes while the
-simulation runs. Before each update step, the events of that step go to the nodes of their pixels; a
-live stream holds the simulation back until the camera has delivered them. Cameras can be read from
-Python, e.g. with `neuromorphic-drivers <https://github.com/neuromorphicsystems/neuromorphic-drivers>`_
-via ``nest.NeuromorphicDriversFeeder``, or by NEST itself through OpenEB (``-Dwith-openeb``). See
+The ``event_stream`` backend feeds event-camera input into ``event_stream_injector`` nodes. Before each
+update step, the events of that step go to the nodes of their pixels; a live camera holds the
+simulation back until it has delivered them. NEST reads cameras and recordings itself through OpenEB
+(``-Dwith-openeb``); events can also be pushed from Python between runs as NumPy arrays. See
 :doc:`../models/event_stream_injector` and the examples in ``pynest/examples/event_camera``.

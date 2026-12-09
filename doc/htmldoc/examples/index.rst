@@ -234,8 +234,8 @@ PyNEST examples
     .. grid-item-card:: Event-based cameras
            :img-top: ../static/img/nest_logo-faded.png
 
-           * :doc:`/auto_examples/event_camera/event_camera_neuromorphic_drivers`
            * :doc:`/auto_examples/event_camera/event_camera_openeb`
+           * :doc:`/auto_examples/event_camera/event_camera_push`
 
 .. grid:: 1 1 2 3
 

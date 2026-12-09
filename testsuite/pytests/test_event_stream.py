@@ -22,14 +22,11 @@
 """
 Tests of the ``event_stream`` stimulation backend and the ``event_stream_injector`` model.
 
-No camera or camera SDK needed: events are pushed from Python, and a mock device stands in for
-neuromorphic-drivers.
+No camera or camera SDK needed: events are pushed from Python.
 """
 
 import os
-import threading
 import time
-from types import SimpleNamespace
 
 import nest
 import numpy as np
@@ -100,7 +97,7 @@ def test_precise_times():
 
 
 def test_structured_array_and_missing_off_population():
-    """Structured arrays from neuromorphic-drivers work; OFF events without OFF nodes are dropped."""
+    """Structured arrays work; OFF events without OFF nodes are dropped."""
     on, _, sr, stream = build(with_off=False)
     events = np.array([(500, 1, 1, True), (600, 2, 1, False)], dtype=EVENT_DTYPE)
     stream.push(events)
@@ -175,40 +172,6 @@ def test_prepare_run_cleanup():
     assert sr.n_events == 3
 
 
-@pytest.mark.parametrize("threads", thread_counts(1, 2))
-def test_live_stream_waits_for_producer(threads):
-    """A live stream holds the simulation back until the producer's clock has passed each step."""
-    on, off, sr, stream = build(threads)
-    stream.set(live=True)
-    n_packets, packet_duration_s = 20, 0.01  # 20 packets of 1 ms camera time, 10 ms apart in wall-clock time
-
-    def producer():
-        for i in range(n_packets):
-            time.sleep(packet_duration_s)
-            # one ON event per packet, plus the camera clock at the end of the packet
-            stream.push(t=[i * 1000 + 500], x=[i % WIDTH], y=[0], on=[True], clock=(i + 1) * 1000)
-        stream.close()
-
-    thread = threading.Thread(target=producer)
-    start = time.monotonic()
-    thread.start()
-    nest.Simulate(25.0)  # longer than the camera data: the stream is closed after 20 ms
-    elapsed = time.monotonic() - start
-    thread.join()
-
-    assert sr.n_events == n_packets
-    assert stream.get("events_late") == 0
-    # The simulation cannot finish before the producer has delivered its data.
-    assert elapsed >= 0.8 * n_packets * packet_duration_s
-
-
-def test_live_stream_without_producer_times_out():
-    on, off, sr, stream = build(timeout=0.3)
-    stream.set(live=True)
-    with pytest.raises(nest.NESTError, match="received no camera data"):
-        nest.Simulate(1.0)
-
-
 def test_rejects_nodes_that_cannot_receive_events():
     nest.ResetKernel()
     neurons = nest.Create("iaf_psc_alpha", WIDTH * HEIGHT)
@@ -254,28 +217,12 @@ def test_rejects_negative_clock():
         stream.push(clock=-5)
 
 
-def test_other_threads_may_only_use_event_streams_while_simulating():
-    """With a stream, Simulate releases the GIL; other NEST calls from other threads raise."""
+def test_live_is_read_only():
+    """Only sources inside NEST (OpenEB) make a stream live; Python cannot push during a run."""
     on, off, sr, stream = build()
-    stream.set(live=True)
-    errors = []
-
-    def producer():
-        time.sleep(0.2)  # the simulation is now waiting for this producer
-        try:
-            nest.GetKernelStatus("biological_time")
-        except RuntimeError as error:
-            errors.append(error)
-        stream.push(clock=5000)
-        stream.close()
-
-    thread = threading.Thread(target=producer)
-    thread.start()
-    nest.Simulate(5.0)
-    thread.join()
-
-    assert len(errors) == 1 and "only EventStream methods" in str(errors[0])
-    assert nest.biological_time == 5.0
+    assert stream.get("live") is False
+    with pytest.raises(nest.NESTError):
+        stream.set(live=True)
 
 
 def test_push_after_close_is_counted_as_dropped():
@@ -291,73 +238,6 @@ def test_full_queue_without_consumer_raises():
     stream.push(t=[1000, 2000], x=[0, 1], y=[0, 0], on=[True, True])
     with pytest.raises(nest.NESTError, match="stayed full"):
         stream.push(t=[3000], x=[2], y=[0], on=[True])
-
-
-def test_full_queue_holds_producer_back():
-    """A producer far ahead of the simulation waits for queue space instead of growing the queue."""
-    on, off, sr, stream = build(max_queue_size=12)
-    stream.set(live=True)
-    n_packets, per_packet = 20, 5  # 1 ms packets; one time slice needs at most two of them queued
-    rng = np.random.default_rng(3)
-    largest_queue = []
-
-    def producer():
-        for i in range(n_packets):
-            t = np.sort(rng.integers(i * 1000, (i + 1) * 1000, per_packet))
-            x, y = rng.integers(0, WIDTH, per_packet), rng.integers(0, HEIGHT, per_packet)
-            stream.push(t=t, x=x, y=y, on=np.ones(per_packet, dtype=bool), clock=(i + 1) * 1000)
-            largest_queue.append(stream.get("n_events"))
-        stream.close()
-
-    thread = threading.Thread(target=producer)
-    thread.start()
-    nest.Simulate(25.0)
-    thread.join()
-
-    assert sr.n_events == n_packets * per_packet
-    assert stream.get("events_late") == 0
-    assert max(largest_queue) < 12 + per_packet
-
-
-class MockNeuromorphicDriversDevice:
-    """Iterates like a neuromorphic-drivers device: (status, packet) pairs, in real time."""
-
-    def __init__(self, n_packets, events_per_packet, packet_us=1000):
-        self.n_packets = n_packets
-        self.events_per_packet = events_per_packet
-        self.packet_us = packet_us
-        self.n_events = 0
-
-    def __iter__(self):
-        rng = np.random.default_rng(1234)
-        for i in range(self.n_packets):
-            time.sleep(self.packet_us * 1e-6)
-            events = np.zeros(self.events_per_packet, dtype=EVENT_DTYPE)
-            events["t"] = np.sort(rng.integers(i * self.packet_us, (i + 1) * self.packet_us, self.events_per_packet))
-            events["x"] = rng.integers(0, WIDTH, self.events_per_packet)
-            events["y"] = rng.integers(0, HEIGHT, self.events_per_packet)
-            events["on"] = rng.integers(0, 2, self.events_per_packet).astype(bool)
-            self.n_events += len(events)
-            status = SimpleNamespace(ring=SimpleNamespace(current_t=(i + 1) * self.packet_us))
-            yield status, SimpleNamespace(polarity_events=events)
-            # a packet without events: only the clock advances
-            yield SimpleNamespace(ring=SimpleNamespace(current_t=(i + 1) * self.packet_us)), SimpleNamespace(
-                polarity_events=None
-            )
-
-
-@pytest.mark.parametrize("threads", thread_counts(1, 2))
-def test_neuromorphic_drivers_feeder(threads):
-    """The feeder streams a (mock) neuromorphic-drivers device into the simulation while it runs."""
-    on, off, sr, stream = build(threads)
-    device = MockNeuromorphicDriversDevice(n_packets=30, events_per_packet=50)
-
-    with nest.NeuromorphicDriversFeeder(stream, device):
-        nest.Simulate(40.0)  # 30 ms of device data, then the feeder closes the stream
-
-    assert device.n_events == 30 * 50
-    assert stream.get("events_late") == 0
-    assert sr.n_events == device.n_events
 
 
 @pytest.mark.skipif(not nest.build_info.get("have_openeb", False), reason="NEST built without OpenEB")

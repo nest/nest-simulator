@@ -34,9 +34,7 @@ from libcpp.map cimport map as std_map
 from libcpp.string cimport string as std_string
 from libcpp.vector cimport vector as std_vector
 
-import functools
 import numbers
-import threading
 
 import nest
 import numpy
@@ -573,27 +571,7 @@ def llapi_set_kernel_status(object params):
 
 
 def llapi_simulate(double t):
-    _simulate_or_run(t, False)
-
-
-cdef _simulate_or_run(double t, bint run_only):
-    """Without the GIL while event streams exist, so that producer threads can push meanwhile."""
-    global _simulating_thread
-    if not has_event_streams():
-        if run_only:
-            run(t)
-        else:
-            simulate(t)
-        return
-    _simulating_thread = threading.get_ident()
-    try:
-        with nogil:
-            if run_only:
-                run(t)
-            else:
-                simulate(t)
-    finally:
-        _simulating_thread = None
+    simulate(t)
 
 
 def llapi_prepare():
@@ -601,7 +579,7 @@ def llapi_prepare():
 
 
 def llapi_run(double t):
-    _simulate_or_run(t, True)
+    run(t)
 
 
 def llapi_cleanup():
@@ -1023,25 +1001,3 @@ def llapi_message( severity, function, msg, fname, lineno ):
     cdef string fname_str = fname.encode('UTF-8')
     message(severity, function_str, msg_str, fname_str, lineno)
 
-
-# While a simulation runs without the GIL (event streams exist), other threads may only use the
-# thread-safe event stream calls. Every other llapi function raises instead of racing with the kernel.
-
-_simulating_thread = None
-_THREAD_SAFE = {"llapi_push_event_stream_events", "llapi_set_event_stream_status", "llapi_get_event_stream_status"}
-
-
-def _guarded(func):
-    @functools.wraps(func)
-    def guarded(*args, **kwargs):
-        if _simulating_thread is not None and _simulating_thread != threading.get_ident():
-            raise RuntimeError(
-                "NEST is simulating in another thread. Until it finishes, only EventStream methods may be called."
-            )
-        return func(*args, **kwargs)
-
-    return guarded
-
-
-for _name in [name for name in globals() if name.startswith("llapi_") and name not in _THREAD_SAFE]:
-    globals()[_name] = _guarded(globals()[_name])

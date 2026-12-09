@@ -52,16 +52,14 @@ Description
 +++++++++++
 
 The ``event_stream`` backend delivers the polarity events of an event-based camera to
-``event_stream_injector`` nodes, one node per pixel and polarity. Events can be pushed while the
-simulation runs. Before each update step, the backend passes the events of that step to their nodes.
-A live stream makes the simulation wait until the camera clock has passed the end of the step, so the
-simulation never runs ahead of the camera.
+``event_stream_injector`` nodes, one node per pixel and polarity. Before each update step, the
+backend passes the events of that step to their nodes. A live camera makes the simulation wait until
+the camera clock has passed the end of the step, so the simulation never runs ahead of the camera.
 
 No camera SDK is required. Events come from
 
-- ``source="push"``: Python, e.g. a camera read with
-  `neuromorphic-drivers <https://github.com/neuromorphicsystems/neuromorphic-drivers>`_, a recording,
-  or any NumPy source (see ``nest.EventStream``).
+- ``source="push"``: NumPy arrays pushed from Python between runs, e.g. a recording or synthetic
+  events (see ``nest.EventStream``).
 - ``source="openeb"``: a camera or recording that NEST reads itself through
   `OpenEB <https://github.com/prophesee-ai/openeb>`_. Requires NEST built with ``-Dwith-openeb``.
 
@@ -86,7 +84,7 @@ class OpenEBSource;
 /**
  * One camera or recording mapped onto two node collections.
  *
- * Producers (Python threads, OpenEB callbacks) call push(); the master thread reads the stream in
+ * Producers (Python, OpenEB callbacks) call push(); the master thread reads the stream in
  * StimulationBackendEventStream::pre_step_hook(). Shared state is guarded by mtx_.
  */
 class EventStream

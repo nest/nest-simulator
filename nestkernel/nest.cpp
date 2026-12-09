@@ -599,12 +599,6 @@ create_event_stream( const Dictionary& params )
   return get_event_stream_backend_().create_stream( params );
 }
 
-bool
-has_event_streams()
-{
-  return get_event_stream_backend_().has_streams();
-}
-
 void
 push_event_stream_events( long stream_id,
   const uint64_t* t,

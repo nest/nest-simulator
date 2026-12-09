@@ -24,9 +24,9 @@ Event-camera input through OpenEB
 ---------------------------------
 
 This example feeds a Prophesee camera or recording into NEST through
-`OpenEB <https://github.com/prophesee-ai/openeb>`_, the open-source part of the Metavision SDK. Unlike
-in :doc:`event_camera_neuromorphic_drivers`, NEST reads the camera itself on OpenEB's threads, so no
-Python code runs during the simulation.
+`OpenEB <https://github.com/prophesee-ai/openeb>`_, the open-source part of the Metavision SDK. NEST reads
+the camera itself on OpenEB's threads, so no Python code runs during the simulation. To push events
+from Python instead, see :doc:`event_camera_push`.
 
 NEST must be built with ``-Dwith-openeb=ON`` (plus ``-DMetavisionSDK_ROOT=<OpenEB install>`` for a
 non-system install). HDF5 recordings also need ``HDF5_PLUGIN_PATH=<OpenEB install>/lib/hdf5/plugin``.

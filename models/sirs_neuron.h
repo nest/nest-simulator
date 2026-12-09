@@ -45,12 +45,12 @@ discrete states: susceptible (S), infected (I) and recovered (R) [1]_.
 All ``sirs_neuron`` (s) of a population are updated synchronously.
 
 When an update occurs, all susceptible neurons are infected with probability equal to
-:math:`\min( \beta_{\text{SIRS}} h, 1)`, where ``h`` is the number of infected
-pre-synaptic  neurons, and ``beta_sirs`` is a parameter controlling the
+:math:`\min( \beta h, 1)`, where ``h`` is the number of infected
+pre-synaptic  neurons, and ``beta`` is a parameter controlling the
 infectivity. Susceptible neurons that are not infected remain susceptible.
-Infected neurons recover with probability ``mu_sirs``. Infected neurons
+Infected neurons recover with probability ``mu``. Infected neurons
 that do not recover remain infected. Recovered neurons become susceptible with
-probability ``eta_sirs``.
+probability ``eta``.
 
 The parameter ``tau_m`` controls the
 length of the time step between updates, and hence has no influence on the
@@ -74,9 +74,9 @@ The following parameters can be set in the status dictionary.
 **Parameter**        **Default**        **Math equivalent**             **Description**
 ==================== ================== =============================== ==================================================================================
 ``tau_m``            10 ms              :math:`\tau_{\text{m}}`         inter-update-interval
-``beta_sirs``         0.1                :math:`\beta_{\text{SIRS}}`     infectivity per update step
-``mu_sirs``           0.1                :math:`\mu_{\text{SIRS}}`       prob. of recovery per update step
-``eta_sirs``          0.1                :math:`\eta_{\text{SIRS}}`      prob. of becoming susceptible per update step
+``beta``             0.1                :math:`\beta`                   infectivity per update step
+``mu``               0.1                :math:`\mu`                     prob. of recovery per update step
+``eta``              0.1                :math:`\eta`                    prob. of becoming susceptible per update step
 ==================== ================== =============================== ==================================================================================
 
 
@@ -104,7 +104,7 @@ References
 Receives
 ++++++++
 
-CurrentEvent
+SpikeEvent, DataLoggingRequest
 
 See also
 ++++++++
@@ -139,69 +139,58 @@ EndUserDocs */
  * @see sir_neuron
  */
 
-class sirs_update_function
+class SIRSUpdateFunction
 {
 private:
-  double beta_sirs_;  //!< transition probability S->I
-  double mu_sirs_;    //!< transition probability I->R
-  double eta_sirs_;   //!< transition probability R->S
+  double beta_;  //!< transition probability S->I
+  double mu_;    //!< transition probability I->R
+  double eta_;   //!< transition probability R->S
 
 public:
-  sirs_update_function();
+  SIRSUpdateFunction();
 
   void get( Dictionary& ) const;
   void set( const Dictionary&, Node* node );
 
-  size_t operator()( RngPtr, size_t old_state, double h ) const;
-  size_t get_event_multiplicity( size_t new_state ) const;
+  InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
+  size_t get_event_multiplicity( InfectionState new_state ) const;
+
+  static constexpr InfectionState MAX_STATE = InfectionState::RECOVERED;  //!< highest state of the model
 };
 
-inline size_t
-sirs_update_function::operator()( RngPtr rng, size_t old_state, double h ) const
+inline InfectionState
+SIRSUpdateFunction::operator()( RngPtr rng, InfectionState old_state, double h ) const
 {
-  size_t new_state = 0;
-
-  if ( old_state == 0 )  // neuron is susceptible
+  switch ( old_state )
   {
-    new_state = 0;
-    if ( rng->drand() < beta_sirs_ * h )
-    {
-      new_state = 1;  // neuron gets infected
-    }
+  case InfectionState::SUSCEPTIBLE:
+    return rng->drand() < beta_ * h ? InfectionState::INFECTED : InfectionState::SUSCEPTIBLE;
+  case InfectionState::INFECTED:
+    return rng->drand() < mu_ ? InfectionState::RECOVERED : InfectionState::INFECTED;
+  case InfectionState::RECOVERED:
+    return rng->drand() < eta_ ? InfectionState::SUSCEPTIBLE : InfectionState::RECOVERED;
   }
-
-  if ( old_state == 1 )  // neuron is infected
-  {
-    new_state = 1;
-    if ( rng->drand() < mu_sirs_ )
-    {
-      new_state = 2;  // neuron recovers
-    }
-  }
-
-  if ( old_state == 2 )  // neuron is recovered
-  {
-    new_state = 2;
-    if ( rng->drand() < eta_sirs_ )
-    {
-      new_state = 0;  // neuron becomes susceptible
-    }
-  }
-
-  return new_state;
+  assert( false );
+  return old_state;
 }
 
 inline size_t
-sirs_update_function::get_event_multiplicity( size_t new_state ) const
+SIRSUpdateFunction::get_event_multiplicity( InfectionState new_state ) const
 {
-  if ( new_state == 0 )
+  switch ( new_state )
   {
-    return 0;
+  case InfectionState::INFECTED:
+    return 1;  // became infected
+  case InfectionState::RECOVERED:
+    return 2;  // left the infected state
+  case InfectionState::SUSCEPTIBLE:
+    return 0;  // R -> S is not relevant for the targets, no spike
   }
-  return new_state == 2 ? 2 : 1;
+  assert( false );
+  return 0;
 }
 
-typedef infection_neuron< sirs_update_function > sirs_neuron;
+typedef infection_neuron< SIRSUpdateFunction > sirs_neuron;
 void register_sirs_neuron( const std::string& name );
 
 template <>

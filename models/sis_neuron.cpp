@@ -38,30 +38,30 @@ register_sis_neuron( const std::string& name )
 }
 
 
-sis_update_function::sis_update_function()
-  : beta_sis_( 0.1 )
-  , mu_sis_( 0.1 )
+SISUpdateFunction::SISUpdateFunction()
+  : beta_( 0.1 )
+  , mu_( 0.1 )
 {
 }
 
 void
-sis_update_function::get( Dictionary& d ) const
+SISUpdateFunction::get( Dictionary& d ) const
 {
-  d[ names::beta_sis ] = beta_sis_;
-  d[ names::mu_sis ] = mu_sis_;
+  d[ names::beta ] = beta_;
+  d[ names::mu ] = mu_;
 }
 
 void
-sis_update_function::set( const Dictionary& d, Node* node )
+SISUpdateFunction::set( const Dictionary& d, Node* node )
 {
-  update_value_param( d, names::beta_sis, beta_sis_, node );
-  if ( beta_sis_ < 0 or beta_sis_ > 1 )
+  update_value_param( d, names::beta, beta_, node );
+  if ( beta_ < 0 or beta_ > 1 )
   {
     throw BadProperty( "All probabilities must be between 0 and 1." );
   }
 
-  update_value_param( d, names::mu_sis, mu_sis_, node );
-  if ( mu_sis_ < 0 or mu_sis_ > 1 )
+  update_value_param( d, names::mu, mu_, node );
+  if ( mu_ < 0 or mu_ > 1 )
   {
     throw BadProperty( "All probabilities must be between 0 and 1." );
   }
@@ -72,7 +72,7 @@ void
 RecordablesMap< nest::sis_neuron >::create()
 {
   insert_( names::S, &nest::sis_neuron::get_output_state_ );
-  insert_( names::h, &nest::sis_neuron::get_input__ );
+  insert_( names::h, &nest::sis_neuron::get_input_ );
 }
 
 }  // namespace nest

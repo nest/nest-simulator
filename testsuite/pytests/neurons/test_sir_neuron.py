@@ -21,6 +21,7 @@
 
 import nest
 import numpy as np
+import pytest
 
 
 class TestSirNeuron:
@@ -46,8 +47,8 @@ class TestSirNeuron:
 
         nrn = nest.Create("sir_neuron")
         nrn.h = 1
-        nrn.mu_sir = 1
-        nrn.beta_sir = 1
+        nrn.mu = 1
+        nrn.beta = 1
         nrn.tau_m = 1
 
         multi = nest.Create("multimeter", {"record_from": ["S", "h"], "interval": 0.1})
@@ -85,13 +86,13 @@ class TestSirNeuron:
 
         # infect nrn_1 at time 0.1ms + tau_m
         nrn_1.h = 1
-        nrn_1.beta_sir = 1
+        nrn_1.beta = 1
         nrn_1.tau_m = tau_m
-        nrn_1.mu_sir = 0
+        nrn_1.mu = 0
 
-        nrn_2.beta_sir = 1
+        nrn_2.beta = 1
         nrn_2.tau_m = tau_m
-        nrn_2.mu_sir = 0
+        nrn_2.mu = 0
 
         nest.Connect(nrn_1, nrn_2)
 
@@ -100,6 +101,14 @@ class TestSirNeuron:
         nest.Simulate(simtime)
         S_recorded = multi.events["S"]
         assert np.allclose(S_expected, S_recorded)
+
+    @pytest.mark.parametrize("state", (-1, 3))
+    def test_invalid_state_raises(self, state):
+        r"""Test that setting a state the model does not have raises an error."""
+        nest.ResetKernel()
+        nrn = nest.Create("sir_neuron")
+        with pytest.raises(nest.NESTErrors.BadProperty):
+            nrn.S = state
 
 
 if __name__ == "__main__":

@@ -36,7 +36,7 @@ import numpy as np
 num_neurons = 100
 neuron_type = "sirs_neuron"
 sirs_neurons = nest.Create(neuron_type, num_neurons)
-sirs_neurons.beta_sirs = 0.01  # downscale infectivity from default 0.1
+sirs_neurons.beta = 0.01  # downscale infectivity from default 0.1
 
 # connect sir_neurons all-to-all avoiding self-connections (=autapses)
 nest.Connect(sirs_neurons, sirs_neurons, {"rule": "all_to_all", "allow_autapses": False})

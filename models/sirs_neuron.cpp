@@ -38,38 +38,38 @@ register_sirs_neuron( const std::string& name )
 }
 
 
-sirs_update_function::sirs_update_function()
-  : beta_sirs_( 0.1 )
-  , mu_sirs_( 0.1 )
-  , eta_sirs_( 0.1 )
+SIRSUpdateFunction::SIRSUpdateFunction()
+  : beta_( 0.1 )
+  , mu_( 0.1 )
+  , eta_( 0.1 )
 {
 }
 
 void
-sirs_update_function::get( Dictionary& d ) const
+SIRSUpdateFunction::get( Dictionary& d ) const
 {
-  d[ names::beta_sirs ] = beta_sirs_;
-  d[ names::mu_sirs ] = mu_sirs_;
-  d[ names::eta_sirs ] = eta_sirs_;
+  d[ names::beta ] = beta_;
+  d[ names::mu ] = mu_;
+  d[ names::eta ] = eta_;
 }
 
 void
-sirs_update_function::set( const Dictionary& d, Node* node )
+SIRSUpdateFunction::set( const Dictionary& d, Node* node )
 {
-  update_value_param( d, names::beta_sirs, beta_sirs_, node );
-  if ( beta_sirs_ < 0 or beta_sirs_ > 1 )
+  update_value_param( d, names::beta, beta_, node );
+  if ( beta_ < 0 or beta_ > 1 )
   {
     throw BadProperty( "All probabilities must be between 0 and 1." );
   }
 
-  update_value_param( d, names::mu_sirs, mu_sirs_, node );
-  if ( mu_sirs_ < 0 or mu_sirs_ > 1 )
+  update_value_param( d, names::mu, mu_, node );
+  if ( mu_ < 0 or mu_ > 1 )
   {
     throw BadProperty( "All probabilities must be between 0 and 1." );
   }
 
-  update_value_param( d, names::eta_sirs, eta_sirs_, node );
-  if ( eta_sirs_ < 0 or eta_sirs_ > 1 )
+  update_value_param( d, names::eta, eta_, node );
+  if ( eta_ < 0 or eta_ > 1 )
   {
     throw BadProperty( "All probabilities must be between 0 and 1." );
   }
@@ -80,7 +80,7 @@ void
 RecordablesMap< nest::sirs_neuron >::create()
 {
   insert_( names::S, &nest::sirs_neuron::get_output_state_ );
-  insert_( names::h, &nest::sirs_neuron::get_input__ );
+  insert_( names::h, &nest::sirs_neuron::get_input_ );
 }
 
 }  // namespace nest

@@ -113,7 +113,7 @@ sirs_neuron, sir_neuron
 Examples using this model
 +++++++++++++++++++++++++
 
-.. listexamples:: sir_neuron
+.. listexamples:: sis_neuron
 
 EndUserDocs */
 // clang-format on
@@ -148,14 +148,24 @@ public:
   void get( Dictionary& ) const;
   void set( const Dictionary&, Node* node );
 
-  InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
-  size_t get_event_multiplicity( InfectionState new_state ) const;
+  /**
+   * States of an infection neuron.
+   *
+   * The numerical values are the values of the status entry and recordable S.
+   */
+  enum class InfectionState
+  {
+    SUSCEPTIBLE = 0,
+    INFECTED,
+    SUP_INFECTION_STATE
+  };
 
-  static constexpr InfectionState MAX_STATE = InfectionState::INFECTED;  //!< highest state of the model
+  InfectionState operator()( RngPtr, InfectionState old_state, long h ) const;
+  size_t get_event_multiplicity( InfectionState new_state ) const;
 };
 
-inline InfectionState
-SISUpdateFunction::operator()( RngPtr rng, InfectionState old_state, double h ) const
+inline SISUpdateFunction::InfectionState
+SISUpdateFunction::operator()( RngPtr rng, InfectionState old_state, long h ) const
 {
   switch ( old_state )
   {
@@ -163,11 +173,9 @@ SISUpdateFunction::operator()( RngPtr rng, InfectionState old_state, double h ) 
     return rng->drand() < beta_ * h ? InfectionState::INFECTED : InfectionState::SUSCEPTIBLE;
   case InfectionState::INFECTED:
     return rng->drand() < mu_ ? InfectionState::SUSCEPTIBLE : InfectionState::INFECTED;
-  case InfectionState::RECOVERED:  // not part of the SIS model, rejected when setting S
-    break;
+  default:
+    assert( false );
   }
-  assert( false );
-  return old_state;
 }
 
 inline size_t

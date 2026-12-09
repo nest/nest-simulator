@@ -149,14 +149,25 @@ public:
   void get( Dictionary& ) const;
   void set( const Dictionary&, Node* node );
 
-  InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
-  size_t get_event_multiplicity( InfectionState new_state ) const;
+  /**
+   * States of an infection neuron.
+   *
+   * The numerical values are the values of the status entry and recordable S.
+   */
+  enum class InfectionState
+  {
+    SUSCEPTIBLE = 0,
+    INFECTED,
+    RECOVERED,
+    SUP_INFECTION_STATE
+  };
 
-  static constexpr InfectionState MAX_STATE = InfectionState::RECOVERED;  //!< highest state of the model
+  InfectionState operator()( RngPtr, InfectionState old_state, long h ) const;
+  size_t get_event_multiplicity( InfectionState new_state ) const;
 };
 
-inline InfectionState
-SIRUpdateFunction::operator()( RngPtr rng, InfectionState old_state, double h ) const
+inline SIRUpdateFunction::InfectionState
+SIRUpdateFunction::operator()( RngPtr rng, InfectionState old_state, long h ) const
 {
   switch ( old_state )
   {
@@ -166,9 +177,9 @@ SIRUpdateFunction::operator()( RngPtr rng, InfectionState old_state, double h ) 
     return rng->drand() < mu_ ? InfectionState::RECOVERED : InfectionState::INFECTED;
   case InfectionState::RECOVERED:
     return InfectionState::RECOVERED;
+  default:
+    assert( false );
   }
-  assert( false );
-  return old_state;
 }
 
 inline size_t

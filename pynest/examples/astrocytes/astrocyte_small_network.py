@@ -425,16 +425,17 @@ nest.Connect(mm_post_neurons, post_neurons)
 nest.Connect(mm_astrocytes, astrocytes)
 
 ###############################################################################
+# Run simulation.
+
+nest.Simulate(1000.0)
+
+###############################################################################
 # Get connection data. The data are used to plot the network connectivity.
 
 conns_a2n = nest.GetConnections(astrocytes, post_neurons)
 conns_n2n = nest.GetConnections(pre_neurons, post_neurons)
 conns_n2a = nest.GetConnections(pre_neurons, astrocytes)
 
-###############################################################################
-# Run simulation.
-
-nest.Simulate(1000.0)
 plot_connections(conns_n2n, conns_n2a, conns_a2n, pre_neurons.tolist(), post_neurons.tolist(), astrocytes.tolist())
 plot_vm(mm_pre_neurons.events, mm_post_neurons.events, 0.0)
 plot_dynamics(mm_astrocytes.events, mm_post_neurons.events, 0.0)

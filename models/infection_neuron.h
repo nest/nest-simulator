@@ -31,13 +31,13 @@
 #include "dict_util.h"
 
 // Includes from nestkernel:
-#include "archiving_node.h"
 #include "event.h"
 #include "event_delivery_manager_impl.h"
 #include "exceptions.h"
 #include "kernel_manager.h"
 #include "nest_timeconverter.h"
 #include "nest_types.h"
+#include "node.h"
 #include "random_generators.h"
 #include "recordables_map.h"
 #include "ring_buffer.h"
@@ -45,18 +45,6 @@
 
 namespace nest
 {
-
-/**
- * States of an infection neuron.
- *
- * The numerical values are the values of the status entry and recordable S.
- */
-enum class InfectionState
-{
-  SUSCEPTIBLE = 0,
-  INFECTED = 1,
-  RECOVERED = 2
-};
 
 /**
  * Base implementation for synchronously updated infection neurons.
@@ -69,12 +57,11 @@ enum class InfectionState
  *   void set( const Dictionary&, Node* );
  *   InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
  *   size_t get_event_multiplicity( InfectionState new_state ) const;
- *   static constexpr InfectionState MAX_STATE;  // highest state of the model
  *
  * An event multiplicity of zero means that the state transition is silent.
  */
 template < class UpdateFunction >
-class infection_neuron : public ArchivingNode
+class infection_neuron : public Node
 {
 
 public:
@@ -141,8 +128,8 @@ private:
    */
   struct State_
   {
-    InfectionState y_;  //!< infection state of the neuron
-    double h_;          //!< number of infected presynaptic neurons
+    UpdateFunction::InfectionState y_;  //!< infection state of the neuron
+    long h_;                            //!< number of infected presynaptic neurons
 
     State_();  //!< Default initialization
 
@@ -174,16 +161,6 @@ private:
     UniversalDataLogger< infection_neuron > logger_;
   };
 
-  // ----------------------------------------------------------------
-
-  /**
-   * Internal variables shared by all infection models.
-   */
-  struct Variables_
-  {
-    RngPtr rng_;        //!< random number generator of my own thread
-    long tau_m_steps_;  //!< inter-update interval tau_m in simulation steps
-  };
 
   // Access functions for UniversalDataLogger -------------------------------
 
@@ -211,7 +188,6 @@ private:
    */
   Parameters_ P_;
   State_ S_;
-  Variables_ V_;
   Buffers_ B_;
 
   UpdateFunction update_function_;
@@ -277,7 +253,6 @@ infection_neuron< UpdateFunction >::get_status( Dictionary& d ) const
   P_.get( d );
   S_.get( d, P_ );
   update_function_.get( d );
-  ArchivingNode::get_status( d );
   d[ names::recordables ] = recordablesMap_.get_list();
 }
 
@@ -291,10 +266,6 @@ infection_neuron< UpdateFunction >::set_status( const Dictionary& d )
   stmp.set( d, this );    // throws if BadProperty
   UpdateFunction update_tmp = update_function_;
   update_tmp.set( d, this );  // throws if BadProperty
-
-  // We now know that all temporary properties are internally consistent. Do
-  // not write them back before the parent properties have also been checked.
-  ArchivingNode::set_status( d );
 
   P_ = ptmp;
   S_ = stmp;
@@ -316,7 +287,7 @@ infection_neuron< UpdateFunction >::Parameters_::Parameters_()
 
 template < class UpdateFunction >
 infection_neuron< UpdateFunction >::State_::State_()
-  : y_( InfectionState::SUSCEPTIBLE )
+  : y_( UpdateFunction::InfectionState::SUSCEPTIBLE )
   , h_( 0.0 )
 {
 }
@@ -360,13 +331,12 @@ infection_neuron< UpdateFunction >::State_::set( const Dictionary& d, Node* node
   long y = static_cast< long >( to_underlying( y_ ) );
   if ( update_value_param( d, names::S, y, node ) )
   {
-    const long max_state = to_underlying( UpdateFunction::MAX_STATE );
-    if ( y < 0 or y > max_state )
+    if ( y < 0 or y >= to_underlying( UpdateFunction::InfectionState::SUP_INFECTION_STATE ) )
     {
-      throw BadProperty(
-        "The infection state S must be an integer between 0 and " + std::to_string( max_state ) + "." );
+      throw BadProperty( "The infection state S must be an integer between 0 and "
+        + std::to_string( to_underlying( UpdateFunction::InfectionState::SUP_INFECTION_STATE ) ) + "." );
     }
-    y_ = static_cast< InfectionState >( y );
+    y_ = static_cast< UpdateFunction::InfectionState >( y );
   }
 }
 
@@ -395,7 +365,7 @@ infection_neuron< UpdateFunction >::Buffers_::Buffers_( const Buffers_&, infecti
 
 template < class UpdateFunction >
 infection_neuron< UpdateFunction >::infection_neuron()
-  : ArchivingNode()
+  : Node()
   , P_()
   , S_()
   , B_( *this )
@@ -406,7 +376,7 @@ infection_neuron< UpdateFunction >::infection_neuron()
 
 template < class UpdateFunction >
 infection_neuron< UpdateFunction >::infection_neuron( const infection_neuron& n )
-  : ArchivingNode( n )
+  : Node( n )
   , P_( n.P_ )
   , S_( n.S_ )
   , B_( *this )
@@ -427,7 +397,6 @@ infection_neuron< UpdateFunction >::init_buffers_()
   B_.last_in_node_id_ = 0;
   B_.t_last_in_spike_ = Time::neg_inf();
   B_.logger_.reset();
-  ArchivingNode::clear_history();
 }
 
 template < class UpdateFunction >
@@ -436,18 +405,10 @@ infection_neuron< UpdateFunction >::pre_run_hook()
 {
   // Ensures initialization in case a multimeter is connected after Simulate.
   B_.logger_.init();
-  V_.rng_ = get_vp_specific_rng( get_thread() );
-
-  // Convert tau_m to simulation steps once per run instead of at every update.
-  V_.tau_m_steps_ = Time( Time::ms( P_.tau_m_ ) ).get_steps();
-  if ( V_.tau_m_steps_ < 1 )
-  {
-    throw BadProperty( "tau_m must be at least one simulation step." );
-  }
 
   if ( B_.t_next_.is_neg_inf() )
   {
-    B_.t_next_ = Time::step( V_.tau_m_steps_ );
+    B_.t_next_ = Time::ms( P_.tau_m_ );
   }
 }
 
@@ -460,6 +421,8 @@ template < class UpdateFunction >
 void
 infection_neuron< UpdateFunction >::update( Time const& origin, const long from, const long to )
 {
+  auto rng = get_vp_specific_rng( get_thread() );
+
   for ( long lag = from; lag < to; ++lag )
   {
     // Incoming spike events contain the change in the number of infected
@@ -468,7 +431,7 @@ infection_neuron< UpdateFunction >::update( Time const& origin, const long from,
 
     if ( Time::step( origin.get_steps() + lag ) > B_.t_next_ )
     {
-      const InfectionState new_y = update_function_( V_.rng_, S_.y_, S_.h_ );
+      const typename UpdateFunction::InfectionState new_y = update_function_( rng, S_.y_, S_.h_ );
 
       if ( new_y != S_.y_ )
       {
@@ -479,16 +442,12 @@ infection_neuron< UpdateFunction >::update( Time const& origin, const long from,
           SpikeEvent se;
           se.set_multiplicity( multiplicity );
           kernel().event_delivery_manager.send( *this, se, lag );
-
-          // Multiplicity only conveys internal state information, so record
-          // the spike time once regardless of multiplicity.
-          set_spiketime( Time::step( origin.get_steps() + lag + 1 ) );
         }
 
         S_.y_ = new_y;
       }
 
-      B_.t_next_ += Time::step( V_.tau_m_steps_ );
+      B_.t_next_ += Time::ms( P_.tau_m_ );
     }
 
     B_.logger_.record_data( origin.get_steps() + lag );

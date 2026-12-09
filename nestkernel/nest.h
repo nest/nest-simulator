@@ -189,6 +189,8 @@ void disconnect( const std::deque< ConnectionID >& conns );
 
 std::vector< std::deque< ConnectionID > > get_connections( const Dictionary& dict );
 
+size_t get_connection_table_version();
+
 void simulate( const double t );
 
 /**

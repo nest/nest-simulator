@@ -560,6 +560,8 @@ SimulationManager::prepare()
   sw_omp_synchronization_simulation_.reset();
   sw_mpi_synchronization_.reset();
 
+  check_structural_plasticity_axonal_delays_();
+
   // reset profiling timers
   reset_timers_for_dynamics();
   kernel::manager< EventDeliveryManager >.reset_timers_for_dynamics();
@@ -568,16 +570,7 @@ SimulationManager::prepare()
   t_slice_begin_ = timeval();  // set to timeval{0, 0} as unset flag
   t_slice_end_ = timeval();    // set to timeval{0, 0} as unset flag
 
-  // SynapseCollection.disconnect() changes only local connections and can be called on some ranks only, as in
-  // `if conns: conns.disconnect()`. update_delay_extrema_() below and update_() decide on each rank from these flags
-  // whether to enter MPI collectives, so all ranks must agree. Checked once per Simulate() in builds with assertions.
-  if ( kernel::manager< MPIManager >.any_true( kernel::manager< ConnectionManager >.connections_have_changed() )
-    and not kernel::manager< ConnectionManager >.connections_have_changed() )
-  {
-    kernel::manager< ConnectionManager >.set_connections_have_changed();
-  }
-  assert( kernel::manager< MPIManager >.equal_cross_ranks( kernel::manager< NodeManager >.have_nodes_changed()
-    + 2 * kernel::manager< ConnectionManager >.connections_have_changed() ) );
+  check_connection_changes_();
 
   // find shortest and longest delay across all MPI processes
   // this call sets the member variables
@@ -616,21 +609,6 @@ SimulationManager::prepare()
   // check whether waveform relaxation is used on any MPI process; needs to be called before
   // update_connection_infrastructure() since it resizes coefficient arrays for secondary events
   kernel::manager< NodeManager >.check_wfr_use();
-
-  // If we simulated already and we use axonal delays, we have to make sure connectivity didn't change, as this would
-  // invalidate the correction entries in the neurons that are required for connections with predominant axonal delays.
-  if ( simulated_ and kernel::manager< ConnectionManager >.have_predominant_axonal_delays()
-    and kernel::manager< ConnectionManager >.connections_have_changed() )
-  {
-    throw KernelException(
-      "Connections have changed during simulation, which is not allowed when using axonal delays!" );
-  }
-
-  if ( kernel::manager< ConnectionManager >.have_predominant_axonal_delays()
-    and kernel::manager< SPManager >.is_structural_plasticity_enabled() )
-  {
-    throw KernelException( "Structural plasticity is not compatible with axonal delays!" );
-  }
 
   // Only update connection infrastructure if we have not simulated yet. Otherwise,
   // there might still be spikes in the event delivery data structures destined for
@@ -691,6 +669,45 @@ SimulationManager::assert_valid_simtime( Time const& t )
 }
 
 void
+SimulationManager::check_connection_changes_()
+{
+  // SynapseCollection.disconnect() changes only local connections and can be called on some ranks only, as in
+  // `if conns: conns.disconnect()`. update_delay_extrema_() in prepare() and update_() decide on each rank from these
+  // flags whether to enter MPI collectives, so all ranks must agree. Checked in builds with assertions.
+  if ( kernel::manager< MPIManager >.any_true( kernel::manager< ConnectionManager >.connections_have_changed() )
+    and not kernel::manager< ConnectionManager >.connections_have_changed() )
+  {
+    kernel::manager< ConnectionManager >.set_connections_have_changed();
+  }
+  assert( kernel::manager< MPIManager >.equal_cross_ranks( kernel::manager< NodeManager >.have_nodes_changed()
+    + 2 * kernel::manager< ConnectionManager >.connections_have_changed() ) );
+
+  // The correction entries of neurons with predominantly axonal delays refer to synapses by their local connection
+  // index, which the rebuild of the connection infrastructure after a change renumbers, and their buffers are sized
+  // in prepare(). The flag of the change agrees across ranks, so either all ranks or none enter any_true() and throw.
+  if ( ( simulated_ or prepared_ ) and kernel::manager< ConnectionManager >.connections_have_changed()
+    and kernel::manager< MPIManager >.any_true(
+      kernel::manager< ConnectionManager >.have_predominant_axonal_delays() ) )
+  {
+    throw KernelException(
+      "Connections have changed during simulation, which is not allowed when using axonal delays!" );
+  }
+}
+
+void
+SimulationManager::check_structural_plasticity_axonal_delays_()
+{
+  // have_predominant_axonal_delays() is rank-local, whereas is_structural_plasticity_enabled() agrees across ranks.
+  // Check structural plasticity first so all ranks enter any_true() together and skip MPI communication when off.
+  if ( kernel::manager< SPManager >.is_structural_plasticity_enabled()
+    and kernel::manager< MPIManager >.any_true(
+      kernel::manager< ConnectionManager >.have_predominant_axonal_delays() ) )
+  {
+    throw KernelException( "Structural plasticity is not compatible with axonal delays!" );
+  }
+}
+
+void
 SimulationManager::run( Time const& t )
 {
   assert_valid_simtime( t );
@@ -703,6 +720,11 @@ SimulationManager::run( Time const& t )
     LOG( VerbosityLevel::ERROR, "SimulationManager::run", msg );
     throw KernelException();
   }
+
+  // Run() does not call prepare(), but update_() rebuilds the connection infrastructure after changes between Run()
+  // calls, so the same checks apply.
+  check_connection_changes_();
+  check_structural_plasticity_axonal_delays_();
 
   to_do_ += t.get_steps();
   to_do_total_ = to_do_;

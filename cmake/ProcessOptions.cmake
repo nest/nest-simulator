@@ -638,9 +638,7 @@ function(NEST_PROCESS_LTO)
     check_ipo_supported()   # will terminate if unsupported
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE PARENT_SCOPE)
 
-    # GNU ld cannot link Clang's ThinLTO objects from static archives ("Expected at most one
-    # ThinLTO module per bitcode file"), so Clang on Linux links with lld unless the user chose
-    # a linker explicitly. Apple's linker is fine.
+    # GNU ld fails on Clang ThinLTO static archives, so use lld on Linux unless the user set a linker.
     set( USER_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${CMAKE_SHARED_LINKER_FLAGS} ${CMAKE_MODULE_LINKER_FLAGS}" )
     if ( CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
          AND NOT CMAKE_LINKER_TYPE AND NOT USER_LINKER_FLAGS MATCHES "-fuse-ld|--ld-path" )
@@ -661,7 +659,6 @@ function(NEST_PROCESS_LTO)
 endfunction()
 
 function( NEST_PROCESS_PGO )
-  # optional profile-guided optimization
   if ( with-pgo STREQUAL "OFF" )
     set( PGO_MODE OFF PARENT_SCOPE )
     return()

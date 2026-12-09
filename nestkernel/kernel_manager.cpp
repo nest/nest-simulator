@@ -26,7 +26,7 @@
 #include <stdexcept>
 #include <stdlib.h>
 
-// Include concrete manager headers only in the implementation.
+// Manager headers (forward-declared in kernel_manager.h):
 #include "compose.hpp"
 #include "config.h"
 #include "connection_manager.h"
@@ -52,12 +52,7 @@ namespace
 
 bool managers_created_ = false;
 
-/**
- * Construct manager `ManagerT` in its storage.
- *
- * Placement new starts the lifetime of the manager object inside the union kernel::manager_storage< ManagerT >, after
- * which kernel::manager< ManagerT > refers to a valid object. See the description in kernel_manager.h.
- */
+// Placement-construct ManagerT in its reserved storage (see kernel_manager.h).
 template < typename ManagerT >
 void
 construct_manager_()
@@ -75,9 +70,8 @@ kernel::create_managers()
     return;
   }
 
-  // Construction order: a manager's constructor may only use managers constructed before it. Keep this order
-  // identical to KernelManager::managers, which determines the order of initialize() and finalize().
-  // KernelManager comes last, as its constructor only stores the addresses of the other managers.
+  // Keep this order identical to KernelManager::managers; constructors may only access earlier managers.
+  // KernelManager comes last because it only stores pointers to the others.
   construct_manager_< LoggingManager >();
   construct_manager_< MPIManager >();
   construct_manager_< VPManager >();

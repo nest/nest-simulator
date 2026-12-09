@@ -112,7 +112,7 @@ def get_models_from_file(model_file):
         "public UrbanczikArchivingNode": "urbanczik",
         "public EpropArchivingNode": "neuron",
         "typedef binary_neuron": "binary",
-        "typedef infection_neuron": "neuron",
+        "typedef infection_neuron": "infection",
         "typedef rate_": "rate",
     }
 

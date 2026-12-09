@@ -1,12 +1,9 @@
 # Modelset for binary neurons for NEST
 
-corellospinmatrix_detector
+correlospinmatrix_detector
 erfc_neuron
 ginzburg_neuron
 mcculloch_pitts_neuron
-sir_neuron
-sirs_neuron
-sis_neuron
 spin_detector
 spike_generator
 spike_recorder

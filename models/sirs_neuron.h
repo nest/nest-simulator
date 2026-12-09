@@ -31,7 +31,6 @@ namespace nest
 // clang-format off
 /* BeginUserDocs: neuron, discrete state
 
-
 Short description
 +++++++++++++++++
 

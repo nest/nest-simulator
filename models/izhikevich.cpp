@@ -79,8 +79,8 @@ izhikevich::Parameters_::Parameters_()
 }
 
 izhikevich::State_::State_()
-  : v_( -65.0 )        // membrane potential
-  , u_( 0.2 * -65.0 )  // membrane recovery variable (b * V_m_init)
+  : v_( -70.0 )        // membrane potential
+  , u_( 0.2 * -70.0 )  // membrane recovery variable (b * V_m_init)
   , I_( 0.0 )          // input current
 {
 }

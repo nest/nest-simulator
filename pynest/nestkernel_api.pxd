@@ -184,6 +184,7 @@ cdef extern from "nest.h" namespace "nest":
     void set_model_defaults( const string&, const Dictionary& ) except +custom_exception_handler
     NodeCollectionPTR get_nodes( const Dictionary& params, const cbool local_only ) except +custom_exception_handler
     vector[deque[ConnectionID]] get_connections( const Dictionary& dict ) except +custom_exception_handler
+    size_t get_connection_table_version() except +custom_exception_handler
     void set_kernel_status( const Dictionary& ) except +custom_exception_handler
     Dictionary get_nc_status( NodeCollectionPTR nc ) except +custom_exception_handler
     void set_nc_status( NodeCollectionPTR nc, vector[Dictionary]& params ) except +custom_exception_handler
@@ -204,7 +205,7 @@ cdef extern from "nest.h" namespace "nest":
 
     vector[size_t] node_collection_to_array( NodeCollectionPTR node_collection, const string& selection ) except +custom_exception_handler
 
-    void connect_arrays( long* sources, long* targets, double* weights, double* delays, const vector[string]& p_keys, double* p_values, size_t n, const string& syn_model ) except +custom_exception_handler
+    void connect_arrays( long* sources, long* targets, double* weights, double* delays, double* dendritic_delays, double* axonal_delays, const vector[string]& p_keys, double* p_values, size_t n, const string& syn_model ) except +custom_exception_handler
     vector[double] apply( const ParameterPTR param, const NodeCollectionPTR nc ) except +custom_exception_handler
     vector[double] apply( const ParameterPTR param, const Dictionary& positions ) except +custom_exception_handler
 

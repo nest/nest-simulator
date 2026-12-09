@@ -31,13 +31,13 @@
 #include "dict_util.h"
 
 // Includes from nestkernel:
-#include "archiving_node.h"
 #include "event.h"
 #include "event_delivery_manager_impl.h"
 #include "exceptions.h"
 #include "kernel_manager.h"
 #include "nest_timeconverter.h"
 #include "nest_types.h"
+#include "node.h"
 #include "random_generators.h"
 #include "recordables_map.h"
 #include "ring_buffer.h"
@@ -61,7 +61,7 @@ namespace nest
  * An event multiplicity of zero means that the state transition is silent.
  */
 template < class UpdateFunction >
-class infection_neuron : public ArchivingNode
+class infection_neuron : public Node
 {
 
 public:
@@ -253,7 +253,6 @@ infection_neuron< UpdateFunction >::get_status( Dictionary& d ) const
   P_.get( d );
   S_.get( d, P_ );
   update_function_.get( d );
-  ArchivingNode::get_status( d );
   d[ names::recordables ] = recordablesMap_.get_list();
 }
 
@@ -267,10 +266,6 @@ infection_neuron< UpdateFunction >::set_status( const Dictionary& d )
   stmp.set( d, this );    // throws if BadProperty
   UpdateFunction update_tmp = update_function_;
   update_tmp.set( d, this );  // throws if BadProperty
-
-  // We now know that all temporary properties are internally consistent. Do
-  // not write them back before the parent properties have also been checked.
-  ArchivingNode::set_status( d );
 
   P_ = ptmp;
   S_ = stmp;
@@ -370,7 +365,7 @@ infection_neuron< UpdateFunction >::Buffers_::Buffers_( const Buffers_&, infecti
 
 template < class UpdateFunction >
 infection_neuron< UpdateFunction >::infection_neuron()
-  : ArchivingNode()
+  : Node()
   , P_()
   , S_()
   , B_( *this )
@@ -381,7 +376,7 @@ infection_neuron< UpdateFunction >::infection_neuron()
 
 template < class UpdateFunction >
 infection_neuron< UpdateFunction >::infection_neuron( const infection_neuron& n )
-  : ArchivingNode( n )
+  : Node( n )
   , P_( n.P_ )
   , S_( n.S_ )
   , B_( *this )
@@ -402,7 +397,6 @@ infection_neuron< UpdateFunction >::init_buffers_()
   B_.last_in_node_id_ = 0;
   B_.t_last_in_spike_ = Time::neg_inf();
   B_.logger_.reset();
-  ArchivingNode::clear_history();
 }
 
 template < class UpdateFunction >
@@ -448,10 +442,6 @@ infection_neuron< UpdateFunction >::update( Time const& origin, const long from,
           SpikeEvent se;
           se.set_multiplicity( multiplicity );
           kernel().event_delivery_manager.send( *this, se, lag );
-
-          // Multiplicity only conveys internal state information, so record
-          // the spike time once regardless of multiplicity.
-          set_spiketime( Time::step( origin.get_steps() + lag + 1 ) );
         }
 
         S_.y_ = new_y;

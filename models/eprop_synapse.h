@@ -73,7 +73,7 @@ For more information, see the following topics:
 * triggering synaptic plasticity computations to reduce memory usage via the
   :ref:`flush event mechanism<flush_event_mechanism>`
 
-Details on the event-based NEST implementation of e-prop can be found in :footcite:p:`KorcsakGorzo2025`.
+Details on the event-based NEST implementation of e-prop can be found in :footcite:p:`KorcsakGorzo2026`.
 
 .. warning::
 
@@ -150,7 +150,7 @@ EndUserDocs */
  * @brief Base class implementing common properties for e-prop synapses with additional biological features.
  *
  * Base class implementing common properties for the e-prop synapse model according to Bellec et al. (2020) with
- * additional biological features described in Korcsak-Gorzo et al. (2025).
+ * additional biological features described in Korcsak-Gorzo et al. (2026).
 
  *
  * This class in particular manages a pointer to weight-optimizer common properties to support
@@ -197,7 +197,7 @@ void register_eprop_synapse( const std::string& name );
  * @brief Class implementing a synapse model for e-prop plasticity with additional biological features.
  *
  * Class implementing a synapse model for e-prop plasticity according to Bellec et al. (2020) with
- * additional biological features described in Korcsak-Gorzo et al. (2025).
+ * additional biological features described in Korcsak-Gorzo et al. (2026).
  *
  * @note Each synapse has an optimizer_ object managed through a `WeightOptimizer*`, pointing to an object of
  * a specific weight optimizer type. This optimizer, drawing also on parameters in the `WeightOptimizerCommonProperties`
@@ -218,7 +218,7 @@ void register_eprop_synapse( const std::string& name );
  * and default values could be set on it.
  */
 template < typename targetidentifierT >
-class eprop_synapse : public Connection< targetidentifierT >
+class eprop_synapse : public Connection< targetidentifierT, TotalDelay >
 {
 
 public:
@@ -226,7 +226,7 @@ public:
   typedef EpropSynapseCommonProperties CommonPropertiesType;
 
   //! Type of the connection base.
-  typedef Connection< targetidentifierT > ConnectionBase;
+  typedef Connection< targetidentifierT, TotalDelay > ConnectionBase;
 
   /**
    * Properties of the connection model.
@@ -258,7 +258,7 @@ public:
   //! Move assignment operator
   eprop_synapse& operator=( eprop_synapse&& );
 
-  using ConnectionBase::get_delay;
+  using ConnectionBase::get_delay_ms;
   using ConnectionBase::get_delay_steps;
   using ConnectionBase::get_rport;
   using ConnectionBase::get_target;
@@ -296,7 +296,11 @@ public:
    *
    * @note This sets the optimizer_ member.
    */
-  void check_connection( Node& s, Node& t, size_t receptor_type, const CommonPropertiesType& cp );
+  void check_connection( Node& s,
+    Node& t,
+    const size_t receptor_type,
+    const synindex syn_id,
+    const CommonPropertiesType& cp );
 
   //! Set the synaptic weight to the provided value.
   void
@@ -482,6 +486,7 @@ inline void
 eprop_synapse< targetidentifierT >::check_connection( Node& s,
   Node& t,
   size_t receptor_type,
+  const synindex syn_id,
   const CommonPropertiesType& cp )
 {
   // When we get here, delay has been set so we can check it.
@@ -491,7 +496,7 @@ eprop_synapse< targetidentifierT >::check_connection( Node& s,
   }
 
   ConnTestDummyNode dummy_target;
-  ConnectionBase::check_connection_( dummy_target, s, t, receptor_type );
+  ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
 
   t.register_eprop_connection();
 

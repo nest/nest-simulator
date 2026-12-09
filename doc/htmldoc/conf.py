@@ -229,7 +229,7 @@ github_doc_root = ""
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
     "nestml": ("https://nestml.readthedocs.io/en/latest/", None),
-    "pynn": ("https://neuralensemble.org/docs/PyNN/", None),
+    "pynn": ("https://pynn.readthedocs.io/en/latest/", None),
     "elephant": ("https://elephant.readthedocs.io/en/latest/", None),
     "desktop": ("https://nest-desktop.readthedocs.io/en/latest/", None),
     "gpu": ("https://nest-gpu.readthedocs.io/en/latest/", None),
@@ -243,6 +243,7 @@ intersphinx_mapping = {
 }
 
 suppress_warnings = ["config.cache"]
+sd_card_legacy_separators = False
 
 nitpick_ignore = [
     ("py:class", "None"),

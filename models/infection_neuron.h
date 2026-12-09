@@ -181,7 +181,8 @@ private:
    */
   struct Variables_
   {
-    RngPtr rng_;  //!< random number generator of my own thread
+    RngPtr rng_;        //!< random number generator of my own thread
+    long tau_m_steps_;  //!< inter-update interval tau_m in simulation steps
   };
 
   // Access functions for UniversalDataLogger -------------------------------
@@ -311,7 +312,6 @@ template < class UpdateFunction >
 infection_neuron< UpdateFunction >::Parameters_::Parameters_()
   : tau_m_( 10.0 )  // ms
 {
-  recordablesMap_.create();
 }
 
 template < class UpdateFunction >
@@ -401,6 +401,7 @@ infection_neuron< UpdateFunction >::infection_neuron()
   , B_( *this )
   , update_function_()
 {
+  recordablesMap_.create();
 }
 
 template < class UpdateFunction >
@@ -437,9 +438,16 @@ infection_neuron< UpdateFunction >::pre_run_hook()
   B_.logger_.init();
   V_.rng_ = get_vp_specific_rng( get_thread() );
 
+  // Convert tau_m to simulation steps once per run instead of at every update.
+  V_.tau_m_steps_ = Time( Time::ms( P_.tau_m_ ) ).get_steps();
+  if ( V_.tau_m_steps_ < 1 )
+  {
+    throw BadProperty( "tau_m must be at least one simulation step." );
+  }
+
   if ( B_.t_next_.is_neg_inf() )
   {
-    B_.t_next_ = Time::ms( P_.tau_m_ );
+    B_.t_next_ = Time::step( V_.tau_m_steps_ );
   }
 }
 
@@ -480,7 +488,7 @@ infection_neuron< UpdateFunction >::update( Time const& origin, const long from,
         S_.y_ = new_y;
       }
 
-      B_.t_next_ += Time::ms( P_.tau_m_ );
+      B_.t_next_ += Time::step( V_.tau_m_steps_ );
     }
 
     B_.logger_.record_data( origin.get_steps() + lag );

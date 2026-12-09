@@ -113,7 +113,7 @@ sirs_neuron, sir_neuron
 Examples using this model
 +++++++++++++++++++++++++
 
-.. listexamples:: sir_neuron
+.. listexamples:: sis_neuron
 
 EndUserDocs */
 // clang-format on

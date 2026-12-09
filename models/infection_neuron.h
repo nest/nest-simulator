@@ -47,18 +47,6 @@ namespace nest
 {
 
 /**
- * States of an infection neuron.
- *
- * The numerical values are the values of the status entry and recordable S.
- */
-enum class InfectionState
-{
-  SUSCEPTIBLE = 0,
-  INFECTED = 1,
-  RECOVERED = 2
-};
-
-/**
  * Base implementation for synchronously updated infection neurons.
  *
  * The update function supplies the model-specific transition probabilities,
@@ -69,7 +57,6 @@ enum class InfectionState
  *   void set( const Dictionary&, Node* );
  *   InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
  *   size_t get_event_multiplicity( InfectionState new_state ) const;
- *   static constexpr InfectionState MAX_STATE;  // highest state of the model
  *
  * An event multiplicity of zero means that the state transition is silent.
  */
@@ -141,8 +128,8 @@ private:
    */
   struct State_
   {
-    InfectionState y_;  //!< infection state of the neuron
-    double h_;          //!< number of infected presynaptic neurons
+    UpdateFunction::InfectionState y_;  //!< infection state of the neuron
+    long h_;          //!< number of infected presynaptic neurons
 
     State_();  //!< Default initialization
 
@@ -316,7 +303,7 @@ infection_neuron< UpdateFunction >::Parameters_::Parameters_()
 
 template < class UpdateFunction >
 infection_neuron< UpdateFunction >::State_::State_()
-  : y_( InfectionState::SUSCEPTIBLE )
+  : y_( UpdateFunction::InfectionState::SUSCEPTIBLE )
   , h_( 0.0 )
 {
 }
@@ -360,13 +347,12 @@ infection_neuron< UpdateFunction >::State_::set( const Dictionary& d, Node* node
   long y = static_cast< long >( to_underlying( y_ ) );
   if ( update_value_param( d, names::S, y, node ) )
   {
-    const long max_state = to_underlying( UpdateFunction::MAX_STATE );
-    if ( y < 0 or y > max_state )
+    if ( y < 0 or y >= to_underlying(UpdateFunction::InfectionState::SUP_INFECTION_STATE) )
     {
       throw BadProperty(
-        "The infection state S must be an integer between 0 and " + std::to_string( max_state ) + "." );
+        "The infection state S must be an integer between 0 and " + std::to_string( UpdateFunction::InfectionState::SUP_INFECTION_STATE) ) + "." );
     }
-    y_ = static_cast< InfectionState >( y );
+    y_ = static_cast< UpdateFunction::InfectionState >( y );
   }
 }
 
@@ -468,7 +454,7 @@ infection_neuron< UpdateFunction >::update( Time const& origin, const long from,
 
     if ( Time::step( origin.get_steps() + lag ) > B_.t_next_ )
     {
-      const InfectionState new_y = update_function_( V_.rng_, S_.y_, S_.h_ );
+      const UpdateFunction::InfectionState new_y = update_function_( V_.rng_, S_.y_, S_.h_ );
 
       if ( new_y != S_.y_ )
       {
@@ -488,7 +474,7 @@ infection_neuron< UpdateFunction >::update( Time const& origin, const long from,
         S_.y_ = new_y;
       }
 
-      B_.t_next_ += Time::step( V_.tau_m_steps_ );
+      B_.t_next_ +=  V_.tau_m_steps_ ;
     }
 
     B_.logger_.record_data( origin.get_steps() + lag );

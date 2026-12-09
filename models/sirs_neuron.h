@@ -155,7 +155,18 @@ public:
   InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
   size_t get_event_multiplicity( InfectionState new_state ) const;
 
-  static constexpr InfectionState MAX_STATE = InfectionState::RECOVERED;  //!< highest state of the model
+  /**
+   * States of an infection neuron.
+   *
+   * The numerical values are the values of the status entry and recordable S.
+   */
+  enum class InfectionState
+  {
+    SUSCEPTIBLE = 0,
+    INFECTED,
+    RECOVERED,
+    SUP_INFECTION_STATE
+  };
 };
 
 inline InfectionState

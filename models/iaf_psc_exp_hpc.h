@@ -51,13 +51,14 @@ in which the time spent per neuron and time step matters. It has the dynamics of
 
 * a hard threshold,
 * a fixed refractory period,
-* no adaptation mechanisms,
 * exponential-shaped synaptic input currents according to :footcite:p:`Tsodyks2000`,
 
 but none of the additional functionality of ``iaf_psc_exp``:
 
 * there is no stochastic spiking; the parameters ``delta`` and ``rho`` do not exist,
 * there is no current input through ``receptor_type`` 1 that is filtered by the excitatory synapse.
+
+Like ``iaf_psc_exp``, the model has no adaptation mechanisms.
 
 For the same parameters and the same input, ``iaf_psc_exp_hpc`` produces exactly the same membrane potentials,
 synaptic currents and spikes as ``iaf_psc_exp`` with :math:`\delta = 0`. It needs less memory per neuron and less
@@ -169,8 +170,8 @@ The following parameters can be set in the status dictionary.
 ``t_ref``       2 ms               :math:`t_{\text{ref}}`          Duration of refractory period
 ``V_th``        -55 mV             :math:`V_{\text{th}}`           Spike threshold
 ``V_reset``     -70 mV             :math:`V_{\text{reset}}`        Reset potential of the membrane
-``tau_syn_ex``  2 ms               :math:`\tau_{\text{syn, ex}}`   Time constant of the excitatory synaptic current
-``tau_syn_in``  2 ms               :math:`\tau_{\text{syn, in}}`   Time constant of the inhibitory synaptic current
+``tau_syn_ex``  2 ms               :math:`\tau_{\text{syn, ex}}`   Exponential decay time constant of excitatory postsynaptic current
+``tau_syn_in``  2 ms               :math:`\tau_{\text{syn, in}}`   Exponential decay time constant of inhibitory postsynaptic current
 ``I_e``         0 pA               :math:`I_\text{e}`              Constant input current
 =============== ================== =============================== ========================================================================
 
@@ -209,6 +210,9 @@ Examples using this model
 +++++++++++++++++++++++++
 
 .. listexamples:: iaf_psc_exp_hpc
+
+A network for which the model is designed is the cortical microcircuit model of Potjans and Diesmann (2014), maintained
+in the external repository `microcircuit-PD14-model <https://github.com/INM-6/microcircuit-PD14-model>`_.
 
 EndUserDocs */
 

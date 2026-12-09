@@ -430,15 +430,6 @@ connect( NodeCollectionPTR sources,
 }
 
 void
-disconnect( NodeCollectionPTR sources,
-  NodeCollectionPTR targets,
-  const Dictionary& connectivity,
-  const std::vector< Dictionary >& synapse_params )
-{
-  kernel().sp_manager.disconnect( sources, targets, connectivity, synapse_params );
-}
-
-void
 connect_tripartite( NodeCollectionPTR sources,
   NodeCollectionPTR targets,
   NodeCollectionPTR third,
@@ -455,12 +446,15 @@ connect_arrays( const long* sources,
   const long* targets,
   const double* weights,
   const double* delays,
+  const double* dendritic_delay,
+  const double* axonal_delays,
   const std::vector< std::string >& p_keys,
   const double* p_values,
   size_t n,
   const std::string& syn_model )
 {
-  kernel().connection_manager.connect_arrays( sources, targets, weights, delays, p_keys, p_values, n, syn_model );
+  kernel().connection_manager.connect_arrays(
+    sources, targets, weights, delays, dendritic_delay, axonal_delays, p_keys, p_values, n, syn_model );
 }
 
 void
@@ -469,9 +463,47 @@ connect_sonata( const Dictionary& graph_specs, const long hyperslab_size )
   kernel().connection_manager.connect_sonata( graph_specs, hyperslab_size );
 }
 
+void
+disconnect( NodeCollectionPTR sources,
+  NodeCollectionPTR targets,
+  const Dictionary& connectivity,
+  const std::vector< Dictionary >& synapse_params )
+{
+  kernel().sp_manager.disconnect( sources, targets, connectivity, synapse_params );
+}
+
+void
+disconnect( const std::deque< ConnectionID >& conns )
+{
+  // We must not update the connection infrastructure here, because that would invalidate the
+  // ConnectionIDs that we are given.
+
+  // Since we rely on valid ConnectionIDs, we cannot handle changes in the network
+  if ( not kernel().node_manager.thread_local_data_is_up_to_date() )
+  {
+    throw KernelException(
+      "Nodes have been added to the network since the last GetConnections() call. "
+      "Call GetConnections() again before disconnecting." );
+  }
+
+  // Set flag before calling disconnect() in case exception is thrown after some connections have been removed.
+  // We set this even if conns is empty to ensure that all MPI ranks set this.
+  kernel().connection_manager.set_connections_have_changed();
+
+  for ( auto& conn : conns )
+  {
+    const auto target_node = kernel().node_manager.get_node_or_proxy( conn.get_target_node_id() );
+    kernel().sp_manager.disconnect(
+      conn.get_source_node_id(), target_node, conn.get_target_thread(), conn.get_synapse_model_id() );
+  }
+}
+
 std::vector< std::deque< ConnectionID > >
 get_connections( const Dictionary& dict )
 {
+  // Answer for the current network, so that disconnect() of the result finds the node data up to date.
+  kernel().node_manager.update_thread_local_node_data();
+
   dict.init_access_flags();
 
   const auto& connectome = kernel().connection_manager.get_connections( dict );
@@ -481,18 +513,10 @@ get_connections( const Dictionary& dict )
   return connectome;
 }
 
-void
-disconnect( const std::deque< ConnectionID >& conns )
+size_t
+get_connection_table_version()
 {
-  // probably not strictly necessary here, but does nothing if all is up to date
-  kernel().node_manager.update_thread_local_node_data();
-
-  for ( auto& conn : conns )
-  {
-    const auto target_node = kernel().node_manager.get_node_or_proxy( conn.get_target_node_id() );
-    kernel().sp_manager.disconnect(
-      conn.get_source_node_id(), target_node, conn.get_target_thread(), conn.get_synapse_model_id() );
-  }
+  return kernel().connection_manager.get_connection_table_version();
 }
 
 void

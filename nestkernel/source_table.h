@@ -129,6 +129,15 @@ private:
   PerThreadBoolIndicator saved_entry_point_;
 
   /**
+   * Whether sources_ of a thread are in the order established by ConnectionManager::sort_connections().
+   *
+   * Connections created after the last update of the connection infrastructure are appended unsorted until the
+   * next update, at the start of a time slice; ConnectionManager::find_connection() falls back to a linear search
+   * then.
+   */
+  PerThreadBoolIndicator is_sorted_;
+
+  /**
    * Minimal number of sources that need to be deleted per synapse
    * type and thread before a reallocation of the respective vector
    * is performed. Balances number of reallocations and memory usage.
@@ -141,10 +150,11 @@ private:
    * Returns whether this Source object should be considered when
    * constructing MPI buffers for communicating connections.
    *
-   * Returns false if i) this entry was already processed, or ii) this entry
-   * is disabled (e.g., by structural plastcity) or iii) the reading
+   * Returns false if i) this entry was already processed, or ii) the reading
    * thread is not responsible for the particular part of the MPI
    * buffer where this entry would be written.
+   *
+   * Disabled entries are processed, so that their flag source_has_more_targets is set; they are not communicated.
    */
   bool source_should_be_processed_( const size_t rank_start, const size_t rank_end, const Source& source ) const;
 
@@ -155,17 +165,19 @@ private:
   bool next_entry_has_same_source_( const SourceTablePosition& current_position, const Source& current_source ) const;
 
   /**
-   * Returns true if the previous entry in the SourceTable has the
-   * same source gid.
+   * Returns true if an earlier entry of the same source in this run of entries is enabled and not yet processed.
+   *
+   * Only the first enabled entry of a run is communicated; delivery starts there and follows the flags
+   * source_has_more_targets, also over disabled entries.
    */
-  bool previous_entry_has_same_source_( const SourceTablePosition& current_position,
+  bool earlier_contiguous_entry_has_same_source_( const SourceTablePosition& current_position,
     const Source& current_source ) const;
 
   /**
    * Fills the fields of a TargetData during construction of *
    * presynaptic connection infrastructure.
    */
-  bool populate_target_data_fields_( const SourceTablePosition& current_position,
+  void populate_target_data_fields_( const SourceTablePosition& current_position,
     const Source& current_source,
     const size_t source_rank,
     TargetData& next_target_data ) const;
@@ -365,6 +377,7 @@ SourceTable::add_source( const size_t tid, const synindex syn_id, const size_t n
 {
   const Source src( node_id, is_primary );
   sources_[ tid ][ syn_id ].push_back( src );
+  is_sorted_.set_false( tid );
 }
 
 inline void

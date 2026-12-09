@@ -152,9 +152,6 @@ public:
   void get( Dictionary& ) const;
   void set( const Dictionary&, Node* node );
 
-  InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
-  size_t get_event_multiplicity( InfectionState new_state ) const;
-
   /**
    * States of an infection neuron.
    *
@@ -167,10 +164,13 @@ public:
     RECOVERED,
     SUP_INFECTION_STATE
   };
+
+  InfectionState operator()( RngPtr, InfectionState old_state, long h ) const;
+  size_t get_event_multiplicity( InfectionState new_state ) const;
 };
 
-inline InfectionState
-SIRSUpdateFunction::operator()( RngPtr rng, InfectionState old_state, double h ) const
+inline SIRSUpdateFunction::InfectionState
+SIRSUpdateFunction::operator()( RngPtr rng, InfectionState old_state, long h ) const
 {
   switch ( old_state )
   {
@@ -180,9 +180,9 @@ SIRSUpdateFunction::operator()( RngPtr rng, InfectionState old_state, double h )
     return rng->drand() < mu_ ? InfectionState::RECOVERED : InfectionState::INFECTED;
   case InfectionState::RECOVERED:
     return rng->drand() < eta_ ? InfectionState::SUSCEPTIBLE : InfectionState::RECOVERED;
+  default:
+    assert( false );
   }
-  assert( false );
-  return old_state;
 }
 
 inline size_t
@@ -196,9 +196,9 @@ SIRSUpdateFunction::get_event_multiplicity( InfectionState new_state ) const
     return 2;  // left the infected state
   case InfectionState::SUSCEPTIBLE:
     return 0;  // R -> S is not relevant for the targets, no spike
+  default:
+    assert( false );
   }
-  assert( false );
-  return 0;
 }
 
 typedef infection_neuron< SIRSUpdateFunction > sirs_neuron;

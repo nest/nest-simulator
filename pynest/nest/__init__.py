@@ -45,8 +45,8 @@ For more information visit https://www.nest-simulator.org.
 # kernel values). The dynamic behaviour of the module is achieved by retyping this
 # module object to the `NestModule` type defined below. Assigning a module's
 # `__class__` is supported for exactly this purpose since Python 3.5; see
-# https://docs.python.org/3/reference/datamodel.html#module.__class__. There are two
-# main dynamic behaviours:
+# https://docs.python.org/3/reference/datamodel.html#module.__class__. The module
+# namespace is assembled in three ways, (1) and (2) dynamically and (3) eagerly:
 #
 # 1. Submodule attribute shortcuts
 # --------------------------------
@@ -73,10 +73,26 @@ For more information visit https://www.nest-simulator.org.
 # `NestModule` type, so that reading and writing `nest.<name>` reads and writes the
 # kernel status.
 #
-# The layout of the file follows those two halves: it begins with the regular import
-# statements, then the static declarations (the type-checking block for (1) and the
-# kernel attribute type hints for (2)), then the `NestModule` type that gives them
-# their dynamic behaviour, and it ends by retyping the module object.
+# 3. Eagerly imported public names
+# --------------------------------
+#
+# `ll_api` is the exception to the lazy scheme: importing it is what boots the kernel
+# (see the import below), so it is necessarily loaded by the time `import nest` returns
+# and there is nothing to defer. Its one public member, `set_communicator`, is therefore
+# imported directly by name on the regular import line and simply left in the module
+# namespace, which is all it takes to expose it as `nest.set_communicator` (and a plain
+# import means type checkers see it without help from the type-checking block). The rest
+# of `ll_api` stays private behind the `_ll_api` binding, and build-time helpers imported
+# the same way, such as `KernelAttribute`, are `del`-ed once the module is built (see the
+# end of the file).
+#
+# The layout of the file follows these parts:
+#
+#   - the regular import statements (which include the eager public imports of (3));
+#   - the static declarations (the type-checking block for (1) and the kernel attribute
+#     type hints for (2));
+#   - the `NestModule` type that gives (1) and (2) their dynamic behaviour;
+#   - and finally the retyping of the module object.
 #
 # pylint: disable=wildcard-import, unused-wildcard-import, no-name-in-module, invalid-name
 
@@ -87,6 +103,9 @@ import typing
 from typing import Annotated
 
 from . import ll_api as _ll_api  # noqa: F401  (importing `ll_api` starts the kernel)
+
+# `set_communicator` is public API (exposed as `nest.set_communicator`, see (3) above);
+# `KernelAttribute` is build-time scaffolding, `del`-ed at the end of the file.
 from .ll_api import KernelAttribute, set_communicator  # noqa: F401
 
 if typing.TYPE_CHECKING:

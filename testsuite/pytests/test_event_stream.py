@@ -122,6 +122,30 @@ def test_binning_maps_pixel_blocks_to_nodes():
     nptest.assert_array_equal(recorded(sr)[0], [first, first + 3, first, first + 1])
 
 
+@pytest.mark.parametrize("precise", [False, True])
+def test_many_events_in_one_step_all_arrive(precise):
+    """Events of one node in one step may travel as one spike with multiplicity; none is lost."""
+    nest.ResetKernel()
+    nest.resolution = 0.1
+    node = nest.Create("event_stream_injector", params={"precise_times": precise})
+    sr = nest.Create("spike_recorder")
+    neuron = nest.Create("iaf_psc_delta", params={"E_L": 0.0, "V_m": 0.0, "V_th": 1e6, "tau_m": 1e9, "C_m": 1.0})
+    nest.Connect(node, sr)
+    nest.Connect(node, neuron, syn_spec={"weight": 0.5, "delay": 1.0})
+    # a 4 x 3 sensor in one block: 50 events in the step (1.0, 1.1] ms and 3 in later steps
+    t = np.concatenate([1001 + np.arange(50), [2050, 2051, 3000]])
+    nest.EventStream(WIDTH, HEIGHT, on_nodes=node, binning=4, origin=0.0, time_origin=0).push(
+        t=t, x=np.arange(len(t)) % WIDTH, y=np.arange(len(t)) % HEIGHT, on=np.ones(len(t), bool)
+    )
+    nest.Simulate(5.0)
+
+    assert node.events_emitted == len(t)
+    assert sr.n_events == len(t)
+    expected_times = t / 1000.0 if precise else np.ceil(t / 100) * 0.1
+    nptest.assert_allclose(np.sort(sr.events["times"]), expected_times)
+    nptest.assert_allclose(neuron.V_m, 0.5 * len(t), rtol=1e-6)
+
+
 def test_unordered_pushes():
     """Events need not be pushed in time order."""
     on, off, sr, stream = build()

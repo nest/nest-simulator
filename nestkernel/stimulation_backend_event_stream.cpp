@@ -733,7 +733,11 @@ StimulationBackendEventStream::collect_due_events_()
     global.swap( local );
   }
 
-  due_.clear();
+  due_.resize( kernel::manager< VPManager >.get_num_threads() );
+  for ( auto& thread_due : due_ )
+  {
+    thread_due.clear();
+  }
   for ( size_t i = 0; i < global.size(); i += 3 )
   {
     if ( global[ i ] == error_marker )
@@ -754,7 +758,7 @@ StimulationBackendEventStream::collect_due_events_()
     {
       double offset;
       std::memcpy( &offset, &global[ i + 2 ], sizeof( offset ) );
-      due_.push_back( { target, thread, static_cast< long >( global[ i + 1 ] ), offset } );
+      due_[ thread ].push_back( { target, static_cast< long >( global[ i + 1 ] ), offset } );
       ++delivered[ stream_id ];
     }
   }
@@ -776,7 +780,10 @@ StimulationBackendEventStream::pre_step_hook( const size_t tid )
     catch ( std::exception& e )
     {
       error_ = e.what();
-      due_.clear();
+      for ( auto& thread_due : due_ )
+      {
+        thread_due.clear();
+      }
     }
   }
 #pragma omp barrier
@@ -786,9 +793,9 @@ StimulationBackendEventStream::pre_step_hook( const size_t tid )
     throw KernelException( error_ );
   }
 
-  for ( const DueSpike& spike : due_ )
+  if ( tid < due_.size() )
   {
-    if ( spike.thread == tid )
+    for ( const DueSpike& spike : due_[ tid ] )
     {
       spike.target->add_stream_spike( spike.stamp, spike.offset );
     }

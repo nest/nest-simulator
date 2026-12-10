@@ -83,7 +83,14 @@ event_stream_injector::pre_run_hook()
 void
 event_stream_injector::add_stream_spike( const long stamp, const double offset )
 {
-  pending_.push_back( { stamp, offset } );
+  // Events of the same step become one spike with multiplicity, which keeps dense streams cheap.
+  if ( not pending_.empty() and pending_.back().stamp == stamp
+    and ( not precise_times_ or pending_.back().offset == offset ) )
+  {
+    ++pending_.back().count;
+    return;
+  }
+  pending_.push_back( { stamp, offset, 1 } );
 }
 
 void
@@ -111,6 +118,7 @@ event_stream_injector::update( Time const& origin, const long from, const long t
     }
 
     SpikeEvent se;
+    se.set_multiplicity( spike.count );
     if ( precise_times_ )
     {
       se.set_offset( spike.offset );
@@ -118,7 +126,7 @@ event_stream_injector::update( Time const& origin, const long from, const long t
     // send() adds one to the lag
     const long lag = spike.stamp - origin.get_steps() - 1;
     kernel::manager< EventDeliveryManager >.send( *this, se, lag );
-    ++events_emitted_;
+    events_emitted_ += spike.count;
   }
   pending_.resize( kept );
 }

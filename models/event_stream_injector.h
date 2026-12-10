@@ -47,8 +47,10 @@ Description
 
 An ``event_stream_injector`` stands for one pixel and polarity of an event-based camera. It gets its
 events from the ``event_stream`` stimulation backend while the simulation runs and emits each one as a
-spike in the step that contains its time. Sent events are discarded, so memory stays bounded in long
-live runs.
+spike in the step that contains its time. Events of the same step (and, with ``precise_times``, the same
+offset) are sent as one spike with multiplicity, so targets receive the summed weight and recorders
+record every event; this keeps dense streams with millions of events per second affordable. Sent events
+are discarded, so memory stays bounded in long live runs.
 
 Like ``spike_train_injector``, it is a node with proxies: it exists once, on its virtual process,
 not on every thread like a stimulation device. This keeps one node per pixel affordable and allows all
@@ -73,7 +75,7 @@ precise_times
     Send spikes with precise offsets within the step (default: false).
 
 events_emitted
-    Number of spikes emitted so far (read only).
+    Number of events emitted so far, counting each event of a merged spike (read only).
 
 Sends
 +++++
@@ -121,6 +123,7 @@ private:
   {
     long stamp;
     double offset;
+    long count;  //!< events merged into this spike (same step and offset)
   };
 
   bool precise_times_;

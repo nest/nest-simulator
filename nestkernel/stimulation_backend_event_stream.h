@@ -228,12 +228,11 @@ private:
   struct DueSpike
   {
     EventStreamTarget* target;
-    size_t thread;
     long stamp;
     double offset;
   };
-  std::vector< DueSpike > due_;
-  std::string error_;  //!< set on the master thread, rethrown on all threads
+  std::vector< std::vector< DueSpike > > due_;  //!< per thread
+  std::string error_;                           //!< set on the master thread, rethrown on all threads
 };
 
 }  // namespace nest

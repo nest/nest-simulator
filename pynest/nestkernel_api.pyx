@@ -1008,4 +1008,3 @@ def llapi_message( severity, function, msg, fname, lineno ):
     cdef string msg_str = msg.encode('UTF-8')
     cdef string fname_str = fname.encode('UTF-8')
     message(severity, function_str, msg_str, fname_str, lineno)
-

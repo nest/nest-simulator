@@ -133,16 +133,38 @@ NESTError = _ll_api.nestkernel.NESTErrors.KernelException
 #   and indent continuation lines to match the surrounding code.
 # * Strings containing a colon render incorrectly.
 
-kernel_status: Annotated[dict, KernelAttribute("Get the complete kernel status", readonly=True)]
-resolution: Annotated[float, KernelAttribute("The resolution of the simulation (in ms)", default=0.1)]
-biological_time: Annotated[float, KernelAttribute("The current simulation time (in ms)")]
-build_info: Annotated[
-    dict, KernelAttribute("Information about the build and compile configuration of NEST", readonly=True)
+kernel_status: Annotated[
+    dict,
+    KernelAttribute("Get the complete kernel status", readonly=True),
 ]
-memory_size: Annotated[int, KernelAttribute("Memory size of NEST process in kB (-1 if unavailable)", readonly=True)]
-to_do: Annotated[int, KernelAttribute("The number of steps yet to be simulated", readonly=True)]
-max_delay: Annotated[float, KernelAttribute("The maximum delay in the network", default=0.1)]
-min_delay: Annotated[float, KernelAttribute("The minimum delay in the network", default=0.1)]
+resolution: Annotated[
+    float,
+    KernelAttribute("The resolution of the simulation (in ms)", default=0.1),
+]
+biological_time: Annotated[
+    float,
+    KernelAttribute("The current simulation time (in ms)"),
+]
+build_info: Annotated[
+    dict,
+    KernelAttribute("Information about the build and compile configuration of NEST", readonly=True),
+]
+memory_size: Annotated[
+    int,
+    KernelAttribute("Memory size of NEST process in kB (-1 if unavailable)", readonly=True),
+]
+to_do: Annotated[
+    int,
+    KernelAttribute("The number of steps yet to be simulated", readonly=True),
+]
+max_delay: Annotated[
+    float,
+    KernelAttribute("The maximum delay in the network", default=0.1),
+]
+min_delay: Annotated[
+    float,
+    KernelAttribute("The minimum delay in the network", default=0.1),
+]
 ms_per_tic: Annotated[
     float,
     KernelAttribute("The number of milliseconds per tic. Calculated by ms_per_tic = 1 / tics_per_ms", readonly=True),
@@ -167,10 +189,22 @@ tics_per_step: Annotated[
         readonly=True,
     ),
 ]
-T_max: Annotated[float, KernelAttribute("The largest representable time value", readonly=True)]
-T_min: Annotated[float, KernelAttribute("The smallest representable time value", readonly=True)]
-rng_types: Annotated[list[str], KernelAttribute("List of available random number generator types", readonly=True)]
-rng_type: Annotated[str, KernelAttribute("Name of random number generator type used by NEST", default="mt19937_64")]
+T_max: Annotated[
+    float,
+    KernelAttribute("The largest representable time value", readonly=True),
+]
+T_min: Annotated[
+    float,
+    KernelAttribute("The smallest representable time value", readonly=True),
+]
+rng_types: Annotated[
+    list[str],
+    KernelAttribute("List of available random number generator types", readonly=True),
+]
+rng_type: Annotated[
+    str,
+    KernelAttribute("Name of random number generator type used by NEST", default="mt19937_64"),
+]
 rng_seed: Annotated[
     int,
     KernelAttribute(
@@ -181,14 +215,25 @@ rng_seed: Annotated[
         default=143202461,
     ),
 ]
-total_num_virtual_procs: Annotated[int, KernelAttribute("The total number of virtual processes", default=1)]
-local_num_threads: Annotated[int, KernelAttribute("The local number of threads", default=1)]
-num_processes: Annotated[int, KernelAttribute("The number of MPI processes", readonly=True)]
+total_num_virtual_procs: Annotated[
+    int,
+    KernelAttribute("The total number of virtual processes", default=1),
+]
+local_num_threads: Annotated[
+    int,
+    KernelAttribute("The local number of threads", default=1),
+]
+num_processes: Annotated[
+    int,
+    KernelAttribute("The number of MPI processes", readonly=True),
+]
 off_grid_spiking: Annotated[
-    bool, KernelAttribute("Whether to transmit precise spike times in MPI communication", readonly=True)
+    bool,
+    KernelAttribute("Whether to transmit precise spike times in MPI communication", readonly=True),
 ]
 adaptive_target_buffers: Annotated[
-    bool, KernelAttribute("Whether MPI buffers for communication of connections resize on the fly", default=True)
+    bool,
+    KernelAttribute("Whether MPI buffers for communication of connections resize on the fly", default=True),
 ]
 send_buffer_size_secondary_events: Annotated[
     int,
@@ -211,10 +256,12 @@ recv_buffer_size_secondary_events: Annotated[
     ),
 ]
 buffer_size_spike_data: Annotated[
-    int, KernelAttribute("Total size of MPI buffer for communication of spikes", default=2)
+    int,
+    KernelAttribute("Total size of MPI buffer for communication of spikes", default=2),
 ]
 buffer_size_target_data: Annotated[
-    int, KernelAttribute("Total size of MPI buffer for communication of connections", default=2)
+    int,
+    KernelAttribute("Total size of MPI buffer for communication of connections", default=2),
 ]
 growth_factor_buffer_target_data: Annotated[
     float,
@@ -227,7 +274,8 @@ growth_factor_buffer_target_data: Annotated[
     ),
 ]
 max_buffer_size_target_data: Annotated[
-    int, KernelAttribute("Maximal size of MPI buffers for communication of connections", default=16777216)
+    int,
+    KernelAttribute("Maximal size of MPI buffers for communication of connections", default=16777216),
 ]
 spike_buffer_grow_extra: Annotated[
     float,
@@ -274,18 +322,33 @@ spike_buffer_resize_log: Annotated[
     ),
 ]
 cycle_time_log: Annotated[
-    dict, KernelAttribute("Information on the duration and spike counts within each update cycle.", readonly=True)
+    dict,
+    KernelAttribute("Information on the duration and spike counts within each update cycle.", readonly=True),
 ]
-use_wfr: Annotated[bool, KernelAttribute("Whether to use waveform relaxation method", default=True)]
-wfr_comm_interval: Annotated[float, KernelAttribute("Desired waveform relaxation communication interval", default=1.0)]
-wfr_tol: Annotated[float, KernelAttribute("Convergence tolerance of waveform relaxation method", default=0.0001)]
+use_wfr: Annotated[
+    bool,
+    KernelAttribute("Whether to use waveform relaxation method", default=True),
+]
+wfr_comm_interval: Annotated[
+    float,
+    KernelAttribute("Desired waveform relaxation communication interval", default=1.0),
+]
+wfr_tol: Annotated[
+    float,
+    KernelAttribute("Convergence tolerance of waveform relaxation method", default=0.0001),
+]
 wfr_max_iterations: Annotated[
-    int, KernelAttribute("Maximal number of iterations used for waveform relaxation", default=15)
+    int,
+    KernelAttribute("Maximal number of iterations used for waveform relaxation", default=15),
 ]
 wfr_interpolation_order: Annotated[
-    int, KernelAttribute("Interpolation order of polynomial used in wfr iterations", default=3)
+    int,
+    KernelAttribute("Interpolation order of polynomial used in wfr iterations", default=3),
 ]
-max_num_syn_models: Annotated[int, KernelAttribute("Maximal number of synapse models supported", readonly=True)]
+max_num_syn_models: Annotated[
+    int,
+    KernelAttribute("Maximal number of synapse models supported", readonly=True),
+]
 structural_plasticity_synapses: Annotated[
     dict,
     KernelAttribute(
@@ -307,7 +370,8 @@ structural_plasticity_update_interval: Annotated[
     ),
 ]
 growth_curves: Annotated[
-    list[str], KernelAttribute("The list of the available structural plasticity growth curves", readonly=True)
+    list[str],
+    KernelAttribute("The list of the available structural plasticity growth curves", readonly=True),
 ]
 use_compressed_spikes: Annotated[
     bool,
@@ -320,21 +384,42 @@ use_compressed_spikes: Annotated[
         default=True,
     ),
 ]
-data_path: Annotated[str, KernelAttribute("A path, where all data is written to, defaults to current directory")]
-data_prefix: Annotated[str, KernelAttribute("A common prefix for all data files")]
-overwrite_files: Annotated[bool, KernelAttribute("Whether to overwrite existing data files", default=False)]
+data_path: Annotated[
+    str,
+    KernelAttribute("A path, where all data is written to, defaults to current directory"),
+]
+data_prefix: Annotated[
+    str,
+    KernelAttribute("A common prefix for all data files"),
+]
+overwrite_files: Annotated[
+    bool,
+    KernelAttribute("Whether to overwrite existing data files", default=False),
+]
 print_time: Annotated[
-    bool, KernelAttribute("Whether to print progress information during the simulation", default=False)
+    bool,
+    KernelAttribute("Whether to print progress information during the simulation", default=False),
 ]
-network_size: Annotated[int, KernelAttribute("The number of nodes in the network", readonly=True)]
+network_size: Annotated[
+    int,
+    KernelAttribute("The number of nodes in the network", readonly=True),
+]
 num_connections: Annotated[
-    int, KernelAttribute("The number of connections in the network", readonly=True, localonly=True)
+    int,
+    KernelAttribute("The number of connections in the network", readonly=True, localonly=True),
 ]
-connection_rules: Annotated[list[str], KernelAttribute("The list of available connection rules", readonly=True)]
+connection_rules: Annotated[
+    list[str],
+    KernelAttribute("The list of available connection rules", readonly=True),
+]
 node_models: Annotated[
-    list[str], KernelAttribute("The list of the available node (i.e., neuron or device) models", readonly=True)
+    list[str],
+    KernelAttribute("The list of the available node (i.e., neuron or device) models", readonly=True),
 ]
-synapse_models: Annotated[list[str], KernelAttribute("The list of the available synapse models", readonly=True)]
+synapse_models: Annotated[
+    list[str],
+    KernelAttribute("The list of the available synapse models", readonly=True),
+]
 local_spike_counter: Annotated[
     int,
     KernelAttribute(
@@ -347,22 +432,28 @@ local_spike_counter: Annotated[
     ),
 ]
 recording_backends: Annotated[
-    list[str], KernelAttribute("List of available backends for recording devices", readonly=True)
+    list[str],
+    KernelAttribute("List of available backends for recording devices", readonly=True),
 ]
 stimulation_backends: Annotated[
-    list[str], KernelAttribute("List of available backends for stimulation devices", readonly=True)
+    list[str],
+    KernelAttribute("List of available backends for stimulation devices", readonly=True),
 ]
 dict_miss_is_error: Annotated[
-    bool, KernelAttribute("Whether missed dictionary entries are treated as errors", default=True)
+    bool,
+    KernelAttribute("Whether missed dictionary entries are treated as errors", default=True),
 ]
 keep_source_table: Annotated[
-    bool, KernelAttribute("Whether to keep source table after connection setup is complete", default=True)
+    bool,
+    KernelAttribute("Whether to keep source table after connection setup is complete", default=True),
 ]
 min_update_time: Annotated[
-    float, KernelAttribute("Shortest wall-clock time measured so far for a full update step [seconds]", readonly=True)
+    float,
+    KernelAttribute("Shortest wall-clock time measured so far for a full update step [seconds]", readonly=True),
 ]
 max_update_time: Annotated[
-    float, KernelAttribute("Longest wall-clock time measured so far for a full update step [seconds]", readonly=True)
+    float,
+    KernelAttribute("Longest wall-clock time measured so far for a full update step [seconds]", readonly=True),
 ]
 update_time_limit: Annotated[
     float,
@@ -376,13 +467,16 @@ update_time_limit: Annotated[
     ),
 ]
 eprop_update_interval: Annotated[
-    float, KernelAttribute("Task-specific update interval of the e-prop plasticity mechanism [ms].", default=1000.0)
+    float,
+    KernelAttribute("Task-specific update interval of the e-prop plasticity mechanism [ms].", default=1000.0),
 ]
 eprop_learning_window: Annotated[
-    float, KernelAttribute("Task-specific learning window of the e-prop plasticity mechanism [ms].", default=1000.0)
+    float,
+    KernelAttribute("Task-specific learning window of the e-prop plasticity mechanism [ms].", default=1000.0),
 ]
 eprop_reset_neurons_on_update: Annotated[
-    bool, KernelAttribute("If True, reset dynamic variables of e-prop neurons upon e-prop update.", default=True)
+    bool,
+    KernelAttribute("If True, reset dynamic variables of e-prop neurons upon e-prop update.", default=True),
 ]
 verbosity: Annotated[
     _ll_api.nestkernel.VerbosityLevel,

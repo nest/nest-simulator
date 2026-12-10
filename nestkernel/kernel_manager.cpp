@@ -21,22 +21,81 @@
  */
 
 #include "kernel_manager.h"
-#include "stopwatch_impl.h"
 
-// C++ includes:
-#include <fstream>
-#include <sstream>
+#include <assert.h>
+#include <stdexcept>
+#include <stdlib.h>
 
-#ifdef __APPLE__
-// C includes:
-#include <mach/mach.h>
-#endif
-
+// Manager headers (forward-declared in kernel_manager.h):
+#include "compose.hpp"
+#include "config.h"
+#include "connection_manager.h"
+#include "event_delivery_manager.h"
+#include "io_manager.h"
+#include "logging_manager.h"
+#include "model_manager.h"
+#include "modelrange_manager.h"
+#include "module_manager.h"
+#include "mpi_manager.h"
+#include "music_manager.h"
+#include "node_manager.h"
+#include "random_manager.h"
+#include "simulation_manager.h"
+#include "sp_manager.h"
+#include "vp_manager.h"
 
 namespace nest
 {
-KernelManager* KernelManager::kernel_manager_instance_ = nullptr;
 
+namespace
+{
+
+bool managers_created_ = false;
+
+// Placement-construct ManagerT in its reserved storage (see kernel_manager.h).
+template < typename ManagerT >
+void
+construct_manager_()
+{
+  ::new ( static_cast< void* >( &kernel::manager_storage< ManagerT >.object ) ) ManagerT();
+}
+
+}  // namespace
+
+void
+kernel::create_managers()
+{
+  if ( managers_created_ )
+  {
+    return;
+  }
+
+  // Keep this order identical to KernelManager::managers; constructors may only access earlier managers.
+  // KernelManager comes last because it only stores pointers to the others.
+  construct_manager_< LoggingManager >();
+  construct_manager_< MPIManager >();
+  construct_manager_< VPManager >();
+  construct_manager_< ModuleManager >();
+  construct_manager_< RandomManager >();
+  construct_manager_< SimulationManager >();
+  construct_manager_< ModelRangeManager >();
+  construct_manager_< ConnectionManager >();
+  construct_manager_< SPManager >();
+  construct_manager_< EventDeliveryManager >();
+  construct_manager_< IOManager >();
+  construct_manager_< ModelManager >();
+  construct_manager_< MUSICManager >();
+  construct_manager_< NodeManager >();
+  construct_manager_< KernelManager >();
+
+  managers_created_ = true;
+}
+
+bool
+kernel::managers_created()
+{
+  return managers_created_;
+}
 
 Dictionary
 KernelManager::get_build_info_()
@@ -112,6 +171,12 @@ KernelManager::get_build_info_()
   build_info[ "have_sionlib" ] = false;
 #endif
 
+#ifdef HAVE_OPENEB
+  build_info[ "have_openeb" ] = true;
+#else
+  build_info[ "have_openeb" ] = false;
+#endif
+
 #ifdef HAVE_HDF5
   build_info[ "have_hdf5" ] = true;
 #else
@@ -146,50 +211,22 @@ KernelManager::get_build_info_()
   return build_info;
 }
 
-void
-KernelManager::create_kernel_manager()
-{
-#pragma omp master
-  {
-    if ( not kernel_manager_instance_ )
-    {
-      kernel_manager_instance_ = new KernelManager();
-      assert( kernel_manager_instance_ );
-    }
-  }
-#pragma omp barrier
-}
-
 KernelManager::KernelManager()
   : fingerprint_( 0 )
-  , logging_manager()
-  , mpi_manager()
-  , vp_manager()
-  , module_manager()
-  , random_manager()
-  , simulation_manager()
-  , modelrange_manager()
-  , connection_manager()
-  , sp_manager()
-  , event_delivery_manager()
-  , io_manager()
-  , model_manager()
-  , music_manager()
-  , node_manager()
-  , managers( { &logging_manager,
-      &mpi_manager,
-      &vp_manager,
-      &module_manager,
-      &random_manager,
-      &simulation_manager,
-      &modelrange_manager,
-      &connection_manager,
-      &sp_manager,
-      &event_delivery_manager,
-      &io_manager,
-      &model_manager,
-      &music_manager,
-      &node_manager } )
+  , managers( { &kernel::manager< LoggingManager >,
+      &kernel::manager< MPIManager >,
+      &kernel::manager< VPManager >,
+      &kernel::manager< ModuleManager >,
+      &kernel::manager< RandomManager >,
+      &kernel::manager< SimulationManager >,
+      &kernel::manager< ModelRangeManager >,
+      &kernel::manager< ConnectionManager >,
+      &kernel::manager< SPManager >,
+      &kernel::manager< EventDeliveryManager >,
+      &kernel::manager< IOManager >,
+      &kernel::manager< ModelManager >,
+      &kernel::manager< MUSICManager >,
+      &kernel::manager< NodeManager > } )
   , initialized_( false )
 {
 }
@@ -199,52 +236,51 @@ KernelManager::~KernelManager()
 }
 
 void
-KernelManager::initialize()
+KernelManager::initialize( const bool adjust_number_of_threads_or_rng_only )
 {
+  assert( not adjust_number_of_threads_or_rng_only );
+  assert( kernel::managers_created() );
+
   for ( auto& manager : managers )
   {
     manager->initialize( /* adjust_number_of_threads_or_rng_only */ false );
   }
 
-  sw_omp_synchronization_construction_.reset();
-  sw_omp_synchronization_simulation_.reset();
-  sw_mpi_synchronization_.reset();
-
   ++fingerprint_;
   initialized_ = true;
-  FULL_LOGGING_ONLY( dump_.open(
-    String::compose( "dump_%1_%2.log", mpi_manager.get_num_processes(), mpi_manager.get_rank() ).c_str() ); )
+  FULL_LOGGING_ONLY( dump_.open( String::compose(
+    "dump_%1_%2.log", kernel::manager< MPIManager >.get_num_processes(), kernel::manager< MPIManager >.get_rank() )
+      .c_str() ); )
 }
 
 void
 KernelManager::prepare()
 {
-  for ( auto& manager : managers )
+  for ( auto manager : managers )
   {
     manager->prepare();
   }
-
-  sw_omp_synchronization_simulation_.reset();
-  sw_mpi_synchronization_.reset();
 }
 
 void
 KernelManager::cleanup()
 {
-  for ( auto&& m_it = managers.rbegin(); m_it != managers.rend(); ++m_it )
+  for ( auto it = managers.rbegin(); it != managers.rend(); ++it )
   {
-    ( *m_it )->cleanup();
+    ( *it )->cleanup();
   }
 }
 
 void
-KernelManager::finalize()
+KernelManager::finalize( const bool adjust_number_of_threads_or_rng_only )
 {
+  assert( not adjust_number_of_threads_or_rng_only );
+
   FULL_LOGGING_ONLY( dump_.close(); )
 
-  for ( auto&& m_it = managers.rbegin(); m_it != managers.rend(); ++m_it )
+  for ( auto it = managers.rbegin(); it != managers.rend(); ++it )
   {
-    ( *m_it )->finalize( /* adjust_number_of_threads_or_rng_only */ false );
+    ( *it )->finalize( /* adjust_number_of_threads_or_rng_only */ false );
   }
   initialized_ = false;
 }
@@ -261,18 +297,18 @@ KernelManager::change_number_of_threads( size_t new_num_threads )
 {
   // Inputs are checked in VPManager::set_status().
   // Just double check here that all values are legal.
-  assert( node_manager.size() == 0 );
-  assert( not connection_manager.get_user_set_delay_extrema() );
-  assert( not simulation_manager.has_been_simulated() );
-  assert( not sp_manager.is_structural_plasticity_enabled() or new_num_threads == 1 );
+  assert( kernel::manager< NodeManager >.size() == 0 );
+  assert( not kernel::manager< ConnectionManager >.get_user_set_delay_extrema() );
+  assert( not kernel::manager< SimulationManager >.has_been_simulated() );
+  assert( not kernel::manager< SPManager >.is_structural_plasticity_enabled() or new_num_threads == 1 );
 
   // Finalize in reverse order of initialization with old thread number set
-  for ( auto mgr_it = managers.rbegin(); mgr_it != managers.rend(); ++mgr_it )
+  for ( auto it = managers.rbegin(); it != managers.rend(); ++it )
   {
-    ( *mgr_it )->finalize( /* adjust_number_of_threads_or_rng_only */ true );
+    ( *it )->finalize( /* adjust_number_of_threads_or_rng_only */ true );
   }
 
-  vp_manager.set_num_threads( new_num_threads );
+  kernel::manager< VPManager >.set_num_threads( new_num_threads );
 
   // Initialize in original order with new number of threads set
   for ( auto& manager : managers )
@@ -283,17 +319,13 @@ KernelManager::change_number_of_threads( size_t new_num_threads )
   // Finalizing deleted all register components. Now that all infrastructure
   // is in place again, we can tell modules to re-register the components
   // they provide.
-  module_manager.reinitialize_dynamic_modules();
+  kernel::manager< ModuleManager >.reinitialize_dynamic_modules();
 
   // Prepare timers and set the number of threads for multi-threaded timers
-  kernel().simulation_manager.reset_timers_for_preparation();
-  kernel().simulation_manager.reset_timers_for_dynamics();
-  kernel().event_delivery_manager.reset_timers_for_preparation();
-  kernel().event_delivery_manager.reset_timers_for_dynamics();
-
-  sw_omp_synchronization_construction_.reset();
-  sw_omp_synchronization_simulation_.reset();
-  sw_mpi_synchronization_.reset();
+  kernel::manager< SimulationManager >.reset_timers_for_preparation();
+  kernel::manager< SimulationManager >.reset_timers_for_dynamics();
+  kernel::manager< EventDeliveryManager >.reset_timers_for_preparation();
+  kernel::manager< EventDeliveryManager >.reset_timers_for_dynamics();
 }
 
 void
@@ -331,12 +363,6 @@ KernelManager::get_status( Dictionary& dict )
     // Not available for this OS.
     dict[ "memory_size" ] = -1;
   }
-
-  sw_omp_synchronization_construction_.get_status(
-    dict, names::time_omp_synchronization_construction, names::time_omp_synchronization_construction_cpu );
-  sw_omp_synchronization_simulation_.get_status(
-    dict, names::time_omp_synchronization_simulation, names::time_omp_synchronization_simulation_cpu );
-  sw_mpi_synchronization_.get_status( dict, names::time_mpi_synchronization, names::time_mpi_synchronization_cpu );
 }
 
 void
@@ -349,7 +375,22 @@ KernelManager::write_to_dump( const std::string& msg )
   }
 }
 
+bool
+KernelManager::is_initialized() const
+{
+  return initialized_;
+}
+
+unsigned long
+KernelManager::get_fingerprint() const
+{
+  return fingerprint_;
+}
+
 #ifdef __linux__
+
+#include <fstream>
+#include <sstream>
 
 size_t
 KernelManager::get_memsize_linux_() const
@@ -397,6 +438,8 @@ KernelManager::get_memsize_linux_() const
 
 
 #if defined __APPLE__
+
+#include <mach/mach.h>
 
 size_t
 KernelManager::get_memsize_darwin_() const

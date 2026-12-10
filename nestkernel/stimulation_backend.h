@@ -149,12 +149,29 @@ public:
    */
   virtual void post_run_hook() = 0;
 
-  // In order to allow a derived backend do work at the end of each simulation step, this base
-  // class could define the function post_step_hook() right about here.
-  // However, this function would be called at the very end of each simulation step and require
-  // a very tight synchronization between incoming data and the simulation control itself. As the
-  // requirements for this are currently not formally defined due to the lack of a suitable use-case,
-  // we decided to omit the function from the interface until such a use-case arises.
+  /**
+   * Return true if pre_step_hook() must be called before every update step.
+   *
+   * Checked in IOManager::prepare(). Backends returning false add no per-step cost.
+   */
+  virtual bool
+  uses_step_hook() const
+  {
+    return false;
+  }
+
+  /**
+   * Hand data to nodes before they are updated for (clock + from_step, clock + to_step].
+   *
+   * Called by every thread inside the parallel region of SimulationManager::update_(), for all
+   * backends in the same order, so implementations may use `omp master`, `omp barrier` and collective
+   * MPI calls on the master thread. Errors must be thrown on all threads, not just one.
+   */
+  virtual void
+  pre_step_hook( const size_t )
+  {
+  }
+
   virtual void initialize() = 0;
   virtual void finalize() = 0;
 

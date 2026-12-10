@@ -52,6 +52,7 @@ skip_models = [
     "rate_transformer_sigmoid_gg_1998",  # rate transformer
     "rate_transformer_tanh",  # rate transformer
     "rate_transformer_threshold_lin",  # rate transformer
+    "event_stream_injector",  # camera pixel, does not support spike input
     "spike_train_injector",  # generator neuron, does not support spike input
     "music_cont_in_proxy",  # MUSIC device
     "music_cont_out_proxy",  # MUSIC device

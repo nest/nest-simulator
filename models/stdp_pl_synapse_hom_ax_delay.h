@@ -25,10 +25,27 @@
 
 // C++ includes:
 #include <cmath>
+#include <deque>
+#include <string>
 
 // Includes from nestkernel:
 #include "axonal_delay_archiving_node.h"
+#include "common_synapse_properties.h"
 #include "connection.h"
+#include "connection_manager.h"
+#include "connector_model.h"
+#include "dictionary.h"
+#include "enum_bitfield.h"
+#include "event.h"
+#include "exceptions.h"
+#include "histentry.h"
+#include "kernel_manager.h"
+#include "nest_names.h"
+#include "nest_time.h"
+#include "nest_types.h"
+#include "node.h"
+#include "simulation_manager.h"
+#include "sp_manager.h"
 
 namespace nest
 {
@@ -219,7 +236,7 @@ public:
   void
   check_connection( Node& s, Node& t, const size_t receptor_type, const synindex syn_id, const CommonPropertiesType& )
   {
-    if ( kernel().sp_manager.is_structural_plasticity_enabled() )
+    if ( kernel::manager< SPManager >.is_structural_plasticity_enabled() )
     {
       throw IllegalConnection( "Structural plasticity is not supported in combination with axonal delays." );
     }
@@ -228,7 +245,7 @@ public:
 
     ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
 
-    if ( get_axonal_delay_ms() + get_dendritic_delay_ms() < kernel().connection_manager.get_stdp_eps() )
+    if ( get_axonal_delay_ms() + get_dendritic_delay_ms() < kernel::manager< ConnectionManager >.get_stdp_eps() )
     {
       throw BadProperty( "Combination of axonal and dendritic delay has to be more than 0." );
     }
@@ -319,7 +336,7 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::send( Event& e,
     minus_dt = t_lastspike_ + axonal_delay_ms - ( start->t_ + dendritic_delay_ms );
     // get_history() should make sure that
     // start->t_ > t_lastspike - dendritic_delay, i.e. minus_dt < 0
-    assert( minus_dt < -1.0 * kernel().connection_manager.get_stdp_eps() );
+    assert( minus_dt < -1.0 * kernel::manager< ConnectionManager >.get_stdp_eps() );
     weight_ = facilitate_( weight_, Kplus_ * std::exp( minus_dt * cp.tau_plus_inv_ ), cp );
     ++start;
   }
@@ -347,8 +364,8 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::send( Event& e,
   if ( axonal_delay_ms >= dendritic_delay_ms )
   {
     // axonal_delay-dendritic_delay = total_delay-2*dendritic_delay
-    const long time_while_critical =
-      e.get_rel_delivery_steps( kernel().simulation_manager.get_slice_origin() ) - 2 * get_dendritic_delay_steps() + 1;
+    const long time_while_critical = e.get_rel_delivery_steps( kernel::manager< SimulationManager >.get_slice_origin() )
+      - 2 * get_dendritic_delay_steps() + 1;
     // Only add correction entry if there could potentially be any post-synaptic spike that occurs before the
     // pre-synaptic one arrives at the synapse.
     if ( time_while_critical > 0 )
@@ -424,7 +441,7 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay(
   const double minus_dt = t_last_spike + axonal_delay_ms - ( t_post_spike + dendritic_delay_ms );
 
   // Only facilitate if not facilitated already (only if first correction for this post-spike)
-  if ( minus_dt < -1.0 * kernel().connection_manager.get_stdp_eps() )
+  if ( minus_dt < -1.0 * kernel::manager< ConnectionManager >.get_stdp_eps() )
   {
     weight_ = facilitate_( weight_revert, K_plus_revert * std::exp( minus_dt * cp.tau_plus_inv_ ), cp );
 

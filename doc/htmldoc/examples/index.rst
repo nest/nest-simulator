@@ -46,17 +46,18 @@ PyNEST examples
 
 .. grid:: 1 1 2 3
 
-    .. grid-item-card:: NEST Sudoku solver
+    .. grid-item-card:: NEST games (Pong and Sudoku)
            :img-top: ../static/img/sudoku_solution.gif
 
            * :doc:`../auto_examples/sudoku/sudoku_solver`
            * :doc:`../auto_examples/sudoku/plot_progress`
-
-    .. grid-item-card:: NEST Pong game
-           :img-top: ../static/img/pong_sim.gif
-
            * :doc:`../auto_examples/pong/run_simulations`
            * :doc:`../auto_examples/pong/generate_gif`
+
+    .. grid-item-card:: Infection models of disease
+           :img-top: ../static/img/nest_logo-faded.png
+
+           * :doc:`../auto_examples/infection_neurons`
 
     .. grid-item-card:: Astrocytes
            :img-top: ../static/img/astrocyte_interaction.png
@@ -356,3 +357,4 @@ PyNEST examples
    ../auto_examples/wang_decision_making
    ../auto_examples/ou_vs_white_noise
    ../auto_examples/ou_noise_single_neuron
+   ../auto_examples/infection_neurons

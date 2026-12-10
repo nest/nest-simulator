@@ -176,6 +176,14 @@ examples:
   models:
   - iaf_psc_exp
   - voltmeter
+- name: event_camera_motion_direction
+  path: event_camera/event_camera_motion_direction.py
+  models:
+  - event_stream_injector
+  - iaf_psc_exp
+  - spike_recorder
+  skip: notebook
+  notes: Runs in real time and serves a live web page; uses a synthetic camera unless --source selects a real one
 - name: event_camera_openeb
   path: event_camera/event_camera_openeb.py
   models:

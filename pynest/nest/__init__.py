@@ -427,6 +427,14 @@ num_connections: Annotated[
     int,
     KernelAttribute("The number of connections in the network", readonly=True, localonly=True),
 ]
+num_corrections: Annotated[
+    int,
+    KernelAttribute(
+        "The number of retrospective weight corrections performed for synapses with predominantly axonal delays",
+        readonly=True,
+        localonly=True,
+    ),
+]
 connection_rules: Annotated[
     list[str],
     KernelAttribute("The list of available connection rules", readonly=True),

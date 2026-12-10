@@ -32,7 +32,6 @@ import numpy
 from .. import nestkernel_api as nestkernel
 from .hl_api_helper import get_parameters, get_parameters_hierarchical_addressing, is_iterable, restructure_data
 from .hl_api_parallel_computing import NumProcesses, Rank
-from .hl_api_simulation import GetKernelStatus
 
 # A NumPy2 conformant implementation of NodeCollection.__array__() must have the signature
 # __array__(object, dtype=None, copy=None), where copy is passed on to numpy.array(..., copy=copy).
@@ -629,21 +628,6 @@ class NodeCollection:
             self.set({attr: value})
 
 
-class SynapseCollectionIterator:
-    """
-    Iterator class for SynapseCollection.
-    """
-
-    def __init__(self, synapse_collection):
-        self._iter = iter(synapse_collection._datum)
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        return SynapseCollection(next(self._iter))
-
-
 class SynapseCollection:
     """
     Class for Connections.
@@ -656,9 +640,7 @@ class SynapseCollection:
     A SynapseCollection is created by the :py:func:`.GetConnections` function.
     """
 
-    _datum = None
-
-    def __init__(self, data):
+    def __init__(self, data, version=None):
         if isinstance(data, list):
             for datum in data:
                 if not isinstance(datum, nestkernel.ConnectionObject):
@@ -673,10 +655,19 @@ class SynapseCollection:
             # self._datum needs to be a list of ConnectionObjects.
             self._datum = [data]
 
+        self._version = version
         self.print_full = False
 
+    def _check_valid(self):
+        if self._version is not None and self._version != nestkernel.llapi_get_connection_table_version():
+            raise nestkernel.NESTErrors.KernelException(
+                "SynapseCollection is no longer valid because connections were reordered or the kernel was reset. "
+                "Call GetConnections() again."
+            )
+
     def __iter__(self):
-        return SynapseCollectionIterator(self)
+        for i in range(len(self)):
+            yield self[i]
 
     def __len__(self):
         if self._datum is None:
@@ -702,9 +693,9 @@ class SynapseCollection:
 
     def __getitem__(self, key):
         if isinstance(key, slice):
-            return SynapseCollection(self._datum[key])
+            return SynapseCollection(self._datum[key], self._version)
         else:
-            return SynapseCollection([self._datum[key]])
+            return SynapseCollection([self._datum[key]], self._version)
 
     def __str__(self):
         """
@@ -789,6 +780,7 @@ class SynapseCollection:
 
     def __getattr__(self, attr):
         if attr == "distance":
+            self._check_valid()
             dist = nestkernel.llapi_distance(self._datum)
             super().__setattr__(attr, dist)
             return self.distance
@@ -796,9 +788,9 @@ class SynapseCollection:
         return self.get(attr)
 
     def __setattr__(self, attr, value):
-        # `_datum` is the only property of SynapseCollection that should not be
-        # interpreted as a property of the model
-        if attr == "_datum" or attr == "print_full":
+        # `_datum`, `_version`, and `print_full` are properties of SynapseCollection
+        # that should not be interpreted as properties of the model
+        if attr in ("_datum", "print_full", "_version"):
             super().__setattr__(attr, value)
         else:
             self.set({attr: value})
@@ -875,15 +867,14 @@ class SynapseCollection:
                 'weight': [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]}
         """
 
+        self._check_valid()
+
         pandas_output = output == "pandas"
         if pandas_output:
             pandas = _import_pandas()
 
         # Return empty dictionary if we have no connections
-        # We also return if the network is empty after a ResetKernel.
-        # This avoids problems with invalid SynapseCollections.
-        # See also #3100.
-        if self.__len__() == 0 or GetKernelStatus("network_size") == 0:
+        if self.__len__() == 0:
             if pandas_output:
                 return pandas.DataFrame()
             elif output == "json":
@@ -942,12 +933,11 @@ class SynapseCollection:
         get
         """
 
-        # This was added to ensure that the function is a nop (instead of,
-        # for instance, raising an exception) when applied to an empty
-        # SynapseCollection. We also return if the network is empty after a
-        # reset kernel. This avoids problems with invalid SynapseCollections.
-        # See also #3100.
-        if self.__len__() == 0 or GetKernelStatus("network_size") == 0:
+        self._check_valid()
+
+        # Ensure that the function is a no-op (instead of raising an exception)
+        # when applied to an empty SynapseCollection.
+        if self.__len__() == 0:
             return
 
         if isinstance(params, (list, tuple)) and self.__len__() != len(params):
@@ -988,6 +978,7 @@ class SynapseCollection:
         """
         Disconnect the connections in the `SynapseCollection`.
         """
+        self._check_valid()
         nestkernel.llapi_disconnect_syncoll(self._datum)
 
 

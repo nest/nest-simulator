@@ -36,13 +36,13 @@ class TestSirNeuron:
 
         h_expected = [1.0] * int((simtime - 1) * 10)
         # expected output S: 1 time step in initial 0 state, then it takes tau_m to update
-        # to the infected state which happens with prob. 1, then it takes tau_m to updae
-        # to recovered state which happens with prob 1.
+        # to the infected state which happens with prob. 1, then it takes tau_m to update
+        # to the recovered state which happens with prob. 1.
         S_expected = (
             [0.0] * int(1 + tau_m * 10) + [1.0] * int(tau_m * 10) + [2.0] * int((simtime - 1) * 10 - 1 - 2 * 10 * tau_m)
         )
         # expected spike output: one spike one time step after neuron gets infected,
-        # two spikes one time step after neuron leaves infectious state
+        # two spikes one time step after neuron leaves infected state
         spikes_expected = [0.1 + tau_m + 0.1, 0.1 + 2 * tau_m + 0.1, 0.1 + 2 * tau_m + 0.1]
 
         nrn = nest.Create("sir_neuron")

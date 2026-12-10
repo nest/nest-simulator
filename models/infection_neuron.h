@@ -55,7 +55,7 @@ namespace nest
  *
  *   void get( Dictionary& ) const;
  *   void set( const Dictionary&, Node* );
- *   InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
+ *   InfectionState operator()( RngPtr, InfectionState old_state, long h ) const;
  *   size_t get_event_multiplicity( InfectionState new_state ) const;
  *
  * An event multiplicity of zero means that the state transition is silent.

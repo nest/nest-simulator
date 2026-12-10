@@ -1,0 +1,511 @@
+/*
+ *  infection_neuron.h
+ *
+ *  This file is part of NEST.
+ *
+ *  Copyright (C) 2004 The NEST Initiative
+ *
+ *  NEST is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 2 of the License, or
+ *  (at your option) any later version.
+ *
+ *  NEST is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with NEST.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#ifndef INFECTION_NEURON_H
+#define INFECTION_NEURON_H
+
+// C++ includes:
+#include <cassert>
+#include <string>
+
+// Includes from libnestutil:
+#include "dict_util.h"
+
+// Includes from nestkernel:
+#include "event.h"
+#include "event_delivery_manager_impl.h"
+#include "exceptions.h"
+#include "kernel_manager.h"
+#include "nest_timeconverter.h"
+#include "nest_types.h"
+#include "node.h"
+#include "random_generators.h"
+#include "recordables_map.h"
+#include "ring_buffer.h"
+#include "universal_data_logger.h"
+
+namespace nest
+{
+
+/**
+ * Base implementation for synchronously updated infection neurons.
+ *
+ * The update function supplies the model-specific transition probabilities,
+ * status-dictionary entries, state transition, and event multiplicity. It must
+ * provide the following interface:
+ *
+ *   void get( Dictionary& ) const;
+ *   void set( const Dictionary&, Node* );
+ *   InfectionState operator()( RngPtr, InfectionState old_state, double h ) const;
+ *   size_t get_event_multiplicity( InfectionState new_state ) const;
+ *
+ * An event multiplicity of zero means that the state transition is silent.
+ */
+template < class UpdateFunction >
+class infection_neuron : public Node
+{
+
+public:
+  infection_neuron();
+  infection_neuron( const infection_neuron& );
+
+  /**
+   * Import sets of overloaded virtual functions.
+   * @see Technical Issues / Virtual Functions: Overriding, Overloading, and
+   * Hiding
+   */
+  using Node::handle;
+  using Node::handles_test_event;
+  using Node::receives_signal;
+  using Node::sends_signal;
+
+  size_t send_test_event( Node&, size_t, synindex, bool ) override;
+
+  void handle( SpikeEvent& ) override;
+  void handle( DataLoggingRequest& ) override;
+
+  size_t handles_test_event( SpikeEvent&, size_t ) override;
+  size_t handles_test_event( DataLoggingRequest&, size_t ) override;
+
+  SignalType sends_signal() const override;
+  SignalType receives_signal() const override;
+
+  void get_status( Dictionary& ) const override;
+  void set_status( const Dictionary& ) override;
+
+  void calibrate_time( const TimeConverter& tc ) override;
+
+
+private:
+  void init_buffers_() override;
+  void pre_run_hook() override;
+
+  void update( Time const&, const long, const long ) override;
+
+  // The next two classes need to be friends to access State_ and its members.
+  friend class RecordablesMap< infection_neuron< UpdateFunction > >;
+  friend class UniversalDataLogger< infection_neuron< UpdateFunction > >;
+
+  // ----------------------------------------------------------------
+
+  /**
+   * Independent parameters shared by all infection models.
+   */
+  struct Parameters_
+  {
+    //! Inter-update interval in ms (acts like a membrane time constant).
+    double tau_m_;
+
+    Parameters_();  //!< Sets default parameter values
+
+    void get( Dictionary& ) const;              //!< Store current values in dictionary
+    void set( const Dictionary&, Node* node );  //!< Set values from dictionary
+  };
+
+  // ----------------------------------------------------------------
+
+  /**
+   * State variables shared by all infection models.
+   */
+  struct State_
+  {
+    UpdateFunction::InfectionState y_;  //!< infection state of the neuron
+    long h_;                            //!< number of infected presynaptic neurons
+
+    State_();  //!< Default initialization
+
+    void get( Dictionary&, const Parameters_& ) const;
+    void set( const Dictionary&, Node* );
+  };
+
+  // ----------------------------------------------------------------
+
+  /**
+   * Buffers shared by all infection models.
+   */
+  struct Buffers_
+  {
+    Buffers_( infection_neuron& );
+    Buffers_( const Buffers_&, infection_neuron& );
+
+    /** buffers and sums up incoming spikes */
+    RingBuffer spikes_;
+
+    Time t_next_;  //!< time point of next update (the update clock, not part of the model)
+
+    //! Sender and time stamp of the last incoming spike, used to recognise a
+    //! multiplicity-2 event that arrives split into two unit-multiplicity events
+    size_t last_in_node_id_;  //!< node ID of the last spike being received
+    Time t_last_in_spike_;    //!< time point of last input spike seen
+
+    //! Logger for all analog data
+    UniversalDataLogger< infection_neuron > logger_;
+  };
+
+
+  // Access functions for UniversalDataLogger -------------------------------
+
+  //! Read out the infection state of the neuron.
+  double
+  get_output_state_() const
+  {
+    return static_cast< double >( to_underlying( S_.y_ ) );
+  }
+
+  //! Read out the number of infected presynaptic neurons.
+  double
+  get_input_() const
+  {
+    return S_.h_;
+  }
+
+  // ----------------------------------------------------------------
+
+  /**
+   * Instances of private data structures for the different types
+   * of data pertaining to the model.
+   * @note The order of definitions is important for speed.
+   * @{
+   */
+  Parameters_ P_;
+  State_ S_;
+  Buffers_ B_;
+
+  UpdateFunction update_function_;
+  /** @} */
+
+  //! Mapping of recordable names to access functions
+  static RecordablesMap< infection_neuron< UpdateFunction > > recordablesMap_;
+};
+
+
+template < class UpdateFunction >
+inline size_t
+infection_neuron< UpdateFunction >::send_test_event( Node& target, size_t receptor_type, synindex, bool )
+{
+  SpikeEvent e;
+  e.set_sender( *this );
+
+  return target.handles_test_event( e, receptor_type );
+}
+
+template < class UpdateFunction >
+inline size_t
+infection_neuron< UpdateFunction >::handles_test_event( SpikeEvent&, size_t receptor_type )
+{
+  if ( receptor_type != 0 )
+  {
+    throw UnknownReceptorType( receptor_type, get_name() );
+  }
+  return 0;
+}
+
+template < class UpdateFunction >
+inline size_t
+infection_neuron< UpdateFunction >::handles_test_event( DataLoggingRequest& dlr, size_t receptor_type )
+{
+  if ( receptor_type != 0 )
+  {
+    throw UnknownReceptorType( receptor_type, get_name() );
+  }
+  return B_.logger_.connect_logging_device( dlr, recordablesMap_ );
+}
+
+
+template < class UpdateFunction >
+inline SignalType
+infection_neuron< UpdateFunction >::sends_signal() const
+{
+  return BINARY;
+}
+
+template < class UpdateFunction >
+inline SignalType
+infection_neuron< UpdateFunction >::receives_signal() const
+{
+  return BINARY;
+}
+
+
+template < class UpdateFunction >
+inline void
+infection_neuron< UpdateFunction >::get_status( Dictionary& d ) const
+{
+  P_.get( d );
+  S_.get( d, P_ );
+  update_function_.get( d );
+  d[ names::recordables ] = recordablesMap_.get_list();
+}
+
+template < class UpdateFunction >
+inline void
+infection_neuron< UpdateFunction >::set_status( const Dictionary& d )
+{
+  Parameters_ ptmp = P_;  // temporary copy in case of errors
+  ptmp.set( d, this );    // throws if BadProperty
+  State_ stmp = S_;       // temporary copy in case of errors
+  stmp.set( d, this );    // throws if BadProperty
+  UpdateFunction update_tmp = update_function_;
+  update_tmp.set( d, this );  // throws if BadProperty
+
+  P_ = ptmp;
+  S_ = stmp;
+  update_function_ = update_tmp;
+}
+
+template < class UpdateFunction >
+RecordablesMap< nest::infection_neuron< UpdateFunction > > nest::infection_neuron< UpdateFunction >::recordablesMap_;
+
+/* ----------------------------------------------------------------
+ * Default constructors defining default parameters and state
+ * ---------------------------------------------------------------- */
+
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::Parameters_::Parameters_()
+  : tau_m_( 10.0 )  // ms
+{
+}
+
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::State_::State_()
+  : y_( UpdateFunction::InfectionState::SUSCEPTIBLE )
+  , h_( 0.0 )
+{
+}
+
+/* ----------------------------------------------------------------
+ * Parameter and state extraction and manipulation functions
+ * ---------------------------------------------------------------- */
+
+template < class UpdateFunction >
+void
+infection_neuron< UpdateFunction >::Parameters_::get( Dictionary& d ) const
+{
+  d[ names::tau_m ] = tau_m_;
+}
+
+template < class UpdateFunction >
+void
+infection_neuron< UpdateFunction >::Parameters_::set( const Dictionary& d, Node* node )
+{
+  update_value_param( d, names::tau_m, tau_m_, node );
+  if ( tau_m_ <= 0 )
+  {
+    throw BadProperty( "All time constants must be strictly positive." );
+  }
+}
+
+template < class UpdateFunction >
+void
+infection_neuron< UpdateFunction >::State_::get( Dictionary& d, const Parameters_& ) const
+{
+  d[ names::h ] = h_;                                          // summed input
+  d[ names::S ] = static_cast< long >( to_underlying( y_ ) );  // infection state
+}
+
+template < class UpdateFunction >
+void
+infection_neuron< UpdateFunction >::State_::set( const Dictionary& d, Node* node )
+{
+  update_value_param( d, names::h, h_, node );
+
+  long y = static_cast< long >( to_underlying( y_ ) );
+  if ( update_value_param( d, names::S, y, node ) )
+  {
+    if ( y < 0 or y >= to_underlying( UpdateFunction::InfectionState::SUP_INFECTION_STATE ) )
+    {
+      throw BadProperty( "The infection state S must be an integer between 0 and "
+        + std::to_string( to_underlying( UpdateFunction::InfectionState::SUP_INFECTION_STATE ) ) + "." );
+    }
+    y_ = static_cast< UpdateFunction::InfectionState >( y );
+  }
+}
+
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::Buffers_::Buffers_( infection_neuron& n )
+  : t_next_( Time::neg_inf() )  // mark as not initialized
+  , last_in_node_id_( 0 )
+  , t_last_in_spike_( Time::neg_inf() )  // mark as not initialized
+  , logger_( n )
+{
+}
+
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::Buffers_::Buffers_( const Buffers_&, infection_neuron& n )
+  : t_next_( Time::neg_inf() )  // mark as not initialized
+  , last_in_node_id_( 0 )
+  , t_last_in_spike_( Time::neg_inf() )  // mark as not initialized
+  , logger_( n )
+{
+}
+
+
+/* ----------------------------------------------------------------
+ * Default and copy constructor for node
+ * ---------------------------------------------------------------- */
+
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::infection_neuron()
+  : Node()
+  , P_()
+  , S_()
+  , B_( *this )
+  , update_function_()
+{
+  recordablesMap_.create();
+}
+
+template < class UpdateFunction >
+infection_neuron< UpdateFunction >::infection_neuron( const infection_neuron& n )
+  : Node( n )
+  , P_( n.P_ )
+  , S_( n.S_ )
+  , B_( *this )
+  , update_function_( n.update_function_ )
+{
+}
+
+/* ----------------------------------------------------------------
+ * Node initialization functions
+ * ---------------------------------------------------------------- */
+
+template < class UpdateFunction >
+void
+infection_neuron< UpdateFunction >::init_buffers_()
+{
+  B_.spikes_.clear();            // includes resize
+  B_.t_next_ = Time::neg_inf();  // set to the first update time in pre_run_hook()
+  B_.last_in_node_id_ = 0;
+  B_.t_last_in_spike_ = Time::neg_inf();
+  B_.logger_.reset();
+}
+
+template < class UpdateFunction >
+void
+infection_neuron< UpdateFunction >::pre_run_hook()
+{
+  // Ensures initialization in case a multimeter is connected after Simulate.
+  B_.logger_.init();
+
+  if ( B_.t_next_.is_neg_inf() )
+  {
+    B_.t_next_ = Time::ms( P_.tau_m_ );
+  }
+}
+
+
+/* ----------------------------------------------------------------
+ * Update and event-handling functions
+ * ---------------------------------------------------------------- */
+
+template < class UpdateFunction >
+void
+infection_neuron< UpdateFunction >::update( Time const& origin, const long from, const long to )
+{
+  auto rng = get_vp_specific_rng( get_thread() );
+
+  for ( long lag = from; lag < to; ++lag )
+  {
+    // Incoming spike events contain the change in the number of infected
+    // presynaptic neurons, so accumulate them into h.
+    S_.h_ += B_.spikes_.get_value( lag );
+
+    if ( Time::step( origin.get_steps() + lag ) > B_.t_next_ )
+    {
+      const typename UpdateFunction::InfectionState new_y = update_function_( rng, S_.y_, S_.h_ );
+
+      if ( new_y != S_.y_ )
+      {
+        const size_t multiplicity = update_function_.get_event_multiplicity( new_y );
+
+        if ( multiplicity > 0 )
+        {
+          SpikeEvent se;
+          se.set_multiplicity( multiplicity );
+          kernel::manager< EventDeliveryManager >.send( *this, se, lag );
+        }
+
+        S_.y_ = new_y;
+      }
+
+      B_.t_next_ += Time::ms( P_.tau_m_ );
+    }
+
+    B_.logger_.record_data( origin.get_steps() + lag );
+  }
+}
+
+template < class UpdateFunction >
+void
+infection_neuron< UpdateFunction >::handle( SpikeEvent& e )
+{
+  assert( e.get_delay_steps() > 0 );
+
+  // A single spike signals a transition into the infected state. A doublet
+  // signals a transition out of the infected state. When doublets are
+  // delivered as two consecutive unit-multiplicity events, the first adds one
+  // and the second subtracts two, giving the required net change of minus one.
+  const long m = e.get_multiplicity();
+  const size_t node_id = e.retrieve_sender_node_id_from_source_table();
+  const Time& t_spike = e.get_stamp();
+
+  if ( m == 1 )
+  {
+    if ( node_id == B_.last_in_node_id_ and t_spike == B_.t_last_in_spike_ )
+    {
+      B_.spikes_.add_value(
+        e.get_rel_delivery_steps( kernel::manager< SimulationManager >.get_slice_origin() ), -2.0 * e.get_weight() );
+    }
+    else
+    {
+      B_.spikes_.add_value(
+        e.get_rel_delivery_steps( kernel::manager< SimulationManager >.get_slice_origin() ), e.get_weight() );
+    }
+  }
+  else if ( m == 2 )
+  {
+    B_.spikes_.add_value(
+      e.get_rel_delivery_steps( kernel::manager< SimulationManager >.get_slice_origin() ), -e.get_weight() );
+  }
+
+  B_.last_in_node_id_ = node_id;
+  B_.t_last_in_spike_ = t_spike;
+}
+
+template < class UpdateFunction >
+void
+infection_neuron< UpdateFunction >::handle( DataLoggingRequest& e )
+{
+  B_.logger_.handle( e );
+}
+
+template < class UpdateFunction >
+void
+infection_neuron< UpdateFunction >::calibrate_time( const TimeConverter& tc )
+{
+  B_.t_next_ = tc.from_old_tics( B_.t_next_.get_tics() );
+  B_.t_last_in_spike_ = tc.from_old_tics( B_.t_last_in_spike_.get_tics() );
+}
+
+}  // namespace nest
+
+#endif /* #ifndef INFECTION_NEURON_H */

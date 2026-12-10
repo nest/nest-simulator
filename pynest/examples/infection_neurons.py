@@ -21,7 +21,7 @@
 
 """
 Susceptible (S), Infected (I), Recovered (R) models of the spread of disease
------------------------------------------------------------------------------
+----------------------------------------------------------------------------
 
 This script simulates a number of all-to-all connected neurons, once for each
 of the three infection models ``sir_neuron``, ``sirs_neuron`` and

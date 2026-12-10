@@ -441,20 +441,24 @@ class NestModule(types.ModuleType):
         importing the other costs more than the whole map build.
         """
 
-        import os
+        from pathlib import Path
 
         if NestModule._symbol_map is None:
             symbols = {}
-            lib = os.path.join(self.__path__[0], "lib")
-            for filename in sorted(os.listdir(lib)):
-                if filename.startswith("hl_api_") and filename.endswith(".py") and "helper" not in filename:
-                    module = f".lib.{filename[:-len('.py')]}"
-                    with open(os.path.join(lib, filename), encoding="utf-8") as source:
-                        symbols.update((name, module) for name in self._exported_names(source.read()))
+            lib = Path(self.__path__[0]) / "lib"
+
+            for filename in lib.glob("hl_api_*.py"):
+                if "helper" in filename.name:
+                    continue
+
+                with open(filename, encoding="utf-8") as source:
+                    module = f".lib.{filename.stem}"
+                    symbols.update((name, module) for name in self._exported_names(source.read()))
             NestModule._symbol_map = symbols
         return NestModule._symbol_map
 
-    def _exported_names(self, source):
+    @staticmethod
+    def _exported_names(source):
         """
         The names that `source` declares in its ``__all__``.
 

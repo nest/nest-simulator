@@ -36,7 +36,10 @@ def referenced_name(node):
 
     if isinstance(node, ast.Attribute):
         return node.attr
-    return node.id if isinstance(node, ast.Name) else None
+    elif isinstance(node, ast.Name):
+        return node.id
+    else:
+        return None
 
 
 def find_kernel_attributes(tree):
@@ -48,7 +51,7 @@ def find_kernel_attributes(tree):
     names = []
 
     for node in ast.iter_child_nodes(tree):
-        if not isinstance(node, ast.AnnAssign) or not isinstance(node.target, ast.Name):
+        if not ( isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) ):
             continue
         annotation = node.annotation
         if not isinstance(annotation, ast.Subscript) or referenced_name(annotation.value) != "Annotated":

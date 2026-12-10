@@ -441,7 +441,7 @@ infection_neuron< UpdateFunction >::update( Time const& origin, const long from,
         {
           SpikeEvent se;
           se.set_multiplicity( multiplicity );
-          kernel().event_delivery_manager.send( *this, se, lag );
+          kernel::manager< EventDeliveryManager >.send( *this, se, lag );
         }
 
         S_.y_ = new_y;
@@ -473,17 +473,18 @@ infection_neuron< UpdateFunction >::handle( SpikeEvent& e )
     if ( node_id == B_.last_in_node_id_ and t_spike == B_.t_last_in_spike_ )
     {
       B_.spikes_.add_value(
-        e.get_rel_delivery_steps( kernel().simulation_manager.get_slice_origin() ), -2.0 * e.get_weight() );
+        e.get_rel_delivery_steps( kernel::manager< SimulationManager >.get_slice_origin() ), -2.0 * e.get_weight() );
     }
     else
     {
       B_.spikes_.add_value(
-        e.get_rel_delivery_steps( kernel().simulation_manager.get_slice_origin() ), e.get_weight() );
+        e.get_rel_delivery_steps( kernel::manager< SimulationManager >.get_slice_origin() ), e.get_weight() );
     }
   }
   else if ( m == 2 )
   {
-    B_.spikes_.add_value( e.get_rel_delivery_steps( kernel().simulation_manager.get_slice_origin() ), -e.get_weight() );
+    B_.spikes_.add_value(
+      e.get_rel_delivery_steps( kernel::manager< SimulationManager >.get_slice_origin() ), -e.get_weight() );
   }
 
   B_.last_in_node_id_ = node_id;

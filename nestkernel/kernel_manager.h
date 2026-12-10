@@ -23,27 +23,14 @@
 #ifndef KERNEL_MANAGER_H
 #define KERNEL_MANAGER_H
 
-// Includes from libnestutil
-#include "config.h"
-
-// Includes from nestkernel:
-#include "connection_manager.h"
-#include "event_delivery_manager.h"
-#include "io_manager.h"
-#include "logging_manager.h"
-#include "model_manager.h"
-#include "modelrange_manager.h"
-#include "module_manager.h"
-#include "mpi_manager.h"
-#include "music_manager.h"
-#include "node_manager.h"
-#include "random_manager.h"
-#include "simulation_manager.h"
-#include "sp_manager.h"
-#include "vp_manager.h"
-
-#include "compose.hpp"
 #include <fstream>
+#include <string>
+#include <vector>
+
+#include "dictionary.h"
+#include "manager_interface.h"
+#include "random_generators.h"
+#include "random_manager.h"
 
 /**
  * Wrap debugging output code for easy enabling/disabling via -Dwith-full-logging=ON/OFF.
@@ -144,15 +131,9 @@ namespace nest
  *
  * @see Simulate, Node
  */
-class KernelManager
+class KernelManager : public ManagerInterface
 {
-private:
-  KernelManager();
-  ~KernelManager();
-
   unsigned long fingerprint_;
-
-  static KernelManager* kernel_manager_instance_;
 
   KernelManager( KernelManager const& );   // do not implement
   void operator=( KernelManager const& );  // do not implement
@@ -160,11 +141,8 @@ private:
   Dictionary get_build_info_();
 
 public:
-  /**
-   * Create/destroy and access the KernelManager singleton.
-   */
-  static void create_kernel_manager();
-  static KernelManager& get_kernel_manager();
+  KernelManager();
+  ~KernelManager() override;
 
   /**
    * Prepare kernel for operation.
@@ -174,7 +152,7 @@ public:
    *
    * @see finalize(), reset()
    */
-  void initialize();
+  void initialize( const bool adjust_number_of_threads_or_rng_only = false ) override;
 
   /**
    * Take down kernel after operation.
@@ -184,7 +162,7 @@ public:
    *
    * @see initialize(), reset()
    */
-  void finalize();
+  void finalize( const bool adjust_number_of_threads_or_rng_only = false ) override;
 
   /**
    * Reset kernel.
@@ -198,16 +176,15 @@ public:
   /**
    * Change number of threads.
    *
-   * Set the new number of threads on all managers by calling
-   * change_number_of_threads() on each of them.
+   * Set the new number of threads on all managers by calling change_number_of_threads() on each of them.
    */
   void change_number_of_threads( size_t new_num_threads );
 
-  void set_status( const Dictionary& );
-  void get_status( Dictionary& );
+  void set_status( const Dictionary& ) override;
+  void get_status( Dictionary& ) override;
 
-  void prepare();
-  void cleanup();
+  void prepare() override;
+  void cleanup() override;
 
   //! Returns true if kernel is initialized
   bool is_initialized() const;
@@ -221,108 +198,85 @@ public:
    */
   void write_to_dump( const std::string& msg );
 
-  /**
-   * \defgroup Manager components in NEST kernel
-   *
-   * The managers are defined below in the order in which they need to be initialized.
-   *
-   * NodeManager is last to ensure all model structures are in place before it is initialized.
-   * @{
-   */
-  LoggingManager logging_manager;
-  MPIManager mpi_manager;
-  VPManager vp_manager;
-  ModuleManager module_manager;
-  RandomManager random_manager;
-  SimulationManager simulation_manager;
-  ModelRangeManager modelrange_manager;
-  ConnectionManager connection_manager;
-  SPManager sp_manager;
-  EventDeliveryManager event_delivery_manager;
-  IOManager io_manager;
-  ModelManager model_manager;
-  MUSICManager music_manager;
-  NodeManager node_manager;
-  /**@}*/
-
-  //! Get the stopwatch to measure the time each thread is idle during network construction.
-  Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::Threaded >&
-  get_omp_synchronization_construction_stopwatch()
-  {
-    return sw_omp_synchronization_construction_;
-  }
-
-  //! Get the stopwatch to measure the time each thread is idle during simulation.
-  Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::Threaded >&
-  get_omp_synchronization_simulation_stopwatch()
-  {
-    return sw_omp_synchronization_simulation_;
-  }
-
-  Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::MasterOnly >&
-  get_mpi_synchronization_stopwatch()
-  {
-    return sw_mpi_synchronization_;
-  }
-
 private:
   size_t get_memsize_linux_() const;   //!< return VmSize in kB
   size_t get_memsize_darwin_() const;  //!< return resident_size in kB
 
-  //! All managers, order determines initialization and finalization order (latter backwards)
+  //! All managers in initialization order (finalized in reverse); must match kernel::create_managers().
   std::vector< ManagerInterface* > managers;
 
   bool initialized_;    //!< true if the kernel is initialized
   std::ofstream dump_;  //!< for FULL_LOGGING output
-
-  Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::Threaded > sw_omp_synchronization_construction_;
-  Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::Threaded > sw_omp_synchronization_simulation_;
-  Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::MasterOnly > sw_mpi_synchronization_;
 };
 
-KernelManager& kernel();
+/**
+ * Managers (including KernelManager) are accessed via `kernel::manager< XManager >`, e.g.,
+ * `kernel::manager< VPManager >.get_thread_id()`. This header only forward-declares the manager classes, so callers
+ * must include the specific manager header they use.
+ *
+ * Plain inline variable templates (`template < typename ManagerT > inline ManagerT manager;`) have unspecified dynamic
+ * initialization and reverse-order destruction across translation units, which caused use-before-construct and double
+ * frees at exit when managers called into each other (e.g., ModuleManager logging via LoggingManager).
+ *
+ * Instead, `ManagerStorage` reserves uninitialized storage at compile time (`constinit`), and `manager< ManagerT >`
+ * binds directly to it with no extra pointer indirection. Early in the NEST startup process, `init_nest()` calls
+ * `create_managers()`, which creates all managers in a fixed order and stores each manager in the union via placement
+ * `::new` (see kernel_manager.cpp). No manager may be used before `create_managers()` has completed.
+ *
+ * Managers are never destroyed at exit (matching the old leaked KernelManager singleton); cleanup belongs in
+ * `finalize()`, not in destructors. New managers must only access earlier managers during construction and must appear
+ * in the same order in `create_managers()` and `KernelManager::managers`.
+ */
+namespace kernel
+{
+
+//! Uninitialized compile-time storage for a manager; empty destructor keeps it alive until exit.
+template < typename ManagerT >
+union ManagerStorage
+{
+  constexpr
+  ManagerStorage() noexcept : unused_()
+  {
+  }
+
+  ~ManagerStorage()
+  {
+  }
+
+  char unused_;
+  ManagerT object;
+};
+
+template < typename ManagerT >
+constinit inline ManagerStorage< ManagerT > manager_storage {};
+
+//! Direct reference to manager `ManagerT` (valid after create_managers()).
+template < typename ManagerT >
+constinit inline ManagerT& manager = manager_storage< ManagerT >.object;
+
+//! Construct all managers in fixed order (idempotent; called by init_nest()).
+void create_managers();
+
+bool managers_created();
+
+}  // namespace kernel
 
 inline RngPtr
 get_rank_synced_rng()
 {
-  return kernel().random_manager.get_rank_synced_rng();
+  return kernel::manager< RandomManager >.get_rank_synced_rng();
 }
 
 inline RngPtr
 get_vp_synced_rng( size_t tid )
 {
-  return kernel().random_manager.get_vp_synced_rng( tid );
+  return kernel::manager< RandomManager >.get_vp_synced_rng( tid );
 }
 
 inline RngPtr
 get_vp_specific_rng( size_t tid )
 {
-  return kernel().random_manager.get_vp_specific_rng( tid );
-}
-
-inline KernelManager&
-KernelManager::get_kernel_manager()
-{
-  assert( kernel_manager_instance_ );
-  return *kernel_manager_instance_;
-}
-
-inline KernelManager&
-kernel()
-{
-  return KernelManager::get_kernel_manager();
-}
-
-inline bool
-KernelManager::is_initialized() const
-{
-  return initialized_;
-}
-
-inline unsigned long
-KernelManager::get_fingerprint() const
-{
-  return fingerprint_;
+  return kernel::manager< RandomManager >.get_vp_specific_rng( tid );
 }
 
 }  // namespace nest

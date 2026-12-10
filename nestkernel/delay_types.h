@@ -24,9 +24,16 @@
 #define DELAY_TYPES_H
 
 // Includes from nestkernel:
+#include "connection_manager.h"
+#include "delay_checker.h"
+#include "dictionary.h"
+#include "exceptions.h"
 #include "kernel_manager.h"
+#include "nest_names.h"
 #include "nest_time.h"
+#include "nest_timeconverter.h"
 #include "nest_types.h"
+#include "static_assert.h"
 
 namespace nest
 {
@@ -187,7 +194,7 @@ struct TotalDelay
       set_delay_ms( delay );
     }
 
-    kernel().connection_manager.get_delay_checker().assert_valid_delay_ms( get_delay_ms() );
+    kernel::manager< ConnectionManager >.get_delay_checker().assert_valid_delay_ms( get_delay_ms() );
   }
 };
 
@@ -365,7 +372,7 @@ struct AxonalDendriticDelay
       set_axonal_delay_ms( axonal_delay );
     }
 
-    kernel().connection_manager.get_delay_checker().assert_valid_delay_ms( get_delay_ms() );
+    kernel::manager< ConnectionManager >.get_delay_checker().assert_valid_delay_ms( get_delay_ms() );
   }
 };
 

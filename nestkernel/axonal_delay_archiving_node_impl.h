@@ -26,6 +26,7 @@
 #include "axonal_delay_archiving_node.h"
 
 // Includes from nestkernel:
+#include "connection_manager.h"
 #include "kernel_manager.h"
 
 namespace nest
@@ -38,7 +39,7 @@ namespace nest
 inline void
 AxonalDelayArchivingNode::clear_expired_correction_entries_stdp_ax_delay_( const size_t lag )
 {
-  if ( kernel().connection_manager.have_predominant_axonal_delays() and has_predominant_stdp_ax_delay_ )
+  if ( kernel::manager< ConnectionManager >.have_predominant_axonal_delays() and has_predominant_stdp_ax_delay_ )
   {
     retire_correction_entries_stdp_ax_delay_( lag );
   }

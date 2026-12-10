@@ -158,8 +158,9 @@ on the synaptic time constant according to
    the sum of excitatory synaptic input current and the contribution from
    receptor type 1 currents.
 
-Large networks that need neither stochastic spiking nor current input through ``receptor_type`` 1 can use
-:doc:`iaf_psc_exp_hpc </models/iaf_psc_exp_hpc>`, which gives identical results with less memory and work per neuron.
+Large networks that need neither stochastic spiking, nor current input through ``receptor_type`` 1, nor STDP synapses
+with predominantly axonal delays can use :doc:`iaf_psc_exp_hpc </models/iaf_psc_exp_hpc>`, which gives identical
+results with less memory and work per neuron.
 
 For conversion between postsynaptic potentials (PSPs) and PSCs,
 please refer to the ``postsynaptic_potential_to_current`` function in

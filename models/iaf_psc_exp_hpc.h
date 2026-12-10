@@ -56,7 +56,10 @@ in which the time spent per neuron and time step matters. It has the dynamics of
 but none of the additional functionality of ``iaf_psc_exp``:
 
 * there is no stochastic spiking; the parameters ``delta`` and ``rho`` do not exist,
-* there is no current input through ``receptor_type`` 1 that is filtered by the excitatory synapse.
+* there is no current input through ``receptor_type`` 1 that is filtered by the excitatory synapse,
+* there is no support for STDP synapses with predominantly axonal delays, i.e., ``stdp_pl_synapse_hom_ax_delay`` with
+  an axonal delay of at least the dendritic delay; ``Connect`` refuses such a synapse. For static synapses, the split
+  of the delay into an axonal and a dendritic part does not matter.
 
 Like ``iaf_psc_exp``, the model has no adaptation mechanisms.
 
@@ -221,10 +224,10 @@ void register_iaf_psc_exp_hpc( const std::string& name );
 /**
  * Leaky integrate-and-fire neuron with exponential-shaped input currents and minimal functionality.
  *
- * The dynamics are those of iaf_psc_exp with a deterministic threshold. The stochastic spiking (delta, rho) and the
- * current input filtered by the excitatory synapse (receptor type 1) of iaf_psc_exp are left out, so that the update
- * of a neuron per time step contains only the propagation of the state, the threshold test and the input from one
- * buffer slot of three channels.
+ * The dynamics are those of iaf_psc_exp with a deterministic threshold. The stochastic spiking (delta, rho), the current
+ * input filtered by the excitatory synapse (receptor type 1) and the support of STDP synapses with predominantly axonal
+ * delays of iaf_psc_exp are left out, so that the update of a neuron per time step contains only the propagation of
+ * the state, the threshold test and the input from one buffer slot of three channels.
  */
 class iaf_psc_exp_hpc : public ArchivingNode
 {

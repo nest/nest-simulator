@@ -133,3 +133,26 @@ def test_current_input_only_on_receptor_0():
     nest.Connect(dc, nrn, syn_spec={"receptor_type": 0})
     with pytest.raises(nest.NESTErrors.UnknownReceptorType):
         nest.Connect(dc, nrn, syn_spec={"receptor_type": 1})
+
+
+def test_spike_input_only_on_receptor_0():
+    """Spike input is accepted on receptor type 0 only, as in ``iaf_psc_exp``."""
+
+    nest.ResetKernel()
+    nrn = nest.Create("iaf_psc_exp_hpc")
+    sg = nest.Create("spike_generator")
+    nest.Connect(sg, nrn, syn_spec={"receptor_type": 0})
+    with pytest.raises(nest.NESTErrors.UnknownReceptorType):
+        nest.Connect(sg, nrn, syn_spec={"receptor_type": 1})
+
+
+def test_no_stdp_with_predominantly_axonal_delay():
+    """STDP synapses with predominantly axonal delays are refused; with predominantly dendritic delays they work."""
+
+    nest.ResetKernel()
+    pre = nest.Create("parrot_neuron")
+    nrn = nest.Create("iaf_psc_exp_hpc")
+    syn = {"synapse_model": "stdp_pl_synapse_hom_ax_delay"}
+    nest.Connect(pre, nrn, syn_spec=dict(syn, axonal_delay=0.5, dendritic_delay=1.0))
+    with pytest.raises(nest.NESTErrors.IllegalConnection):
+        nest.Connect(pre, nrn, syn_spec=dict(syn, axonal_delay=1.0, dendritic_delay=1.0))

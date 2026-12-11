@@ -154,10 +154,10 @@ Parameters
 ``C_m``         250 pF             :math:`C_{\text{m}}`            Capacity of the membrane
 ``t_ref``       2 ms               :math:`t_{\text{ref}}`          Duration of refractory period
 ``V_th``        -55 mV             :math:`V_{\text{th}}`           Spike threshold
-``V_reset``     -70 mV             :math:`V_{\text{reset}}`        Reset potential of the membrane
+``V_reset``     -60 mV             :math:`V_{\text{reset}}`        Reset potential of the membrane
 ``E_ex``        0 mV               :math:`E_\text{ex}`             Excitatory reversal potential
 ``E_in``        -85 mV             :math:`E_\text{in}`             Inhibitory reversal potential
-``g_L``         -16.6667 nS        :math:`g_\text{L}`              Leak conductance
+``g_L``         16.6667 nS         :math:`g_\text{L}`              Leak conductance
 ``tau_syn_ex``  0.2 ms             :math:`\tau_{\text{syn, ex}}`   Exponential decay time constant of excitatory synaptic conductance kernel
 ``tau_syn_in``  2.0 ms             :math:`\tau_{\text{syn, in}}`   Exponential decay time constant of inhibitory synaptic conductance kernel
 ``I_e``         0 pA               :math:`I_\text{e}`              Constant input current

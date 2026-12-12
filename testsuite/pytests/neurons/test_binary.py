@@ -131,7 +131,9 @@ def test_keep_source_table():
         nest.Simulate(100.0)
 
 
-@pytest.mark.parametrize("num_receivers, num_threads", [(1, 1), (4, 1), (4, 4)])
+@pytest.mark.parametrize(
+    "num_receivers, num_threads", [(1, 1), (4, 1), pytest.param(4, 4, marks=pytest.mark.skipif_missing_threads)]
+)
 def test_binary_signal(num_receivers, num_threads):
     """
     Confirm that state transition signalling between binary neurons works.

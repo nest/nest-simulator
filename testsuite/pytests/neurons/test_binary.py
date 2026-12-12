@@ -131,7 +131,8 @@ def test_keep_source_table():
         nest.Simulate(100.0)
 
 
-def test_binary_signal():
+@pytest.mark.parametrize("num_receivers, num_threads", [(1, 1), (4, 1), (4, 4)])
+def test_binary_signal(num_receivers, num_threads):
     """
     Confirm that state transition signalling between binary neurons works.
 
@@ -148,25 +149,27 @@ def test_binary_signal():
 
     Invariant: h(t) = w * (s_1(t - d) + s_2(t - d)) at every recorded step.
 
+    With several receivers, a sender has several connections on one thread; all of them must see the sender.
+
     Testing with one binary model suffices since we check the general signalling mechanism, which is the same
     for all binary models.
     """
 
     model = "ginzburg_neuron"
     nest.ResetKernel()
-    nest.rng_seed = 1
+    nest.set(local_num_threads=num_threads, rng_seed=1)
     w, d = 1.0, 1.0
 
     senders = nest.Create(model, 2, {"c_1": 0.0, "c_2": 1.0, "c_3": 0.0, "tau_m": 1.0})
-    receiver = nest.Create(model, 1, {"c_1": 0.0, "c_2": 0.0, "c_3": 0.0, "tau_m": 1e6})
-    nest.Connect(senders, receiver, syn_spec={"weight": w, "delay": d})
+    receivers = nest.Create(model, num_receivers, {"c_1": 0.0, "c_2": 0.0, "c_3": 0.0, "tau_m": 1e6})
+    nest.Connect(senders, receivers, syn_spec={"weight": w, "delay": d})
 
     sr = nest.Create("spike_recorder")
     nest.Connect(senders, sr)
     mm = nest.Create("multimeter", {"record_from": ["h"], "interval": nest.resolution})
-    nest.Connect(mm, receiver)
+    nest.Connect(mm, receivers)
 
-    nest.Simulate(50.0)
+    nest.Simulate(500.0)
 
     ids, ts = sr.events["senders"], sr.events["times"]
     transitions = {}  # sender -> list of (time, new state)
@@ -176,6 +179,9 @@ def test_binary_signal():
 
     def state(s, t):
         return next((v for tt, v in reversed(transitions[s]) if tt <= t + 1e-9), 0)
+
+    # the test probes the sender information only if both senders make a transition in the same step
+    assert set(t for t, _ in transitions[senders[0].global_id]) & set(t for t, _ in transitions[senders[1].global_id])
 
     th, h = mm.events["times"], mm.events["h"]
     expected = np.array([w * sum(state(s, t - d) for s in transitions) for t in th])

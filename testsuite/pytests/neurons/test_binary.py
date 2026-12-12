@@ -131,10 +131,8 @@ def test_keep_source_table():
         nest.Simulate(100.0)
 
 
-@pytest.mark.parametrize(
-    "num_receivers, num_threads", [(1, 1), (4, 1), pytest.param(4, 4, marks=pytest.mark.skipif_missing_threads)]
-)
-def test_binary_signal(num_receivers, num_threads):
+@pytest.mark.parametrize("compressed_spikes", [True, False])
+def test_binary_signal(compressed_spikes):
     """
     Confirm that state transition signalling between binary neurons works.
 
@@ -143,15 +141,18 @@ def test_binary_signal(num_receivers, num_threads):
     is unrolled into two spikes for delivery, at the latest for MPI transmission.
     Binary neurons thus detect a multiplicity-two spike as two spikes from the same
     sender in the same time step. This requires correct sender information, and this
-    PR confirms that correct sender information is present.
+    test confirms that correct sender information is present.
 
-    Two ginzburg_neuron senders draw state 0 or 1 at each update (g = 0.5); one ginzburg_neuron receiver never
-    updates its state (tau_m = 1e6 ms). The input h of the receiver must equal w * (s_1 + s_2), the sender states
-    one delay earlier. A sender signals 0->1 by two spikes in one step and 1->0 by one spike.
+    Ten ginzburg_neuron senders draw state 0 or 1 at each update (g = 0.5); four ginzburg_neuron receivers never
+    update their state (tau_m = 1e6 ms). A sender signals 0->1 by two spikes in one step and 1->0 by one spike.
+    The input h of each receiver must equal w times the number of senders in state 1 one delay earlier:
 
-    Invariant: h(t) = w * (s_1(t - d) + s_2(t - d)) at every recorded step.
+        h(t) = w * sum_i s_i(t - d) at every recorded step.
 
-    With several receivers, a sender has several connections on one thread; all of them must see the sender.
+    The test can detect wrong sender information only in steps in which several senders make a transition; ten
+    senders make such steps frequent. With four receivers, a sender has several connections in one
+    Connector::send() call; all of them must see the sender. The test runs with compressed and uncompressed spike
+    delivery, which reach Connector::send() on different paths.
 
     Testing with one binary model suffices since we check the general signalling mechanism, which is the same
     for all binary models.
@@ -159,11 +160,11 @@ def test_binary_signal(num_receivers, num_threads):
 
     model = "ginzburg_neuron"
     nest.ResetKernel()
-    nest.set(local_num_threads=num_threads, rng_seed=1)
-    w, d = 1.0, 1.0
+    nest.set(use_compressed_spikes=compressed_spikes, rng_seed=1)
+    w, d, t_sim = 1.0, 1.0, 50.0
 
-    senders = nest.Create(model, 2, {"c_1": 0.0, "c_2": 1.0, "c_3": 0.0, "tau_m": 1.0})
-    receivers = nest.Create(model, num_receivers, {"c_1": 0.0, "c_2": 0.0, "c_3": 0.0, "tau_m": 1e6})
+    senders = nest.Create(model, 10, {"c_1": 0.0, "c_2": 1.0, "c_3": 0.0, "tau_m": 1.0})
+    receivers = nest.Create(model, 4, {"c_1": 0.0, "c_2": 0.0, "c_3": 0.0, "tau_m": 1e6})
     nest.Connect(senders, receivers, syn_spec={"weight": w, "delay": d})
 
     sr = nest.Create("spike_recorder")
@@ -171,20 +172,32 @@ def test_binary_signal(num_receivers, num_threads):
     mm = nest.Create("multimeter", {"record_from": ["h"], "interval": nest.resolution})
     nest.Connect(mm, receivers)
 
-    nest.Simulate(500.0)
+    nest.Simulate(t_sim)
 
-    ids, ts = sr.events["senders"], sr.events["times"]
-    transitions = {}  # sender -> list of (time, new state)
-    for s in senders.tolist():
-        t, n = np.unique(ts[ids == s], return_counts=True)
-        transitions[s] = list(zip(t, (n == 2).astype(int)))
+    def to_steps(t):
+        """Convert times in ms to integer simulation steps, so that times compare exactly."""
+        return np.round(np.asarray(t) / nest.resolution).astype(int)
 
-    def state(s, t):
-        return next((v for tt, v in reversed(transitions[s]) if tt <= t + 1e-9), 0)
+    num_steps, delay_steps = to_steps(t_sim) + 1, to_steps(d)
 
-    # the test probes the sender information only if both senders make a transition in the same step
-    assert set(t for t, _ in transitions[senders[0].global_id]) & set(t for t, _ in transitions[senders[1].global_id])
+    # states[i, k]: state of sender i after its last transition in step k or earlier (0 before the first one).
+    # Each step with spikes of a sender is one transition: two spikes mean 0->1, one spike means 1->0.
+    spike_steps, spike_senders = to_steps(sr.events["times"]), sr.events["senders"]
+    states = np.zeros((len(senders), num_steps), dtype=int)
+    transitions_per_step = np.zeros(num_steps, dtype=int)
+    for i, sender in enumerate(senders.tolist()):
+        steps, spikes_in_step = np.unique(spike_steps[spike_senders == sender], return_counts=True)
+        for step, n in zip(steps, spikes_in_step):
+            states[i, step:] = 1 if n == 2 else 0
+        transitions_per_step[steps] += 1
 
-    th, h = mm.events["times"], mm.events["h"]
-    expected = np.array([w * sum(state(s, t - d) for s in transitions) for t in th])
-    np.testing.assert_array_equal(h, expected)
+    # The test probes the sender information only if several senders make a transition in the same step.
+    assert transitions_per_step.max() >= 2
+
+    # Each receiver sees in step k the sum of the sender states in step k - delay_steps.
+    recorded_steps = to_steps(mm.events["times"])
+    active_senders = states.sum(axis=0)
+    expected = np.where(
+        recorded_steps >= delay_steps, w * active_senders[np.maximum(recorded_steps - delay_steps, 0)], 0.0
+    )
+    np.testing.assert_array_equal(mm.events["h"], expected)

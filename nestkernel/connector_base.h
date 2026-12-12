@@ -439,7 +439,7 @@ public:
 
     // Non-local sender -> receiver retrieves ID of sender Node from SourceTable based on tid, syn_id, lcid.
     // Required for discrete-state neurons. All connections visited below share the sender, so one call per spike
-    // suffices and keeps the call out of the loop over the connections.
+    // suffices and keeps the call out of the loop over the connections (see #4069).
     e.set_sender_node_id_info( tid, syn_id_, lcid );
 
     size_t lcid_offset = 0;
@@ -456,7 +456,7 @@ public:
         {
           if ( axonal_delay_correction_required_ )
           {
-            // the correction of long axonal delays needs the lcid of each connection
+            // the correction of long axonal delays needs the precise local connection id of each connection
             e.set_sender_node_id_info( tid, syn_id_, lcid + lcid_offset );
           }
         }

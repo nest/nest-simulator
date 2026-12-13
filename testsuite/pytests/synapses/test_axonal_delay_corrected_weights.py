@@ -38,6 +38,7 @@ but no corrections should fire.
 Finally, the weights must not depend on how the simulation time is split into
 calls of ``Run()``: the kernel retires expired correction entries after the
 update of each ``min_delay`` interval, or of the part of it that a run covers.
+This also holds for frozen targets, which receive spikes but are not updated.
 """
 
 from math import exp
@@ -105,10 +106,19 @@ def _causal_weight(pre_spikes, post_spikes, axonal_delay, dendritic_delay):
     return spike_weights[-1] if spike_weights else INITIAL_WEIGHT
 
 
-def _simulate(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model="iaf_psc_alpha", run_chunk=None):
+def _simulate(
+    axonal_delay,
+    dendritic_delay,
+    pre_interval,
+    num_threads,
+    neuron_model="iaf_psc_alpha",
+    run_chunk=None,
+    frozen_until=None,
+):
     """Drive prescribed spike trains through an all-to-all ax-delay projection.
 
-    With ``run_chunk``, the simulation time is split into calls of ``Run()`` of this duration.
+    With ``run_chunk``, the simulation time is split into calls of ``Run()`` of this duration. With ``frozen_until``,
+    the post-synaptic neurons are frozen until this time.
     """
     nest.ResetKernel()
     nest.set(resolution=RESOLUTION, local_num_threads=num_threads)
@@ -157,7 +167,12 @@ def _simulate(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_m
         syn_spec["receptor_type"] = 1
     nest.Connect(pre, post, "all_to_all", syn_spec=syn_spec)
 
-    if run_chunk is None:
+    if frozen_until is not None:
+        post.frozen = True
+        nest.Simulate(frozen_until)
+        post.frozen = False
+        nest.Simulate(SIMTIME - frozen_until)
+    elif run_chunk is None:
         nest.Simulate(SIMTIME)
     else:
         with nest.RunManager():
@@ -337,3 +352,31 @@ def test_weights_do_not_depend_on_run_chunks(axonal_delay, dendritic_delay, pre_
         assert corrections_single > 0
     assert corrections_chunked == corrections_single
     assert weights_chunked == weights_single
+
+
+# parrot_neuron is left out: while frozen, it accumulates the spikes it receives and repeats them with a
+# multiplicity larger than one once it is unfrozen, and the corrections do not yet account for multiplicity.
+@pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
+@pytest.mark.parametrize("neuron_model", ["iaf_psc_alpha", "iaf_psc_exp", "iaf_psc_delta"])
+def test_frozen_target_matches_causal_reference(num_threads, neuron_model):
+    """Verify the weights onto targets that are frozen for a while, receiving spikes but not being updated.
+
+    The correction entries of frozen targets have to be retired as well. Otherwise they pile up in the buffer while the
+    target is frozen, and its first spike after being unfrozen corrects spikes delivered long ago, sending
+    ``WeightCorrectionEvent``s into the past: an assertion fails in ``get_modulo()``, and builds without assertions
+    address the ring buffer out of range.
+    """
+    axonal_delay, dendritic_delay = 2.0, 0.5
+    connections, trains = _simulate(
+        axonal_delay, dendritic_delay, 0.7, num_threads, neuron_model, frozen_until=SIMTIME / 3.0
+    )
+    assert nest.num_corrections > 0
+
+    sources, targets, weights = connections.source, connections.target, connections.weight
+    if not isinstance(sources, (list, tuple)):
+        sources, targets, weights = [sources], [targets], [weights]
+    for source, target, weight in zip(sources, targets, weights):
+        expected = _causal_weight(trains[source], trains[target], axonal_delay, dendritic_delay)
+        assert weight == pytest.approx(
+            expected, rel=1e-9
+        ), f"synapse {source}->{target} ended at {weight!r}, expected {expected!r}"

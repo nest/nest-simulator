@@ -62,7 +62,8 @@ implementation, call ``correct_synapses_stdp_ax_delay_()`` whenever they emit a 
 
 The ``update()`` of a neuron model has no part in the bookkeeping of the buffer. ``pre_run_hook_()`` registers each
 neuron with incoming connections with predominantly axonal delays with the ``NodeManager``, and after the update of all
-nodes of a thread, the ``SimulationManager`` retires the entries of these neurons that are no longer critical. A
+nodes of a thread, the ``SimulationManager`` retires the entries of these neurons that are no longer critical. This
+includes frozen neurons, which receive spikes but are not updated. A
 network without such connections therefore pays for one test per thread and ``min_delay`` interval, instead of one
 per neuron and time step. Retiring an entry hands the weight it ends up with to the next entry of the same connection,
 so before a post-synaptic spike corrects the entries of its neuron, ``correct_synapses_stdp_ax_delay_()`` first

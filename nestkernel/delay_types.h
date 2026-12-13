@@ -23,6 +23,10 @@
 #ifndef DELAY_TYPES_H
 #define DELAY_TYPES_H
 
+// C++ includes:
+#include <cmath>
+#include <string>
+
 // Includes from nestkernel:
 #include "kernel_manager.h"
 #include "nest_time.h"
@@ -344,6 +348,37 @@ struct AxonalDendriticDelay
     d[ names::delay ] = Time::delay_steps_to_ms( axonal_delay_ + dendritic_delay_ );
   }
 
+  static long
+  parse_delay_steps_( const double delay_ms, const uint8_t num_bits, const char* label )
+  {
+    if ( not std::isfinite( delay_ms ) )
+    {
+      throw BadDelay( delay_ms, std::string( label ) + " must be finite." );
+    }
+    const long steps = Time::delay_ms_to_steps( delay_ms );
+    if ( steps > static_cast< long >( generate_max_value( num_bits ) ) )
+    {
+      throw BadDelay( delay_ms, std::string( label ) + " exceeds maximum representable value." );
+    }
+    return steps;
+  }
+
+  static void
+  parse_delay_updates( const Dictionary& d, long& dendritic_steps, long& axonal_steps )
+  {
+    double dendritic_delay = 0.0;
+    if ( d.update_value( names::dendritic_delay, dendritic_delay ) )
+    {
+      dendritic_steps = parse_delay_steps_( dendritic_delay, NUM_BITS_DENDRITIC_DELAY, "Dendritic delay" );
+    }
+
+    double axonal_delay = 0.0;
+    if ( d.update_value( names::axonal_delay, axonal_delay ) )
+    {
+      axonal_steps = parse_delay_steps_( axonal_delay, NUM_BITS_AXONAL_DELAY, "Axonal delay" );
+    }
+  }
+
   void
   set_status( const Dictionary& d, ConnectorModel& )
   {
@@ -353,19 +388,16 @@ struct AxonalDendriticDelay
         + "' is not allowed for synapse types which use both dendritic and axonal delays, because of ambiguity." );
     }
 
-    // Update delay values
-    double dendritic_delay = get_dendritic_delay_ms();
-    if ( d.update_value( names::dendritic_delay, dendritic_delay ) )
-    {
-      set_dendritic_delay_ms( dendritic_delay );
-    }
-    double axonal_delay = get_axonal_delay_ms();
-    if ( d.update_value( names::axonal_delay, axonal_delay ) )
-    {
-      set_axonal_delay_ms( axonal_delay );
-    }
+    // Validate and compute delay updates before mutating fields for strong exception safety.
+    long new_dendritic_steps = dendritic_delay_;
+    long new_axonal_steps = axonal_delay_;
+    parse_delay_updates( d, new_dendritic_steps, new_axonal_steps );
 
-    kernel().connection_manager.get_delay_checker().assert_valid_delay_ms( get_delay_ms() );
+    kernel().connection_manager.get_delay_checker().assert_valid_delay_ms(
+      Time::delay_steps_to_ms( new_dendritic_steps + new_axonal_steps ) );
+
+    dendritic_delay_ = new_dendritic_steps;
+    axonal_delay_ = new_axonal_steps;
   }
 };
 

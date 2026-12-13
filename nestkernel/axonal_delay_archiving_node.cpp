@@ -64,6 +64,12 @@ AxonalDelayArchivingNode::register_axonal_delay_connection( const double dendrit
 }
 
 void
+AxonalDelayArchivingNode::update_stdp_connection_delay( const double dendritic_delay, const double axonal_delay )
+{
+  register_axonal_delay_connection( dendritic_delay, axonal_delay );
+}
+
+void
 AxonalDelayArchivingNode::add_correction_entry_stdp_ax_delay( SpikeEvent& spike_event,
   const double t_last_pre_spike,
   const double weight_revert,

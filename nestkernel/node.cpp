@@ -213,6 +213,12 @@ Node::register_stdp_connection( double, double, double )
   throw IllegalConnection( "The target node does not support STDP synapses." );
 }
 
+void
+Node::update_stdp_connection_delay( const double, const double )
+{
+  throw IllegalConnection( "The target node does not support STDP synapses." );
+}
+
 bool
 Node::supports_axonal_delay_corrections() const
 {

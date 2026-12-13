@@ -90,6 +90,13 @@ ArchivingNode::register_stdp_connection( const double t_first_read,
   max_delay_ = std::max( dendritic_delay + axonal_delay, max_delay_ );
 }
 
+void
+ArchivingNode::update_stdp_connection_delay( const double dendritic_delay, const double axonal_delay )
+{
+  AxonalDelayArchivingNode::update_stdp_connection_delay( dendritic_delay, axonal_delay );
+  max_delay_ = std::max( dendritic_delay + axonal_delay, max_delay_ );
+}
+
 double
 ArchivingNode::get_K_value( double t )
 {

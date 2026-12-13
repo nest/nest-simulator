@@ -194,6 +194,11 @@ public:
   void register_axonal_delay_connection( const double dendritic_delay, const double axonal_delay );
 
   /**
+   * Update axonal delay registration when an already-connected incoming STDP connection changes delays.
+   */
+  void update_stdp_connection_delay( const double dendritic_delay, const double axonal_delay ) override;
+
+  /**
    * Buffer a correction entry for the critical time window.
    *
    * @param spike_event Incoming pre-synaptic spike which could potentially need a correction after the next

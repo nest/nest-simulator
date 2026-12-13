@@ -172,8 +172,8 @@ using success_correction_entry_size = StaticAssert< sizeof( CorrectionEntrySTDPA
  * A model that derives from this class only supports being the target of a synapse with predominantly axonal
  * delay if it additionally
  *  - calls pre_run_hook_() from its pre_run_hook(),
- *  - calls correct_synapses_stdp_ax_delay_() whenever it emits a spike, and accounts for the returned number
- *    of corrections in whatever spike archive it maintains,
+ *  - calls correct_synapses_stdp_ax_delay_() whenever it emits a spike, once per unit of multiplicity, and
+ *    accounts for the returned number of corrections in whatever spike archive it maintains,
  *  - handles WeightCorrectionEvent, and
  *  - overrides supports_axonal_delay_corrections() to return true.
  *
@@ -259,6 +259,8 @@ protected:
   /**
    * Triggered when this neuron spikes, to correct all relevant incoming STDP synapses with predominantly axonal delays
    * and corresponding received spikes.
+   *
+   * Each call accounts for a single post-synaptic spike, so a spike with multiplicity m requires m calls.
    *
    * @returns the number of corrected synapses, i.e., the number of incoming STDP connections which have seen
    * this spike through a correction rather than through the regular spike history.

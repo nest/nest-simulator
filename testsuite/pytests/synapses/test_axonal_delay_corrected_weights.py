@@ -314,6 +314,55 @@ def test_corrected_weights_match_causal_reference_for_two_synapse_models(
     _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay)
 
 
+def test_sparse_connection_sees_post_spikes_while_another_has_spikes_in_flight():
+    """Verify the weight of a connection that is silent while another connection onto its target has spikes in flight.
+
+    A connection with several spikes in flight is corrected for each of them, but sees the post-synaptic spike only
+    once. If the target counted every correction as a read of its spike history, it would prune post-synaptic spikes
+    before the silent connection has read them, and that connection would miss their facilitation.
+    """
+    axonal_delay, dendritic_delay = 3.0, 0.1
+    simtime = 200.0
+    # With axonal - dendritic delay of 2.9 ms, the dense connection has about ten spikes in flight.
+    pre_drive = [np.array([10.0, 140.0]), np.round(np.arange(1.0, 150.0, 0.3), 1)]
+    post_drive = np.arange(12.0, 140.0, 5.0)
+
+    nest.ResetKernel()
+    nest.set(resolution=RESOLUTION)
+    # The parrot target ignores port 1, so its spikes do not depend on the plastic weights.
+    post = nest.Create("parrot_neuron", params={"tau_minus": TAU_MINUS})
+    post_gen = nest.Create("spike_generator", params={"spike_times": post_drive})
+    nest.Connect(post_gen, post, syn_spec={"delay": DRIVE_DELAY})
+    pre = nest.Create("parrot_neuron", len(pre_drive))
+    pre_gen = nest.Create("spike_generator", len(pre_drive), params=[{"spike_times": t} for t in pre_drive])
+    nest.Connect(pre_gen, pre, "one_to_one", syn_spec={"delay": DRIVE_DELAY})
+    nest.SetDefaults(SYNAPSE_MODEL, SYNAPSE_PARAMS)
+    nest.Connect(
+        pre,
+        post,
+        syn_spec={
+            "synapse_model": SYNAPSE_MODEL,
+            "weight": INITIAL_WEIGHT,
+            "axonal_delay": axonal_delay,
+            "dendritic_delay": dendritic_delay,
+            "receptor_type": 1,
+        },
+    )
+    recorder = nest.Create("spike_recorder")
+    nest.Connect(post, recorder)
+
+    nest.Simulate(simtime)
+
+    post_spikes = np.sort(recorder.events["times"])
+    assert len(post_spikes) == len(post_drive)
+    for neuron, drive in zip(pre, pre_drive):
+        weight = nest.GetConnections(neuron, post).weight
+        expected = _causal_weight(np.round(drive + DRIVE_DELAY, 10), post_spikes, axonal_delay, dendritic_delay)
+        assert weight == pytest.approx(
+            expected, rel=1e-9
+        ), f"synapse from {neuron.global_id} ended at {weight!r}, expected {expected!r}"
+
+
 @pytest.mark.parametrize("neuron_model", SUPPORTED_NEURONS)
 def test_corrections_actually_fire(neuron_model):
     """Verify that corrections fire when axonal > dendritic and never when equal."""

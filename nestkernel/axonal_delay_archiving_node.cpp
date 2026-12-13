@@ -169,7 +169,7 @@ AxonalDelayArchivingNode::update_weight_revert( const synindex syn_id, const siz
 size_t
 AxonalDelayArchivingNode::correct_synapses_stdp_ax_delay_( const Time& t_spike )
 {
-  size_t num_corrections = 0;
+  size_t num_corrected_connections = 0;
 
   if ( has_predominant_stdp_ax_delay_ )
   {
@@ -195,12 +195,19 @@ AxonalDelayArchivingNode::correct_synapses_stdp_ax_delay_( const Time& t_spike )
       {
         kernel().connection_manager.correct_weight_stdp_ax_delay(
           get_thread(), corr_entry, ( ori + Time::step( lag + 1 ) ).get_ms(), t_spike.get_ms() );
+
+        // A connection with several spikes in flight is corrected for each of them, but sees this spike only once.
+        // All of its entries from the spike's step onwards are corrected here, so count only its last one, which has
+        // no next entry.
+        if ( not corr_entry.has_next() )
+        {
+          ++num_corrected_connections;
+        }
       }
-      num_corrections += correction_entries_stdp_ax_delay_[ idx ].size();
     }
   }
 
-  return num_corrections;
+  return num_corrected_connections;
 }
 
 }  // of namespace nest

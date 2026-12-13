@@ -274,7 +274,8 @@ protected:
    * Each call accounts for a single post-synaptic spike, so a spike with multiplicity m requires m calls.
    *
    * @returns the number of corrected synapses, i.e., the number of incoming STDP connections which have seen
-   * this spike through a correction rather than through the regular spike history.
+   * this spike through a correction rather than through the regular spike history. A connection with several spikes
+   * in flight is corrected for each of them, but counts once.
    */
   size_t correct_synapses_stdp_ax_delay_( const Time& t_spike );
 

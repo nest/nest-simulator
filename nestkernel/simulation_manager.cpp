@@ -35,6 +35,7 @@
 #include "numerics.h"
 
 // Includes from nestkernel:
+#include "axonal_delay_archiving_node.h"
 #include "event_delivery_manager.h"
 #include "kernel_manager.h"
 #include "stopwatch_impl.h"
@@ -1148,6 +1149,15 @@ SimulationManager::update_()
           {
             ( node )->update( clock_, from_step_, to_step_ );
           }
+        }
+
+        // Retire the correction entries of the steps just updated, for the nodes with incoming connections with
+        // predominantly axonal delays only, so that the update() of the models does not need to do this in every step.
+        // A network without such connections pays for one test per thread and slice. The entries are retired before
+        // advance_time_() rotates the moduli, which address their slots.
+        for ( AxonalDelayArchivingNode* node : kernel().node_manager.get_axonal_delay_nodes_on_thread( tid ) )
+        {
+          node->retire_correction_entries_stdp_ax_delay( from_step_, to_step_ );
         }
 
         sw_update_.stop();

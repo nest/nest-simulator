@@ -51,6 +51,7 @@ AxonalDelayArchivingNode::pre_run_hook_()
     {
       correction_entries_stdp_ax_delay_.resize( num_time_slots );
     }
+    kernel().node_manager.register_axonal_delay_node( *this );
   }
 }
 
@@ -84,7 +85,7 @@ AxonalDelayArchivingNode::add_correction_entry_stdp_ax_delay( SpikeEvent& spike_
   // The slot of a spike is stamp + axonal - dendritic - 1 relative to the slice origin, a pure function
   // of its own emission time, so the slot of the previous spike on this connection is this spike's slot
   // minus the interval between the two.  A negative result means that slot has already been cleared:
-  // slots are only cleared by clear_expired_correction_entries_stdp_ax_delay_() from update(), which runs after
+  // slots are only cleared during the update phase (see retire_correction_entries_stdp_ax_delay()), which follows
   // delivery, so every slot from the current origin onwards is still live.
   const long offset_to_previous = Time::delay_ms_to_steps( spike_event.get_stamp().get_ms() - t_last_pre_spike );
   const long previous_lag = lag - offset_to_previous;
@@ -110,7 +111,7 @@ AxonalDelayArchivingNode::add_correction_entry_stdp_ax_delay( SpikeEvent& spike_
 }
 
 void
-AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay_( const size_t lag )
+AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay( const long from, const long to )
 {
   assert( has_predominant_stdp_ax_delay_ );
 
@@ -118,6 +119,15 @@ AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay_( const size_t
     == static_cast< size_t >(
       kernel().connection_manager.get_min_delay() + kernel().connection_manager.get_max_delay() ) );
 
+  for ( long lag = from; lag < to; ++lag )
+  {
+    retire_correction_slot_stdp_ax_delay_( lag );
+  }
+}
+
+void
+AxonalDelayArchivingNode::retire_correction_slot_stdp_ax_delay_( const long lag )
+{
   const size_t idx = kernel().event_delivery_manager.get_modulo( lag );
   assert( static_cast< size_t >( idx ) < correction_entries_stdp_ax_delay_.size() );
 
@@ -129,8 +139,7 @@ AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay_( const size_t
     // rotated between the two spikes being delivered.
     if ( corr_entry.has_next() )
     {
-      const size_t next_idx =
-        kernel().event_delivery_manager.get_modulo( static_cast< long >( lag ) + corr_entry.get_next_offset() );
+      const size_t next_idx = kernel().event_delivery_manager.get_modulo( lag + corr_entry.get_next_offset() );
       for ( auto& next_entry : correction_entries_stdp_ax_delay_[ next_idx ] )
       {
         if ( next_entry.get_lcid() == corr_entry.get_lcid() )
@@ -173,7 +182,14 @@ AxonalDelayArchivingNode::correct_synapses_stdp_ax_delay_( const Time& t_spike )
     assert( correction_entries_stdp_ax_delay_.size()
       == static_cast< size_t >( kernel().connection_manager.get_min_delay() + maxdelay_steps ) );
 
-    for ( long lag = t_spike_rel.get_steps() - 1; lag < maxdelay_steps + 1; ++lag )
+    // The spike is emitted in the step with this lag. The slots of the earlier steps of this slice expired at the end
+    // of their steps, but are only retired after the update of all nodes; retire them now, because retiring hands the
+    // final weight of an entry to the next entry of its connection, and the corrections below read and change these
+    // weights. The slot of the spike's own step is still critical and is corrected below.
+    const long spike_lag = t_spike_rel.get_steps() - 1;
+    retire_correction_entries_stdp_ax_delay( kernel().simulation_manager.get_from_step(), spike_lag );
+
+    for ( long lag = spike_lag; lag < maxdelay_steps + 1; ++lag )
     {
       const long idx = kernel().event_delivery_manager.get_modulo( lag );
       assert( static_cast< size_t >( idx ) < correction_entries_stdp_ax_delay_.size() );

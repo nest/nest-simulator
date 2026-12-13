@@ -34,6 +34,10 @@ train:
 All neuron models supporting predominantly axonal delays are tested, including
 the boundary ``axonal_delay == dendritic_delay`` where the buffer is active
 but no corrections should fire.
+
+Finally, the weights must not depend on how the simulation time is split into
+calls of ``Run()``: the kernel retires expired correction entries after the
+update of each ``min_delay`` interval, or of the part of it that a run covers.
 """
 
 from math import exp
@@ -101,8 +105,11 @@ def _causal_weight(pre_spikes, post_spikes, axonal_delay, dendritic_delay):
     return spike_weights[-1] if spike_weights else INITIAL_WEIGHT
 
 
-def _simulate(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model="iaf_psc_alpha"):
-    """Drive prescribed spike trains through an all-to-all ax-delay projection."""
+def _simulate(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model="iaf_psc_alpha", run_chunk=None):
+    """Drive prescribed spike trains through an all-to-all ax-delay projection.
+
+    With ``run_chunk``, the simulation time is split into calls of ``Run()`` of this duration.
+    """
     nest.ResetKernel()
     nest.set(resolution=RESOLUTION, local_num_threads=num_threads)
 
@@ -150,7 +157,12 @@ def _simulate(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_m
         syn_spec["receptor_type"] = 1
     nest.Connect(pre, post, "all_to_all", syn_spec=syn_spec)
 
-    nest.Simulate(SIMTIME)
+    if run_chunk is None:
+        nest.Simulate(SIMTIME)
+    else:
+        with nest.RunManager():
+            for _ in range(round(SIMTIME / run_chunk)):
+                nest.Run(run_chunk)
 
     senders = recorder.events["senders"]
     times = recorder.events["times"]
@@ -290,3 +302,38 @@ def test_delivered_weights_match_causal_reference(axonal_delay, dendritic_delay,
     vm_ref, _ = _record_vm(neuron_model, POST_DRIVE, TEST_SIMTIME, lambda post: connect_reference(post, causal_weights))
 
     assert vm_actual == pytest.approx(vm_ref, rel=1e-9, abs=1e-9)
+
+
+@pytest.mark.parametrize(
+    "axonal_delay, dendritic_delay, pre_interval",
+    [
+        (2.0, 0.5, 0.7),  # multiple spikes in flight on one connection
+        (3.0, 0.1, 0.7),  # axonal delay spanning several min-delay intervals
+        (1.0, 0.5, 0.7),  # critical window shorter than one min-delay interval
+    ],
+)
+@pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
+@pytest.mark.parametrize("neuron_model", SUPPORTED_NEURONS)
+def test_weights_do_not_depend_on_run_chunks(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model):
+    """Verify that runs ending within a min-delay interval give the same weights as a single run.
+
+    The kernel retires the expired correction entries after the update of each part of a min-delay interval that a run
+    covers, and a post-synaptic spike first retires those of the earlier steps of its interval. With ``min_delay`` of
+    1 ms and runs of 0.3 ms, runs start and end within intervals, so both paths are exercised.
+    """
+
+    def final_weights(run_chunk):
+        connections, _ = _simulate(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model, run_chunk)
+        assert nest.min_delay == pytest.approx(DRIVE_DELAY)
+        sources, targets, weights = connections.source, connections.target, connections.weight
+        if not isinstance(sources, (list, tuple)):
+            sources, targets, weights = [sources], [targets], [weights]
+        return dict(zip(zip(sources, targets), weights)), nest.num_corrections
+
+    weights_single, corrections_single = final_weights(run_chunk=None)
+    weights_chunked, corrections_chunked = final_weights(run_chunk=0.3)
+
+    if axonal_delay > dendritic_delay:
+        assert corrections_single > 0
+    assert corrections_chunked == corrections_single
+    assert weights_chunked == weights_single

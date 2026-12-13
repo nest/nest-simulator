@@ -33,7 +33,8 @@ train:
 
 All neuron models supporting predominantly axonal delays are tested, including
 the boundary ``axonal_delay == dendritic_delay`` where the buffer is active
-but no corrections should fire.
+but no corrections should fire, and parrot targets that emit spikes with
+multiplicity.
 
 Finally, the weights must not depend on how the simulation time is split into
 calls of ``Run()``: the kernel retires expired correction entries after the
@@ -114,11 +115,13 @@ def _simulate(
     neuron_model="iaf_psc_alpha",
     run_chunk=None,
     frozen_until=None,
+    post_multiplicity=1,
 ):
     """Drive prescribed spike trains through an all-to-all ax-delay projection.
 
     With ``run_chunk``, the simulation time is split into calls of ``Run()`` of this duration. With ``frozen_until``,
-    the post-synaptic neurons are frozen until this time.
+    the post-synaptic neurons are frozen until this time. Each post-synaptic drive spike has multiplicity
+    ``post_multiplicity``, which a parrot target repeats.
     """
     nest.ResetKernel()
     nest.set(resolution=RESOLUTION, local_num_threads=num_threads)
@@ -143,7 +146,11 @@ def _simulate(
     post_params = {"tau_minus": TAU_MINUS} if is_parrot else {"tau_minus": TAU_MINUS, "t_ref": 0.0}
     post = nest.Create(neuron_model, N_POST, params=post_params)
     pre_gen = nest.Create("spike_generator", N_PRE, params=[{"spike_times": t} for t in pre_drive])
-    post_gen = nest.Create("spike_generator", N_POST, params=[{"spike_times": t} for t in post_drive])
+    post_gen = nest.Create(
+        "spike_generator",
+        N_POST,
+        params=[{"spike_times": t, "spike_multiplicities": [post_multiplicity] * len(t)} for t in post_drive],
+    )
 
     nest.Connect(pre_gen, pre, "one_to_one", syn_spec={"synapse_model": "static_synapse", "delay": DRIVE_DELAY})
     nest.Connect(
@@ -218,26 +225,8 @@ def _record_vm(neuron_model, post_drive, simtime, connect_pre):
     return mm.events["V_m"], np.sort(sr.events["times"])
 
 
-@pytest.mark.parametrize(
-    "axonal_delay, dendritic_delay, pre_interval",
-    [
-        (2.0, 0.5, 0.7),  # multiple spikes in flight on one connection
-        (2.0, 0.0, 0.7),  # purely axonal delay, same regime
-        (3.0, 0.1, 0.7),  # axonal delay spanning several min-delay intervals
-        (2.0, 0.5, 3.0),  # interval > axonal - dendritic: no hand-off needed
-        (1.0, 0.5, 0.7),  # critical window shorter than one min-delay interval
-        (1.5, 1.5, 0.7),  # axonal == dendritic: no corrections required
-    ],
-)
-# NEST raises on local_num_threads > 1 when built without OpenMP support.
-@pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
-@pytest.mark.parametrize("neuron_model", SUPPORTED_NEURONS)
-def test_corrected_weights_match_causal_reference(
-    axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model
-):
-    """Verify that final synapse weights match the causal reference."""
-    connections, trains = _simulate(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model)
-
+def _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay):
+    """Compare the final weight of each connection with the causal reference."""
     sources = connections.source
     targets = connections.target
     weights = connections.weight
@@ -254,6 +243,51 @@ def test_corrected_weights_match_causal_reference(
         assert weight == pytest.approx(
             expected, rel=1e-9
         ), f"synapse {source}->{target} ended at {weight!r}, expected {expected!r}"
+
+
+CORRECTED_WEIGHTS_CASES = [
+    (2.0, 0.5, 0.7),  # multiple spikes in flight on one connection
+    (2.0, 0.0, 0.7),  # purely axonal delay, same regime
+    (3.0, 0.1, 0.7),  # axonal delay spanning several min-delay intervals
+    (2.0, 0.5, 3.0),  # interval > axonal - dendritic: no hand-off needed
+    (1.0, 0.5, 0.7),  # critical window shorter than one min-delay interval
+    (1.5, 1.5, 0.7),  # axonal == dendritic: no corrections required
+]
+
+
+@pytest.mark.parametrize("axonal_delay, dendritic_delay, pre_interval", CORRECTED_WEIGHTS_CASES)
+# NEST raises on local_num_threads > 1 when built without OpenMP support.
+@pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
+@pytest.mark.parametrize("neuron_model", SUPPORTED_NEURONS)
+def test_corrected_weights_match_causal_reference(
+    axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model
+):
+    """Verify that final synapse weights match the causal reference."""
+    connections, trains = _simulate(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model)
+    _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay)
+
+
+@pytest.mark.parametrize("axonal_delay, dendritic_delay, pre_interval", CORRECTED_WEIGHTS_CASES)
+@pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
+def test_corrected_weights_match_causal_reference_for_post_multiplicity(
+    axonal_delay, dendritic_delay, pre_interval, num_threads
+):
+    """Verify final synapse weights for a target that emits spikes with multiplicity.
+
+    The parrot targets repeat each drive spike with multiplicity 2. The spike history read by ``send()`` and the
+    causal reference both count such a spike as two post-synaptic spikes at the same time, so corrections have to
+    account for both as well.
+    """
+    multiplicity = 2
+    connections, trains = _simulate(
+        axonal_delay, dendritic_delay, pre_interval, num_threads, "parrot_neuron", post_multiplicity=multiplicity
+    )
+
+    for target in set(np.atleast_1d(connections.target)):
+        _, counts = np.unique(trains[target], return_counts=True)
+        assert np.all(counts == multiplicity), f"parrot {target} did not repeat its input with multiplicity"
+
+    _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay)
 
 
 @pytest.mark.parametrize("neuron_model", SUPPORTED_NEURONS)

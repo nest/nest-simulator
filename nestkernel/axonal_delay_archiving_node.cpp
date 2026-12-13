@@ -81,6 +81,7 @@ AxonalDelayArchivingNode::add_correction_entry_stdp_ax_delay( SpikeEvent& spike_
   assert( static_cast< size_t >( idx ) < correction_entries_stdp_ax_delay_.size() );
 
   const size_t lcid = spike_event.get_sender_spike_data().get_lcid();
+  const synindex syn_id = spike_event.get_sender_spike_data().get_syn_id();
 
   // The slot of a spike is stamp + axonal - dendritic - 1 relative to the slice origin, a pure function
   // of its own emission time, so the slot of the previous spike on this connection is this spike's slot
@@ -94,7 +95,7 @@ AxonalDelayArchivingNode::add_correction_entry_stdp_ax_delay( SpikeEvent& spike_
     const size_t previous_idx = kernel().event_delivery_manager.get_modulo( previous_lag );
     for ( auto& entry : correction_entries_stdp_ax_delay_[ previous_idx ] )
     {
-      if ( entry.get_lcid() == lcid )
+      if ( entry.is_from_connection( syn_id, lcid ) )
       {
         entry.set_next_offset( offset_to_previous );
         break;
@@ -102,12 +103,8 @@ AxonalDelayArchivingNode::add_correction_entry_stdp_ax_delay( SpikeEvent& spike_
     }
   }
 
-  correction_entries_stdp_ax_delay_[ idx ].emplace_back( lcid,
-    spike_event.get_sender_spike_data().get_syn_id(),
-    t_last_pre_spike,
-    weight_revert,
-    new_weight,
-    K_plus_revert );
+  correction_entries_stdp_ax_delay_[ idx ].emplace_back(
+    lcid, syn_id, t_last_pre_spike, weight_revert, new_weight, K_plus_revert );
 }
 
 void
@@ -142,7 +139,7 @@ AxonalDelayArchivingNode::retire_correction_slot_stdp_ax_delay_( const long lag 
       const size_t next_idx = kernel().event_delivery_manager.get_modulo( lag + corr_entry.get_next_offset() );
       for ( auto& next_entry : correction_entries_stdp_ax_delay_[ next_idx ] )
       {
-        if ( next_entry.get_lcid() == corr_entry.get_lcid() )
+        if ( next_entry.is_from_connection( corr_entry.get_syn_id(), corr_entry.get_lcid() ) )
         {
           next_entry.set_weight_revert( corr_entry.get_new_weight() );
           break;
@@ -155,13 +152,13 @@ AxonalDelayArchivingNode::retire_correction_slot_stdp_ax_delay_( const long lag 
 }
 
 void
-AxonalDelayArchivingNode::update_weight_revert( const size_t lcid, const double weight_revert )
+AxonalDelayArchivingNode::update_weight_revert( const synindex syn_id, const size_t lcid, const double weight_revert )
 {
   for ( auto& correction_entries_for_timestep : correction_entries_stdp_ax_delay_ )
   {
     for ( auto& corr_entry : correction_entries_for_timestep )
     {
-      if ( corr_entry.get_lcid() == lcid )
+      if ( corr_entry.is_from_connection( syn_id, lcid ) )
       {
         corr_entry.set_weight_revert( weight_revert );
       }

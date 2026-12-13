@@ -76,6 +76,16 @@ public:
     return syn_id_;
   }
 
+  /**
+   * Whether the spike was transmitted by the connection with the given synapse type and local connection index. Local
+   * connection indices are only unique among the connections of one synapse type, so both are needed.
+   */
+  bool
+  is_from_connection( const synindex syn_id, const size_t lcid ) const
+  {
+    return syn_id_ == syn_id and lcid_ == lcid;
+  }
+
   //! Time of the last pre-synaptic spike before this spike.
   double
   get_t_last_pre_spike() const
@@ -220,9 +230,10 @@ public:
 
   /**
    * In case a correction is applied for a pre-synaptic spike, any other pre-synaptic spikes from the same synapse need
-   * to be informed of the new base weight to revert to for the correction.
+   * to be informed of the new base weight to revert to for the correction. The synapse is identified by its synapse
+   * type and local connection index.
    */
-  void update_weight_revert( const size_t lcid, const double weight_revert );
+  void update_weight_revert( const synindex syn_id, const size_t lcid, const double weight_revert );
 
   /**
    * Retire the correction entries of the time slots of the steps from <= lag < to of the current slice, which are

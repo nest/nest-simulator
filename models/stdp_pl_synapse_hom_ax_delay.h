@@ -410,6 +410,7 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay(
 
   // Read everything required from the entry up front, since updating the weights to revert to below also modifies
   // this entry.
+  const synindex syn_id = entry.get_syn_id();
   const size_t lcid = entry.get_lcid();
   const double t_last_spike = entry.get_t_last_pre_spike();
   const double weight_revert = entry.get_weight_revert();
@@ -436,7 +437,7 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay(
     // two are therefore not alternatives: dropping this call makes 10 of the 13 cases in
     // test_axonal_delay_corrected_weights fail. Note that test_stdp_pl_synapse_hom still passes all 48 of
     // its cases without it, because the weights it compares are the transmitted, pre-correction ones.
-    static_cast< AxonalDelayArchivingNode& >( *target ).update_weight_revert( lcid, weight_ );
+    static_cast< AxonalDelayArchivingNode& >( *target ).update_weight_revert( syn_id, lcid, weight_ );
   }
 
   // depression taking into account new post-synaptic spike

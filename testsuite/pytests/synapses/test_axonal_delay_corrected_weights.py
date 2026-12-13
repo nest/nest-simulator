@@ -56,6 +56,7 @@ N_PRE = 8
 N_POST = 5
 INITIAL_WEIGHT = 0.5
 TAU_MINUS = 33.7
+SYNAPSE_MODEL = "stdp_pl_synapse_hom_ax_delay"
 SYNAPSE_PARAMS = {"lambda": 0.1, "alpha": 0.1, "mu": 0.4, "tau_plus": 20.0}
 EPS = 1e-6
 
@@ -116,12 +117,14 @@ def _simulate(
     run_chunk=None,
     frozen_until=None,
     post_multiplicity=1,
+    synapse_models=(SYNAPSE_MODEL,),
 ):
     """Drive prescribed spike trains through an all-to-all ax-delay projection.
 
     With ``run_chunk``, the simulation time is split into calls of ``Run()`` of this duration. With ``frozen_until``,
     the post-synaptic neurons are frozen until this time. Each post-synaptic drive spike has multiplicity
-    ``post_multiplicity``, which a parrot target repeats.
+    ``post_multiplicity``, which a parrot target repeats. The pre-synaptic neurons connect through the
+    ``synapse_models`` in turn; models other than ``SYNAPSE_MODEL`` are created as copies of it.
     """
     nest.ResetKernel()
     nest.set(resolution=RESOLUTION, local_num_threads=num_threads)
@@ -163,16 +166,18 @@ def _simulate(
     recorder = nest.Create("spike_recorder")
     nest.Connect(pre + post, recorder, syn_spec={"synapse_model": "static_synapse"})
 
-    nest.SetDefaults("stdp_pl_synapse_hom_ax_delay", SYNAPSE_PARAMS)
     syn_spec = {
-        "synapse_model": "stdp_pl_synapse_hom_ax_delay",
         "weight": INITIAL_WEIGHT,
         "axonal_delay": axonal_delay,
         "dendritic_delay": dendritic_delay,
     }
     if is_parrot:
         syn_spec["receptor_type"] = 1
-    nest.Connect(pre, post, "all_to_all", syn_spec=syn_spec)
+    for i, model in enumerate(synapse_models):
+        if model != SYNAPSE_MODEL:
+            nest.CopyModel(SYNAPSE_MODEL, model)
+        nest.SetDefaults(model, SYNAPSE_PARAMS)
+        nest.Connect(pre[i :: len(synapse_models)], post, "all_to_all", syn_spec=syn_spec | {"synapse_model": model})
 
     if frozen_until is not None:
         post.frozen = True
@@ -202,7 +207,7 @@ def _simulate(
     for node in post.tolist():
         trains[node] = recorded[node]
 
-    return nest.GetConnections(synapse_model="stdp_pl_synapse_hom_ax_delay"), trains
+    return nest.GetConnections(pre, post), trains
 
 
 def _record_vm(neuron_model, post_drive, simtime, connect_pre):
@@ -286,6 +291,25 @@ def test_corrected_weights_match_causal_reference_for_post_multiplicity(
     for target in set(np.atleast_1d(connections.target)):
         _, counts = np.unique(trains[target], return_counts=True)
         assert np.all(counts == multiplicity), f"parrot {target} did not repeat its input with multiplicity"
+
+    _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay)
+
+
+@pytest.mark.parametrize("axonal_delay, dendritic_delay, pre_interval", CORRECTED_WEIGHTS_CASES)
+@pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
+def test_corrected_weights_match_causal_reference_for_two_synapse_models(
+    axonal_delay, dendritic_delay, pre_interval, num_threads
+):
+    """Verify final synapse weights if connections of two synapse models target the same neurons.
+
+    Local connection indices are only unique among the connections of one synapse model, so the connections of the
+    original model and of its copy share them. Corrections must not mix up their entries.
+    """
+    copy_model = SYNAPSE_MODEL + "_copy"
+    connections, trains = _simulate(
+        axonal_delay, dendritic_delay, pre_interval, num_threads, synapse_models=(SYNAPSE_MODEL, copy_model)
+    )
+    assert set(connections.synapse_model) == {SYNAPSE_MODEL, copy_model}
 
     _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay)
 

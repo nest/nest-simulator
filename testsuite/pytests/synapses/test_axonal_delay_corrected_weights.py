@@ -388,10 +388,9 @@ def test_weights_do_not_depend_on_run_chunks(axonal_delay, dendritic_delay, pre_
     assert weights_chunked == weights_single
 
 
-# parrot_neuron is left out: while frozen, it accumulates the spikes it receives and repeats them with a
-# multiplicity larger than one once it is unfrozen, and the corrections do not yet account for multiplicity.
+# A frozen parrot_neuron accumulates the spikes it receives and repeats them with multiplicity once it is unfrozen.
 @pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
-@pytest.mark.parametrize("neuron_model", ["iaf_psc_alpha", "iaf_psc_exp", "iaf_psc_delta"])
+@pytest.mark.parametrize("neuron_model", SUPPORTED_NEURONS)
 def test_frozen_target_matches_causal_reference(num_threads, neuron_model):
     """Verify the weights onto targets that are frozen for a while, receiving spikes but not being updated.
 

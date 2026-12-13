@@ -57,8 +57,10 @@ is just smaller. In such a case, the spike would be accumulated in the wrong buf
 Instead of sending a regular ``SpikeEvent`` to signal a correction, a ``WeightCorrectionEvent`` is sent. Overloading the handle
 function now allows handling the correction in the correct way, depending on the model implementation.
 Furthermore, neuron models must now call ``AxonalDelayArchivingNode::pre_run_hook_()`` in their derived pre_run_hook
-implementation, call ``correct_synapses_stdp_ax_delay_()`` whenever they emit a spike, and override
-``supports_axonal_delay_corrections()`` to return true.
+implementation, call ``correct_synapses_stdp_ax_delay_()`` whenever they emit a spike, once per unit of multiplicity,
+and override ``supports_axonal_delay_corrections()`` to return true. A spike with multiplicity stands for that many
+spikes at the same time: the spike history holds one entry per spike, which a synapse reads one after the other, and
+each call of ``correct_synapses_stdp_ax_delay_()`` likewise accounts for a single spike.
 
 The ``update()`` of a neuron model has no part in the bookkeeping of the buffer. ``pre_run_hook_()`` registers each
 neuron with incoming connections with predominantly axonal delays with the ``NodeManager``, and after the update of all

@@ -213,6 +213,11 @@ public:
   const std::vector< AxonalDelayArchivingNode* >& get_axonal_delay_nodes_on_thread( size_t ) const;
 
   /**
+   * Whether any thread has nodes with incoming connections with predominantly axonal delays. Set by prepare_nodes().
+   */
+  bool has_axonal_delay_nodes() const;
+
+  /**
    * Prepare nodes for simulation and register nodes in node_list.
    *
    * Calls prepare_node_() for each pertaining Node.
@@ -369,6 +374,7 @@ private:
 
   //! Per thread, the nodes with incoming connections with predominantly axonal delays; rebuilt by prepare_nodes()
   std::vector< std::vector< AxonalDelayArchivingNode* > > axonal_delay_nodes_vec_;
+  bool has_axonal_delay_nodes_;  //!< whether any list in axonal_delay_nodes_vec_ is not empty
 
   size_t size_last_local_data_update_;  //! Network size when local node data was last updated
   size_t num_active_nodes_;             //!< number of nodes created by prepare_nodes
@@ -407,6 +413,12 @@ inline const std::vector< AxonalDelayArchivingNode* >&
 NodeManager::get_axonal_delay_nodes_on_thread( size_t t ) const
 {
   return axonal_delay_nodes_vec_.at( t );
+}
+
+inline bool
+NodeManager::has_axonal_delay_nodes() const
+{
+  return has_axonal_delay_nodes_;
 }
 
 inline bool

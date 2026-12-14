@@ -1155,9 +1155,12 @@ SimulationManager::update_()
         // predominantly axonal delays only, so that the update() of the models does not need to do this in every step.
         // A network without such connections pays for one test per thread and slice. The entries are retired before
         // advance_time_() rotates the moduli, which address their slots.
-        for ( AxonalDelayArchivingNode* node : kernel().node_manager.get_axonal_delay_nodes_on_thread( tid ) )
+        if ( kernel().node_manager.has_axonal_delay_nodes() )
         {
-          node->retire_correction_entries_stdp_ax_delay( from_step_, to_step_ );
+          for ( AxonalDelayArchivingNode* node : kernel().node_manager.get_axonal_delay_nodes_on_thread( tid ) )
+          {
+            node->retire_correction_entries_stdp_ax_delay( from_step_, to_step_ );
+          }
         }
 
         sw_update_.stop();

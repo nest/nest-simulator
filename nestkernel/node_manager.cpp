@@ -52,6 +52,7 @@ NodeManager::NodeManager()
   , wfr_nodes_vec_()
   , wfr_is_used_( false )
   , axonal_delay_nodes_vec_()
+  , has_axonal_delay_nodes_( false )
   , size_last_local_data_update_( 0 )  // zero to force update
   , num_active_nodes_( 0 )
   , num_thread_local_devices_()
@@ -86,6 +87,7 @@ void
 NodeManager::finalize( const bool )
 {
   axonal_delay_nodes_vec_.clear();
+  has_axonal_delay_nodes_ = false;
   destruct_nodes_();
   clear_node_collection_container();
 }
@@ -612,6 +614,7 @@ NodeManager::prepare_nodes()
 
   // Rebuilt below by AxonalDelayArchivingNode::pre_run_hook_() of the nodes which need it.
   axonal_delay_nodes_vec_.assign( kernel().vp_manager.get_num_threads(), std::vector< AxonalDelayArchivingNode* >() );
+  has_axonal_delay_nodes_ = false;
 
   // We initialize the buffers of each node and calibrate it.
 
@@ -669,6 +672,11 @@ NodeManager::prepare_nodes()
 
   num_active_nodes_ = num_active_nodes;
   LOG( VerbosityLevel::INFO, "NodeManager::prepare_nodes", os.str() );
+
+  // Set here rather than in register_axonal_delay_node(), which all threads call concurrently.
+  has_axonal_delay_nodes_ = std::any_of( axonal_delay_nodes_vec_.begin(),
+    axonal_delay_nodes_vec_.end(),
+    []( const std::vector< AxonalDelayArchivingNode* >& nodes ) { return not nodes.empty(); } );
 }
 
 void

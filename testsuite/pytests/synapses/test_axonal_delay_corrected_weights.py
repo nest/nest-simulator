@@ -460,8 +460,7 @@ def test_weights_do_not_depend_on_run_chunks(axonal_delay, dendritic_delay, pre_
     weights_single, corrections_single = final_weights(run_chunk=None)
     weights_chunked, corrections_chunked = final_weights(run_chunk=0.3)
 
-    if axonal_delay > dendritic_delay:
-        assert corrections_single > 0
+    assert corrections_single > 0
     assert corrections_chunked == corrections_single
     assert weights_chunked == weights_single
 

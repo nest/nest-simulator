@@ -11,12 +11,14 @@ the new versions.
 Unreleased
 ----------
 
-Simulations using ``stdp_pl_synapse_hom_ax_delay`` and its variants may produce different synaptic weights.
-When several spikes were in flight on one connection, the target could discard post-synaptic spikes before
-another connection had read them. This could change the weight of a connection that fired infrequently.
+Simulations using ``stdp_pl_synapse_hom_ax_delay`` (and its variants) with predominantly axonal delays
+may produce different synaptic weights than in NEST 3.11. When a connection had several spikes in flight,
+each correction counted as a separate read of the post-synaptic spike history, so the target could prune
+post-synaptic spikes before a less active connection had read them.
 
 NEST now also accounts for simultaneous spikes from a source or target, keeps corrections for different
-synapse types separate and discards expired corrections while a target is frozen.
+synapse types separate, and retires expired correction entries while a target is frozen to prevent
+invalid corrections once it is unfrozen.
 
 Previous releases
 -----------------

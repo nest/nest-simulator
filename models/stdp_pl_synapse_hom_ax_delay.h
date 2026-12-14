@@ -429,14 +429,8 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay(
   {
     weight_ = facilitate_( weight_revert, K_plus_revert * std::exp( minus_dt * cp.tau_plus_inv_ ), cp );
 
-    // Hand this in-progress weight to the connection's other entries now, instead of waiting for this
-    // entry to expire. The same post-synaptic spike can also correct a later spike of this connection,
-    // and that correction happens in this same scan -- long before the hand-off in
-    // AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay(), which only runs once this entry has
-    // expired, at the end of the slice or before the next correction of the target. The
-    // two are therefore not alternatives: dropping this call makes 10 of the 13 cases in
-    // test_axonal_delay_corrected_weights fail. Note that test_stdp_pl_synapse_hom still passes all 48 of
-    // its cases without it, because the weights it compares are the transmitted, pre-correction ones.
+    // A later spike on this connection may be corrected in the same traversal.
+    // Update its base weight now, before the current entry expires.
     static_cast< AxonalDelayArchivingNode& >( *target ).update_weight_revert( syn_id, lcid, weight_ );
   }
 

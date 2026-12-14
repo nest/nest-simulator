@@ -215,7 +215,7 @@ ArchivingNode::set_spiketime( Time const& t_sp, double offset, size_t multiplici
         break;
       }
     }
-    // update spiking history; a spike with multiplicity stands for that many spikes at the same time
+    // Record simultaneous spikes separately.
     for ( size_t i = 0; i < multiplicity; ++i )
     {
       Kminus_ = Kminus_ * std::exp( ( last_spike_ - t_sp_ms ) * tau_minus_inv_ ) + 1.0;
@@ -223,9 +223,7 @@ ArchivingNode::set_spiketime( Time const& t_sp, double offset, size_t multiplici
       last_spike_ = t_sp_ms;
       history_.push_back( histentry( last_spike_, Kminus_, Kminus_triplet_, 0 ) );
 
-      // A correction accounts for a single post-synaptic spike, as reading a single history entry does, so a spike
-      // with multiplicity is corrected for once per spike. Corrections reach synapses which have not read this spike
-      // from the history, so they have to be accounted for in the same way a regular read is.
+      // Each corrected connection has already processed this spike, so count one history read per connection.
       history_.back().access_counter_ += correct_synapses_stdp_ax_delay_( t_sp );
     }
   }

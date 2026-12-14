@@ -612,7 +612,7 @@ NodeManager::prepare_nodes()
 {
   assert( kernel().is_initialized() );
 
-  // Rebuilt below by AxonalDelayArchivingNode::pre_run_hook_() of the nodes which need it.
+  // Each thread rebuilds its list as it calls the nodes' pre-run hooks.
   axonal_delay_nodes_vec_.assign( kernel().vp_manager.get_num_threads(), std::vector< AxonalDelayArchivingNode* >() );
   has_axonal_delay_nodes_ = false;
 

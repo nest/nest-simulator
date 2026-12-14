@@ -8,6 +8,19 @@ versions of NEST. On the linked pages, you will find both information about new
 features, as well as quick guides on how to transition your simulation code to
 the new versions.
 
+Unreleased
+----------
+
+Simulations using ``stdp_pl_synapse_hom_ax_delay`` and its variants may produce different synaptic weights.
+When several spikes were in flight on one connection, the target could discard post-synaptic spikes before
+another connection had read them. This could change the weight of a connection that fired infrequently.
+
+NEST now also accounts for simultaneous spikes from a source or target, keeps corrections for different
+synapse types separate and discards expired corrections while a target is frozen.
+
+Previous releases
+-----------------
+
 * :ref:`NEST 3.11 <release_3.11>`
 * :ref:`NEST 3.10 <release_3.10>`
 * :ref:`NEST 3.9 <release_3.9>`

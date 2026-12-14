@@ -1151,10 +1151,8 @@ SimulationManager::update_()
           }
         }
 
-        // Retire the correction entries of the steps just updated, for the nodes with incoming connections with
-        // predominantly axonal delays only, so that the update() of the models does not need to do this in every step.
-        // A network without such connections pays for one test per thread and slice. The entries are retired before
-        // advance_time_() rotates the moduli, which address their slots.
+        // Retire expired entries before advance_time_() rotates the buffer indices.
+        // Frozen nodes still receive spikes, so include them here.
         if ( kernel().node_manager.has_axonal_delay_nodes() )
         {
           for ( AxonalDelayArchivingNode* node : kernel().node_manager.get_axonal_delay_nodes_on_thread( tid ) )

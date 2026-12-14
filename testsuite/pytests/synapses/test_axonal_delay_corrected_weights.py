@@ -187,8 +187,10 @@ def _simulate(
     elif run_chunk is None:
         nest.Simulate(SIMTIME)
     else:
+        n_chunks = round(SIMTIME / run_chunk)
+        assert n_chunks * run_chunk == pytest.approx(SIMTIME)
         with nest.RunManager():
-            for _ in range(round(SIMTIME / run_chunk)):
+            for _ in range(n_chunks):
                 nest.Run(run_chunk)
 
     senders = recorder.events["senders"]
@@ -290,6 +292,7 @@ def test_corrected_weights_match_causal_reference_for_post_multiplicity(
 
     for target in set(np.atleast_1d(connections.target)):
         _, counts = np.unique(trains[target], return_counts=True)
+        assert counts.size > 0
         assert np.all(counts == multiplicity), f"parrot {target} did not repeat its input with multiplicity"
 
     _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay)
@@ -314,8 +317,9 @@ def test_corrected_weights_match_causal_reference_for_two_synapse_models(
     _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay)
 
 
-def test_sparse_connection_sees_post_spikes_while_another_has_spikes_in_flight():
-    """Verify the weight of a connection that is silent while another connection onto its target has spikes in flight.
+@pytest.mark.parametrize("pre_multiplicity", [1, 2, 3])
+def test_sparse_connection_sees_post_spikes_while_another_has_spikes_in_flight(pre_multiplicity):
+    """Check both connections when one is silent and the other has several spikes in flight.
 
     A connection with several spikes in flight is corrected for each of them, but sees the post-synaptic spike only
     once. If the target counted every correction as a read of its spike history, it would prune post-synaptic spikes
@@ -323,8 +327,10 @@ def test_sparse_connection_sees_post_spikes_while_another_has_spikes_in_flight()
     """
     axonal_delay, dendritic_delay = 3.0, 0.1
     simtime = 200.0
-    # With axonal - dendritic delay of 2.9 ms, the dense connection has about ten spikes in flight.
-    pre_drive = [np.array([10.0, 140.0]), np.round(np.arange(1.0, 150.0, 0.3), 1)]
+    # Bursts 2 ms apart overlap in the 2.9 ms correction window. Their entries span both shared and distinct slots.
+    interval = 0.3 if pre_multiplicity == 1 else 2.0
+    dense_drive = np.repeat(np.round(np.arange(1.0, 150.0, interval), 1), pre_multiplicity)
+    pre_drive = [np.array([10.0, 140.0]), dense_drive]
     post_drive = np.arange(12.0, 140.0, 5.0)
 
     nest.ResetKernel()
@@ -439,9 +445,8 @@ def test_delivered_weights_match_causal_reference(axonal_delay, dendritic_delay,
 def test_weights_do_not_depend_on_run_chunks(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model):
     """Verify that runs ending within a min-delay interval give the same weights as a single run.
 
-    The kernel retires the expired correction entries after the update of each part of a min-delay interval that a run
-    covers, and a post-synaptic spike first retires those of the earlier steps of its interval. With ``min_delay`` of
-    1 ms and runs of 0.3 ms, runs start and end within intervals, so both paths are exercised.
+    With a minimum delay of 1 ms, runs of 0.3 ms repeatedly split a slice. Only entries for the completed
+    steps should expire at the end of each run.
     """
 
     def final_weights(run_chunk):
@@ -465,24 +470,14 @@ def test_weights_do_not_depend_on_run_chunks(axonal_delay, dendritic_delay, pre_
 @pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
 @pytest.mark.parametrize("neuron_model", SUPPORTED_NEURONS)
 def test_frozen_target_matches_causal_reference(num_threads, neuron_model):
-    """Verify the weights onto targets that are frozen for a while, receiving spikes but not being updated.
+    """Verify that correction entries expire while the target is frozen.
 
-    The correction entries of frozen targets have to be retired as well. Otherwise they pile up in the buffer while the
-    target is frozen, and its first spike after being unfrozen corrects spikes delivered long ago, sending
-    ``WeightCorrectionEvent``s into the past: an assertion fails in ``get_modulo()``, and builds without assertions
-    address the ring buffer out of range.
+    Frozen targets still receive spikes. If expired entries remain in the buffer, the first spike after
+    unfreezing can trigger a correction for a time step that has already passed.
     """
     axonal_delay, dendritic_delay = 2.0, 0.5
     connections, trains = _simulate(
         axonal_delay, dendritic_delay, 0.7, num_threads, neuron_model, frozen_until=SIMTIME / 3.0
     )
     assert nest.num_corrections > 0
-
-    sources, targets, weights = connections.source, connections.target, connections.weight
-    if not isinstance(sources, (list, tuple)):
-        sources, targets, weights = [sources], [targets], [weights]
-    for source, target, weight in zip(sources, targets, weights):
-        expected = _causal_weight(trains[source], trains[target], axonal_delay, dendritic_delay)
-        assert weight == pytest.approx(
-            expected, rel=1e-9
-        ), f"synapse {source}->{target} ended at {weight!r}, expected {expected!r}"
+    _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay)

@@ -179,7 +179,8 @@ using success_correction_entry_size = StaticAssert< sizeof( CorrectionEntrySTDPA
  * code).
  *
  * To support incoming synapses with predominantly axonal delays, derived models must call pre_run_hook_()
- * from pre_run_hook(), handle WeightCorrectionEvent and return true from supports_axonal_delay_corrections().
+ * from pre_run_hook(), accept and handle WeightCorrectionEvent (via handles_test_event() and handle()),
+ * and return true from supports_axonal_delay_corrections().
  *
  * ArchivingNode::set_spiketime() calls correct_synapses_stdp_ax_delay_() once per emitted spike. Models with
  * their own spike archive must make these calls themselves and count the returned number of connections as
@@ -225,23 +226,19 @@ public:
     const double time_while_critical );
 
   /**
-   * Update the base weight for all buffered spikes on this connection.
-   */
-  void update_weight_revert( const synindex syn_id, const size_t lcid, const double weight_revert );
-
-  /**
    * Retire correction entries for lags in [from, to) of the current slice.
    *
-   * The last spike on a connection in each slot passes its final weight to the next slot for that connection.
-   * The SimulationManager retires slots after the update. A post-synaptic spike can retire earlier slots
-   * during the update. These slots stay empty until the next delivery.
+   * The last spike on a connection in each slot passes its final weight to the first entry of that
+   * connection in its next slot. The SimulationManager retires slots after the update; a post-synaptic
+   * spike can retire earlier slots during the update, leaving them empty so retiring [from, to) again
+   * is a no-op.
    */
   void retire_correction_entries_stdp_ax_delay( const long from, const long to );
 
 protected:
   /**
-   * For nodes with predominantly axonal input, resize the correction buffer as needed and register the node
-   * with the NodeManager.
+   * For nodes with incoming STDP connections that have predominantly axonal delays, resize the correction
+   * buffer as needed and register the node with the NodeManager.
    */
   void pre_run_hook_();
 

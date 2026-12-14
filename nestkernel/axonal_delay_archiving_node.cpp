@@ -128,12 +128,12 @@ void
 AxonalDelayArchivingNode::retire_correction_slot_stdp_ax_delay_( const long lag )
 {
   const size_t idx = kernel().event_delivery_manager.get_modulo( lag );
-  assert( static_cast< size_t >( idx ) < correction_entries_stdp_ax_delay_.size() );
+  assert( idx < correction_entries_stdp_ax_delay_.size() );
 
   for ( auto& corr_entry : correction_entries_stdp_ax_delay_[ idx ] )
   {
     // Simultaneous spikes expire together. Only the last one passes its final weight to a later slot.
-    if ( corr_entry.has_next() and corr_entry.get_next_offset() > 0 )
+    if ( corr_entry.get_next_offset() > 0 )
     {
       const size_t next_idx = kernel().event_delivery_manager.get_modulo( lag + corr_entry.get_next_offset() );
       for ( auto& next_entry : correction_entries_stdp_ax_delay_[ next_idx ] )
@@ -148,21 +148,6 @@ AxonalDelayArchivingNode::retire_correction_slot_stdp_ax_delay_( const long lag 
   }
 
   correction_entries_stdp_ax_delay_[ idx ].clear();
-}
-
-void
-AxonalDelayArchivingNode::update_weight_revert( const synindex syn_id, const size_t lcid, const double weight_revert )
-{
-  for ( auto& correction_entries_for_timestep : correction_entries_stdp_ax_delay_ )
-  {
-    for ( auto& corr_entry : correction_entries_for_timestep )
-    {
-      if ( corr_entry.is_from_connection( syn_id, lcid ) )
-      {
-        corr_entry.set_weight_revert( weight_revert );
-      }
-    }
-  }
 }
 
 size_t

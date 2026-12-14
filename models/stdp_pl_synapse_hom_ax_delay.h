@@ -408,10 +408,6 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay(
   const double wrong_weight = entry.get_new_weight();  // weight the target currently holds for this spike
   Node* target = get_target( tid );
 
-  // Read everything required from the entry up front, since updating the weights to revert to below also modifies
-  // this entry.
-  const synindex syn_id = entry.get_syn_id();
-  const size_t lcid = entry.get_lcid();
   const double t_last_spike = entry.get_t_last_pre_spike();
   const double weight_revert = entry.get_weight_revert();
   const double K_plus_revert = entry.get_K_plus_revert();
@@ -429,9 +425,11 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay(
   {
     weight_ = facilitate_( weight_revert, K_plus_revert * std::exp( minus_dt * cp.tau_plus_inv_ ), cp );
 
-    // A later spike on this connection may be corrected in the same traversal.
-    // Update its base weight now, before the current entry expires.
-    static_cast< AxonalDelayArchivingNode& >( *target ).update_weight_revert( syn_id, lcid, weight_ );
+    // Record the facilitated weight on this entry so a subsequent post-synaptic spike before it
+    // expires builds on this facilitation rather than reverting it. Later buffered entries on this
+    // connection cannot facilitate during this traversal (their t_last_pre_spike is at least t_spike)
+    // and receive this entry's post-depression weight when this slot retires.
+    entry.set_weight_revert( weight_ );
   }
 
   // depression taking into account new post-synaptic spike

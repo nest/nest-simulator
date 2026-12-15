@@ -243,14 +243,6 @@ protected:
   void pre_run_hook_();
 
   /**
-   * @deprecated This function has no effect. It is retained for compatibility with models written for NEST 3.11.
-   */
-  void
-  clear_expired_correction_entries_stdp_ax_delay_( const size_t )
-  {
-  }
-
-  /**
    * Triggered when this neuron spikes, to correct all relevant incoming STDP synapses with predominantly axonal delays
    * and corresponding received spikes.
    *

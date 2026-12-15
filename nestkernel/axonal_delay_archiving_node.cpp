@@ -175,7 +175,7 @@ AxonalDelayArchivingNode::correct_synapses_stdp_ax_delay_( const Time& t_spike )
       for ( auto& corr_entry : correction_entries_stdp_ax_delay_[ idx ] )
       {
         kernel().connection_manager.correct_weight_stdp_ax_delay(
-          get_thread(), corr_entry, ( ori + Time::step( lag + 1 ) ).get_ms(), t_spike.get_ms() );
+          get_thread(), corr_entry, ori + Time::step( lag + 1 ), t_spike.get_ms() );
 
         // Count one history read per connection, even if several of its spikes are still in flight.
         if ( not corr_entry.has_next() )

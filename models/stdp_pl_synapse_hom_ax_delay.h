@@ -186,7 +186,7 @@ public:
    */
   void correct_weight_stdp_ax_delay( const size_t tid,
     CorrectionEntrySTDPAxDelay& entry,
-    const double t_spike_critical_interval_end,
+    const Time& t_spike_critical_interval_end,
     const double t_post_spike,
     const STDPPLHomAxDelayCommonProperties& cp );
 
@@ -227,6 +227,11 @@ public:
     ConnTestDummyNode dummy_target;
 
     ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
+
+    if ( get_dendritic_delay_steps() < 1 )
+    {
+      throw BadProperty( "Dendritic delay has to be at least one time step (resolution)." );
+    }
 
     if ( get_axonal_delay_ms() + get_dendritic_delay_ms() < kernel().connection_manager.get_stdp_eps() )
     {
@@ -401,7 +406,7 @@ template < typename targetidentifierT >
 void
 stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay( const size_t tid,
   CorrectionEntrySTDPAxDelay& entry,
-  const double t_spike_critical_interval_end,
+  const Time& t_spike_critical_interval_end,
   const double t_post_spike,
   const STDPPLHomAxDelayCommonProperties& cp )
 {
@@ -413,9 +418,7 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay(
   const double K_plus_revert = entry.get_K_plus_revert();
 
   const double axonal_delay_ms = get_axonal_delay_ms();
-  double dendritic_delay_ms = get_dendritic_delay_ms();
-
-  const double t_spike = t_spike_critical_interval_end + dendritic_delay_ms - axonal_delay_ms;
+  const double dendritic_delay_ms = get_dendritic_delay_ms();
 
   // facilitation due to new post-synaptic spike
   const double minus_dt = t_last_spike + axonal_delay_ms - ( t_post_spike + dendritic_delay_ms );
@@ -433,7 +436,7 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay(
   }
 
   // depression taking into account new post-synaptic spike
-  const double K_minus = target->get_K_value( t_spike + axonal_delay_ms - dendritic_delay_ms );
+  const double K_minus = target->get_K_value( t_spike_critical_interval_end.get_ms() );
   weight_ = depress_( weight_, K_minus, cp );
 
   entry.set_new_weight( weight_ );
@@ -445,7 +448,9 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay(
   e.set_new_weight( weight_ );
   e.set_delay_steps( get_delay_steps() );
   e.set_rport( get_rport() );
-  e.set_stamp( Time::ms_stamp( t_spike ) );
+  const long t_spike_steps =
+    t_spike_critical_interval_end.get_steps() + get_dendritic_delay_steps() - get_axonal_delay_steps();
+  e.set_stamp( Time::step( t_spike_steps ) );
   e();
 }
 

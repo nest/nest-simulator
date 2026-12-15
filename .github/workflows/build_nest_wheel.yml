@@ -37,8 +37,8 @@ jobs:
 
       - name: Build wheels
         uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
-        # Limit the step, not the job: a step timeout is a failure, which continue-on-error tolerates, whereas a
-        # job timeout cancels the job. 360 minutes is the GitHub default.
+        # Stop the Intel build after 90 minutes. The limit is on the step so that the job ends as "failed", which
+        # continue-on-error allows, and not as "cancelled". Other platforms keep GitHub's default of 360 minutes.
         timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 90 || 360 }}
         with:
           package-dir: .

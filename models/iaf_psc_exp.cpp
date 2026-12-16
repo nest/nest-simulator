@@ -29,7 +29,6 @@
 #include "numerics.h"
 
 // Includes from nestkernel:
-#include "axonal_delay_archiving_node_impl.h"
 #include "exceptions.h"
 #include "iaf_propagator.h"
 #include "kernel_manager.h"
@@ -347,8 +346,6 @@ iaf_psc_exp::update( const Time& origin, const long from, const long to )
 
     // log state data
     B_.logger_.record_data( origin.get_steps() + lag );
-
-    clear_expired_correction_entries_stdp_ax_delay_( lag );
   }
 }
 

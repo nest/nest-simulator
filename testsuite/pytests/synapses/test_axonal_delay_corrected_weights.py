@@ -335,7 +335,7 @@ REPRESENTATIVE_WEIGHTS_CASES = [
 def test_corrected_weights_match_causal_reference(
     axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model
 ):
-    """Verify that final synapse weights match the causal reference and corrections fire only when axonal > dendritic."""
+    """Verify final weights match the causal reference and corrections fire only when axonal > dendritic."""
     connections, trains = _simulate(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model)
     _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay)
     if axonal_delay > dendritic_delay:

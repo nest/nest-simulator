@@ -170,7 +170,7 @@ public:
    */
   virtual void correct_weight_stdp_ax_delay( const size_t tid,
     CorrectionEntrySTDPAxDelay& entry,
-    const double t_spike_critical_interval_end,
+    const Time& t_spike_critical_interval_end,
     const double t_post_spike ) = 0;
 
   virtual void
@@ -480,7 +480,7 @@ public:
 
   void correct_weight_stdp_ax_delay( const size_t tid,
     CorrectionEntrySTDPAxDelay& entry,
-    const double t_spike_critical_interval_end,
+    const Time& t_spike_critical_interval_end,
     const double t_post_spike ) override;
 
   // Implemented in connector_base_impl.h

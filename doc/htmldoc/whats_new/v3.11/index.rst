@@ -229,3 +229,13 @@ Documentation
   bibliography, so citations are consistent across pages.
 - New `developer documentation <https://nest.github.io/nest-simulator>`_ for
   the C++ code base is now available.
+
+
+Limited support for macOS on Intel
+----------------------------------
+
+We can no longer guarantee that NEST can be installed on Macs with Intel
+processors, including with ``pip``. Homebrew, which we use to build NEST on
+macOS, ended its support for Intel Macs in September 2026, and GitHub plans to
+retire its Intel macOS runners in fall 2027. Macs with Apple silicon are not
+affected.

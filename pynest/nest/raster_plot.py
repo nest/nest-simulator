@@ -178,6 +178,8 @@ def from_device(detec, **kwargs):
     if not type_id == "spike_recorder":
         raise TypeError("Please provide a 'spike_recorder'.")
 
+    time_in_steps = detec.get("time_in_steps")
+
     if detec.get("record_to") == "memory":
         ts, node_ids = _from_memory(detec)
 
@@ -187,15 +189,13 @@ def from_device(detec, **kwargs):
         if "title" not in kwargs:
             kwargs["title"] = "Raster plot from device '%i'" % detec.get("global_id")
 
-        if detec.get("time_in_steps"):
-            xlabel = "Steps"
-        else:
-            xlabel = "Time (ms)"
+        kwargs.setdefault("time_in_steps", time_in_steps)
 
-        return _make_plot(ts, ts, node_ids, node_ids, xlabel=xlabel, **kwargs)
+        return _make_plot(ts, ts, node_ids, node_ids, **kwargs)
 
     elif detec.get("record_to") == "ascii":
         fname = detec.get("filenames")
+        kwargs.setdefault("time_in_steps", time_in_steps)
         return from_file(fname, **kwargs)
 
     else:
@@ -207,7 +207,18 @@ def _from_memory(detec):
     return ev["times"], ev["senders"]
 
 
-def _make_plot(ts, ts1, node_ids, neurons, hist=True, hist_binwidth=5.0, grayscale=False, title=None, xlabel=None):
+def _make_plot(
+    ts,
+    ts1,
+    node_ids,
+    neurons,
+    hist=True,
+    hist_binwidth=5.0,
+    grayscale=False,
+    title=None,
+    xlabel=None,
+    time_in_steps=False,
+):
     """Generic plotting routine.
 
     Constructs a raster plot along with an optional histogram (common part in
@@ -233,6 +244,8 @@ def _make_plot(ts, ts1, node_ids, neurons, hist=True, hist_binwidth=5.0, graysca
         Plot title
     xlabel : str, optional
         Label for x-axis
+    time_in_steps : bool, optional
+        Whether timestamps and bin width are in simulation steps
     """
 
     import matplotlib.pyplot as plt
@@ -249,7 +262,7 @@ def _make_plot(ts, ts1, node_ids, neurons, hist=True, hist_binwidth=5.0, graysca
     color_edge = "black"
 
     if xlabel is None:
-        xlabel = "Time (ms)"
+        xlabel = "Steps" if time_in_steps else "Time (ms)"
 
     ylabel = "Neuron ID"
 
@@ -264,7 +277,8 @@ def _make_plot(ts, ts1, node_ids, neurons, hist=True, hist_binwidth=5.0, graysca
         t_bins = numpy.arange(numpy.amin(ts), numpy.amax(ts), float(hist_binwidth))
         n, _ = _histogram(ts, bins=t_bins)
         num_neurons = len(numpy.unique(neurons))
-        heights = 1000 * n / (hist_binwidth * num_neurons)
+        binwidth_ms = hist_binwidth * nest.resolution if time_in_steps else hist_binwidth
+        heights = 1000 * n / (binwidth_ms * num_neurons)
 
         plt.bar(t_bins, heights, width=hist_binwidth, color=color_bar, edgecolor=color_edge)
         plt.yticks([int(x) for x in numpy.linspace(0.0, int(max(heights) * 1.1) + 5, 4)])

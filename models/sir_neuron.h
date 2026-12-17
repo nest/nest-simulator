@@ -40,12 +40,12 @@ Description
 +++++++++++
 
 The ``sir_neuron`` is an implementation of a neuron which has three
-discrete states: susceptible (S), infected (I) and recovered (R) [1]_.
-All ``sir_neuron`` (s) of a population are updated synchronously.
+discrete states: susceptible (S), infected (I) and recovered (R) :footcite:p:`Kermack1991,Merger2024`.
+All ``sir_neuron`` instances of a population are updated synchronously.
 
 When an update occurs, all susceptible neurons are infected with probability equal to
-:math:`\min( \beta h, 1)`, where ``h`` is the number of infected
-pre-synaptic  neurons, and ``beta`` is a parameter controlling the
+:math:`\min(\beta h, 1)`, where ``h`` is the number of infected
+pre-synaptic neurons, and ``beta`` is a parameter controlling the
 infectivity. Susceptible neurons that are not infected remain susceptible.
 Infected neurons recover with probability ``mu``. Infected neurons
 that do not recover remain infected. Recovered neurons remain recovered.
@@ -53,15 +53,14 @@ that do not recover remain infected. Recovered neurons remain recovered.
 The parameter ``tau_m`` controls the
 length of the time step between updates, and hence has no influence on the
 dynamics.
-The state of the neuron is encoded in the variables ``S`` ( :math:`S=0` for
+The state of the neuron is encoded in the variables ``S`` (:math:`S=0` for
 susceptible, :math:`S=1` for infected, :math:`S=2` for recovered) and ``h``,
 which counts the number of infected pre-synaptic neurons.
 
 NEST also supports two other variants of the SIR model: the SIS model,
 where instead of transitioning to the R state, neurons transition to the S state again,
 and the SIRS model, where neurons are able to transition from the R state to the S state. See
-`sis_neuron` and `sirs_neuron`.
-
+:doc:`sis_neuron` and :doc:`sirs_neuron`.
 
 Parameters
 ++++++++++
@@ -71,7 +70,7 @@ The following parameters can be set in the status dictionary.
 ==================== ================== =============================== ==================================================================================
 **Parameter**        **Default**        **Math equivalent**             **Description**
 ==================== ================== =============================== ==================================================================================
-``tau_m``            10 ms              :math:`\tau_{\text{m}}`         inter-update-interval
+``tau_m``            10 ms              :math:`\tau_{\text{m}}`         inter-update interval
 ``beta``             0.1                :math:`\beta`                   infectivity per update step
 ``mu``               0.1                :math:`\mu`                     prob. of recovery per update step
 ==================== ================== =============================== ==================================================================================
@@ -85,19 +84,16 @@ The following parameters can be set in the status dictionary.
 
    1. SIR neurons must only be connected to other SIR neurons.
 
-   2. No more than one connection must be created between any pair of
+   2. At most one connection may be created between any pair of
       SIR neurons. When using probabilistic connection rules, specify
-      ``'allow_autapses': False`` to avoid accidental creation of
+      ``"allow_multapses": False`` to avoid accidental creation of
       multiple connections between a pair of neurons.
 
 
 References
 ++++++++++
 
-.. [1] Kermack WO and McKendrick AG 1991. Contributions to the mathematical theory of epidemics—II. the problem of endemicity. Bulletin of Mathematical Biology 53.
-
-.. [2] Merger, C, Albers J, Honerkamp C, and  Helias M. 2024. Spurious Self-Feedback of Mean-Field Predictions  Inflates Infection Curves. Physical Review E 110 (2): 024308. https://doi.org/10.1103/PhysRevE.110.024308.
-
+.. footbibliography::
 
 Receives
 ++++++++
@@ -114,7 +110,6 @@ Examples using this model
 
 .. listexamples:: sir_neuron
 
-
 EndUserDocs */
 // clang-format on
 /**
@@ -122,16 +117,16 @@ EndUserDocs */
  *
  * @note
  * This neuron has a special use for spike events to convey the
- * sir state of the neuron to the target. The neuron model
+ * SIR state of the neuron to the target. The neuron model
  * only sends a spike if a transition of its state occurs. If the
  * state makes a transition from S to I it sends a spike with multiplicity 1,
  * if a transition from I to R occurs, it sends a spike with multiplicity 2.
  * All other transitions are not allowed.
  * The decoding scheme relies on the feature that spikes with multiplicity
  * larger than 1 are delivered consecutively, also in a parallel setting.
- * The creation of double connections between sir neurons will
+ * The creation of double connections between SIR neurons will
  * destroy the decoding scheme, as this effectively duplicates
- * every event. Using random connection routines it is therefore
+ * every event. When using random connection rules, it is therefore
  * advisable to set the property 'allow_multapses' to false.
  *
  * @see sirs_neuron

@@ -162,9 +162,9 @@ def jensen_shannon_divergence(weights_correction, weights_no_correction):
 # Get different weight distributions of purely dendritic and axonal+dendritic delays
 
 
-_, post_neuron = run(10000.0, 5.0, 0.0, enable_stdp=True, use_ax_delay=True)
+_, post_neuron = run(10000.0, 4.9, 0.1, enable_stdp=True, use_ax_delay=True)
 weights_correction = nest.GetConnections(target=post_neuron, synapse_model="stdp_pl_synapse_hom_ax_delay").get("weight")
-_, post_neuron = run(10000.0, 5.0, 0.0, enable_stdp=True, use_ax_delay=False)
+_, post_neuron = run(10000.0, 4.9, 0.1, enable_stdp=True, use_ax_delay=False)
 weights_no_correction = nest.GetConnections(target=post_neuron, synapse_model="stdp_pl_synapse_hom").get("weight")
 
 print(
@@ -211,7 +211,7 @@ plt.show()
 # whole resolution steps keeps the total at exactly 5 ms for every point of this sweep, so the
 # only thing varying along the curve is the split.
 total_delay = 5.0
-axonal_delays = np.round(np.arange(0.0, total_delay + 0.5 * RESOLUTION, RESOLUTION), 10)
+axonal_delays = np.round(np.arange(0.0, total_delay - 0.5 * RESOLUTION, RESOLUTION), 10)
 ax_perc = axonal_delays / total_delay
 num_corrections = np.empty(len(axonal_delays), dtype=np.int32)
 for i, axonal_delay in enumerate(axonal_delays):

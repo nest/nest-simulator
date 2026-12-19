@@ -50,6 +50,7 @@ def test_stdp_dopamine_synapse_weight_constant_without_presynaptic_spikes():
     conns = nest.GetConnections(synapse_model="stdp_dopamine_synapse")
     w0 = conns.get("weight")
     nest.Simulate(10.0)
+    conns = nest.GetConnections(synapse_model="stdp_dopamine_synapse")
     w1 = conns.get("weight")
 
     assert abs(w0 - w1) <= 1e-13, f"Weight changed: w0={w0}, w1={w1}"

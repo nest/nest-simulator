@@ -33,6 +33,7 @@
 #include "logging.h"
 
 // Includes from nestkernel:
+#include "axonal_delay_archiving_node.h"
 #include "kernel_manager.h"
 #include "model.h"
 #include "model_manager_impl.h"
@@ -53,6 +54,8 @@ NodeManager::NodeManager()
   , wfr_is_used_( false )
   , update_units_()
   , update_units_num_nodes_()
+  , axonal_delay_nodes_vec_()
+  , has_axonal_delay_nodes_( false )
   , size_last_local_data_update_( 0 )  // zero to force update
   , num_active_nodes_( 0 )
   , num_thread_local_devices_()
@@ -90,6 +93,8 @@ NodeManager::finalize( const bool )
 {
   update_units_.clear();  // the units point to the nodes destructed next
   update_units_num_nodes_.clear();
+  axonal_delay_nodes_vec_.clear();
+  has_axonal_delay_nodes_ = false;
   destruct_nodes_();
   clear_node_collection_container();
 }
@@ -633,9 +638,20 @@ NodeManager::get_update_units( const size_t t )
 }
 
 void
+NodeManager::register_axonal_delay_node( AxonalDelayArchivingNode& node )
+{
+  assert( node.get_thread() == kernel().vp_manager.get_thread_id() );
+  axonal_delay_nodes_vec_.at( node.get_thread() ).push_back( &node );
+}
+
+void
 NodeManager::prepare_nodes()
 {
   assert( kernel().is_initialized() );
+
+  // Each thread rebuilds its list as it calls the nodes' pre-run hooks.
+  axonal_delay_nodes_vec_.assign( kernel().vp_manager.get_num_threads(), std::vector< AxonalDelayArchivingNode* >() );
+  has_axonal_delay_nodes_ = false;
 
   // We initialize the buffers of each node and calibrate it.
 
@@ -694,6 +710,11 @@ NodeManager::prepare_nodes()
 
   num_active_nodes_ = num_active_nodes;
   LOG( VerbosityLevel::INFO, "NodeManager::prepare_nodes", os.str() );
+
+  // Set here rather than in register_axonal_delay_node(), which all threads call concurrently.
+  has_axonal_delay_nodes_ = std::any_of( axonal_delay_nodes_vec_.begin(),
+    axonal_delay_nodes_vec_.end(),
+    []( const std::vector< AxonalDelayArchivingNode* >& nodes ) { return not nodes.empty(); } );
 }
 
 void

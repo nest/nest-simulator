@@ -83,19 +83,29 @@ Table of OpenMP settings
    * - ``export OMP_DISPLAY_ENV=true``
      - display OpenMP variables
 
+.. note::
+
+   Using ```python``` on HPC systems might lead to inconsistencies in multi-threading libraries resulting in a degredation of performance.
+   For instance, depending on the installation ```numpy``` uses the multi-threading library provided by the MKL.
+   To resolve this one needs to set ```export MKL_THREADING_LAYER=GNU``` in order to pass the OpenMP settings correctly.
+
+
+.. seealso::
+
+   For general details on pinning in HPC systems see `the HPC wiki article <https://hpc-wiki.info/hpc/Binding/Pinning>`_.
+
 .. _many_threads:
 
-Settings for many threads per process
-`````````````````````````````````````
+Many threads per process
+------------------------
 
-In every simulation cycle, all threads of a process meet at barriers, and the spikes of all threads are collected and
-exchanged. With a few threads per process this takes little time. With many threads per process, and in particular when
-the threads of one process run on several sockets or chips, these steps become a large part of the cycle. The following
-kernel parameters reduce this part. They do not change the results of a simulation, only how fast it runs. All of them
-are off by default (``False`` or 1); whether they pay off depends on the model and the system, so compare the run times.
-
-All of them assume that every thread has a core of its own and that the threads are bound to their cores
-(``OMP_PROC_BIND`` and ``OMP_PLACES``, see above).
+In every simulation cycle, all threads of a process meet at barriers, and the spikes that all threads have registered
+are collected for the exchange with the other processes. With few threads per process this takes little time. With many
+threads per process, and in particular when the threads of one process run on several sockets or chips, these steps
+become a large part of the cycle. The following kernel parameters reduce this part. They do not change the results of a
+simulation, only how fast it runs. They are off by default; whether they pay off depends on the model and the system,
+so compare the run times. They assume that every thread has a core of its own and that the threads are bound to their
+cores (see :ref:`pinning_threads`).
 
 ``tree_barrier``
    Replaces the OpenMP barriers of the simulation loop by a barrier in which the threads arrive in small groups, like the
@@ -118,8 +128,12 @@ All of them assume that every thread has a core of its own and that the threads 
    short cycles.
 
 ``collocation_groups``
-   Divides the threads into this many groups, which collect the spikes of their threads in parallel instead of the master
-   thread alone. Set it to the number of sockets or NUMA nodes used by the process.
+   Divides the threads of a process into this many groups of consecutive threads; one thread of each group collects the
+   spikes of its group, all groups at the same time: the first thread of the group, or with ``single_cycle_barrier``
+   the last thread of the group to arrive. With a single MPI process, the threads then deliver the spikes directly from
+   the buffers of the groups. Set it to the number of sockets or NUMA nodes used by the process. The default of 1 keeps
+   the collection on the master thread. The parameter can only be set before the first call of ``Simulate``. It is
+   ignored for a single thread, for off-grid spiking, and for a single process without compressed spikes.
 
 ``compressed_spike_data_copies``
    Gives each block of threads its own copy of the table that the threads read for every spike they deliver, so that the
@@ -176,19 +190,6 @@ socket or NUMA node. With Slurm, request all cores of the node (``--cpus-per-tas
 When the threads are bound to places in this way, NEST forms its blocks of threads (``collocation_groups``,
 ``compressed_spike_data_copies``) along the NUMA nodes of the threads, so that a block does not span two nodes even if the
 nodes run different numbers of threads.
-
-.. note::
-
-   Using ```python``` on HPC systems might lead to inconsistencies in multi-threading libraries resulting in a degredation of performance.
-   For instance, depending on the installation ```numpy``` uses the multi-threading library provided by the MKL.
-   To resolve this one needs to set ```export MKL_THREADING_LAYER=GNU``` in order to pass the OpenMP settings correctly.
-
-
-.. seealso::
-
-   For general details on pinning in HPC systems see `the HPC wiki article <https://hpc-wiki.info/hpc/Binding/Pinning>`_.
-
-
 
 .. _compressed_spike_data_copies:
 

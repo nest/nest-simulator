@@ -11,6 +11,9 @@ jobs:
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # The macOS Intel wheel is optional: Homebrew no longer provides bottles for this platform, so dependencies
+    # are compiled from source and the build may time out. All other wheels must succeed before anything is uploaded.
+    continue-on-error: ${{ matrix.os == 'macos-15-intel' }}
     permissions:
       contents: read
     strategy:
@@ -34,6 +37,9 @@ jobs:
 
       - name: Build wheels
         uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        # Stop the Intel build after 90 minutes. The limit is on the step so that the job ends as "failed", which
+        # continue-on-error allows, and not as "cancelled". Other platforms keep GitHub's default of 360 minutes.
+        timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 90 || 360 }}
         with:
           package-dir: .
           output-dir: wheelhouse
@@ -182,6 +188,8 @@ jobs:
     name: Test uploaded package on ${{ matrix.os }}
     needs: [upload_pypi]
     runs-on: ${{ matrix.os }}
+    # The macOS Intel wheel is optional and may not have been uploaded, see build_wheels
+    continue-on-error: ${{ matrix.os == 'macos-15-intel' }}
     # TODO: Only run comprehensive tests on releases or manual dispatch
     # if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     strategy:
@@ -248,6 +256,7 @@ jobs:
 
       - name: Install system dependencies (macOS)
         if: runner.os == 'macOS'
+        timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 30 || 360 }}
         run: |
           brew install open-mpi
 
@@ -260,6 +269,7 @@ jobs:
           # Instead, we'll let pip handle compatibility and catch glibc errors
 
       - name: Install and test package and multithreading
+        timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 30 || 360 }}
         run: |
           # Create and activate virtual environment
           python -m venv test_venv

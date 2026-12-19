@@ -1,0 +1,11 @@
+# Modelset for infection neurons for NEST
+
+correlospinmatrix_detector
+sir_neuron
+sirs_neuron
+sis_neuron
+spin_detector
+spike_generator
+spike_recorder
+static_synapse
+multimeter

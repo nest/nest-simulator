@@ -387,6 +387,46 @@ def test_sender_of_long_range_spikes():
     assert long_senders <= set(pre.tolist())
 
 
+def simulate_binary(morph, T=200.0):
+    """
+    Simulate a random network of binary neurons and return the recorded transitions.
+
+    All connections between neurons are long_range with morph. Short connections in the opposite direction occupy
+    the same lcids in the short source table, so that a sender looked up in the wrong table is a different node.
+    """
+
+    reset(**({"threshold_delay": THRESHOLD} if morph else {}))
+    n = nest.Create("ginzburg_neuron", 30 * nest.total_num_virtual_procs, {"theta": 0.0, "c_1": 0.0, "c_2": 1.0})
+    sr = nest.Create("spike_recorder", params={"time_in_steps": True})
+    nest.Connect(n, n, {"rule": "fixed_indegree", "indegree": 3}, {"weight": 0.0, "delay": 0.5})
+    nest.Connect(
+        n,
+        n,
+        dict({"rule": "fixed_indegree", "indegree": 10}, **({"long_range": True} if morph else {})),
+        {"weight": nest.random.uniform(-1.0, 1.0), "delay": nest.random.uniform(THRESHOLD, THRESHOLD + 2.0)},
+    )
+    nest.Connect(n, sr)
+    nest.Simulate(T)
+    return recorded_spikes(sr)
+
+
+@pytest.mark.skipif_missing_morph
+def test_binary_neurons_on_long_path():
+    """
+    Ensure that binary neurons give the same transitions with morph as with the conventional exchange.
+
+    A binary neuron identifies an up transition by two events of the same sender at the same time. The receiver
+    looks up the sender in the source table of the path; on the long path, Connector::send() does not know the path,
+    so the event must keep the path flag set by the delivery (regression of the merge with sender information in
+    Connector::send()).
+    """
+
+    conv = simulate_binary(False)
+    morph = simulate_binary(True)
+    assert len(conv) > 0
+    np.testing.assert_array_equal(conv, morph)
+
+
 @pytest.mark.skipif_missing_morph
 def test_connections_from_and_to_devices():
     """Ensure that connections from and to devices can be queried and changed while morph is active."""

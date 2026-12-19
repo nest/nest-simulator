@@ -140,8 +140,8 @@ Therefore, detailed timers are by default inactive.
 
        - For more information see the :ref:`run_simulations` guide
 
-Kernel attribrutes for detailed timers
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Kernel attributes for detailed timers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 If detailed timers are active, the following time measurements are available as kernel attributes:
 
@@ -182,3 +182,48 @@ If detailed timers are active, the following time measurements are available as 
    * - ``time_omp_synchronization_simulation``
      - Synchronization time of threads during simulation.
      - ``time_simulate``
+
+.. _cycle_timers:
+
+Cycle timers
+------------
+
+The detailed timers accumulate time over all simulation cycles. Fluctuations from one cycle to the next, for example
+caused by the operating system or by individual slow processes, are therefore not visible in these timers. Cycle timers
+record the duration of every simulation cycle separately. Here, a cycle is one step of the state propagation of length
+``min_delay``, consisting of the delivery of spikes, the update of the neurons, and the exchange of spikes between MPI
+processes.
+
+Cycle timers are activated prior to compilation through the CMake flags
+
+``-Dwith-detailed-timers=ON -Dwith-cycle-timers=ON``.
+
+Cycle timers require the detailed timers; CMake stops with an error if only ``-Dwith-cycle-timers=ON`` is given. As
+the measurements are stored for every cycle, memory use grows with the number of simulated cycles.
+
+The measurements are available as the kernel attribute ``cycle_time_log``, a dictionary with one entry per cycle in
+each of the following lists:
+
+.. list-table::
+   :widths: 30 70
+   :header-rows: 1
+
+   * - Name
+     - Explanation
+   * - ``time_update``
+     - Wall-clock time of the complete cycle in seconds (delivery, update, and spike exchange), not only of the update
+       phase measured by the detailed timer of the same name
+   * - ``time_communicate_spike_data``
+     - Wall-clock time in seconds spent in the MPI communication of spikes in this cycle; includes the
+       synchronization time if NEST was built with ``-Dwith-mpi-sync-timer=ON``
+   * - ``local_spike_counter``
+     - Number of spikes emitted by the neurons represented on this MPI process in this cycle
+
+For example::
+
+    nest.Simulate(1000.0)
+    log = nest.cycle_time_log
+    cycle_times = log["time_update"]
+
+Each MPI process reports its own measurements. The log is cleared by ``nest.ResetKernel()`` and otherwise extends over
+consecutive calls of ``Simulate()``.

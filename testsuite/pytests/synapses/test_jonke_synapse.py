@@ -147,9 +147,10 @@ class TestJonkeSynapse:
         # The synapse of interest itself
         nest.SetDefaults(self.synapse_parameters["synapse_model"], self.synapse_constants)
         nest.Connect(presynaptic_neuron, postsynaptic_neuron, syn_spec=self.synapse_parameters)
-        plastic_synapse_of_interest = nest.GetConnections(synapse_model=self.synapse_parameters["synapse_model"])
 
         nest.Simulate(self.simulation_duration)
+
+        plastic_synapse_of_interest = nest.GetConnections(synapse_model=self.synapse_parameters["synapse_model"])
 
         all_spikes = spike_recorder.events["times"]
         senders = spike_recorder.events["senders"]

@@ -168,14 +168,20 @@ public:
 
   /**
    * Set tid, syn_id, lcid of spike_data_.
-   * These are required to retrieve the Node ID of a non-local sender from the SourceTable.
-   * The flag is_long_delay selects the source table of the long path of morph; it has no effect in builds without
-   * morph.
+   *
+   * These are required to retrieve the Node ID of a non-local sender from the SourceTable. The function keeps the
+   * flag of set_sender_long_delay(), because Connector::send() calls it without knowing the path of morph.
    */
-  void set_sender_node_id_info( const size_t tid,
-    const synindex syn_id,
-    const size_t lcid,
-    const bool is_long_delay = false );
+  void set_sender_node_id_info( const size_t tid, const synindex syn_id, const size_t lcid );
+
+#ifdef HAVE_MORPH
+  /**
+   * Mark the event as delivered on the long path of morph, whose lcid indexes the source table of the long path.
+   *
+   * Set once by the delivery of a path for the events it creates; see set_sender_node_id_info().
+   */
+  void set_sender_long_delay( const bool is_long_delay );
+#endif
 
   /**
    * Return true if the event was delivered by a connection on the long path of morph.
@@ -345,6 +351,8 @@ public:
    */
   bool is_flush_event();
 
+  const SpikeData& get_sender_spike_data() const;
+
 protected:
   size_t sender_node_id_;        //!< node ID of sender or 0
   SpikeData sender_spike_data_;  //!< spike data of sender node, in some cases required to retrieve node ID
@@ -464,6 +472,43 @@ inline size_t
 SpikeEvent::get_multiplicity() const
 {
   return multiplicity_;
+}
+
+class WeightCorrectionEvent : public SpikeEvent
+{
+public:
+  WeightCorrectionEvent();
+  void operator()() override;
+  WeightCorrectionEvent* clone() const override;
+
+  void set_new_weight( double );
+  double get_new_weight() const;
+
+protected:
+  double new_weight_;
+};
+
+inline WeightCorrectionEvent::WeightCorrectionEvent()
+  : new_weight_( 0. )
+{
+}
+
+inline WeightCorrectionEvent*
+WeightCorrectionEvent::clone() const
+{
+  return new WeightCorrectionEvent( *this );
+}
+
+inline void
+WeightCorrectionEvent::set_new_weight( double new_weight )
+{
+  new_weight_ = new_weight;
+}
+
+inline double
+WeightCorrectionEvent::get_new_weight() const
+{
+  return new_weight_;
 }
 
 
@@ -944,20 +989,28 @@ Event::set_sender_node_id( const size_t node_id )
 }
 
 inline void
-Event::set_sender_node_id_info( const size_t tid,
-  const synindex syn_id,
-  const size_t lcid,
-  [[maybe_unused]] const bool is_long_delay )
+Event::set_sender_node_id_info( const size_t tid, const synindex syn_id, const size_t lcid )
 {
 #ifdef HAVE_MORPH
-  // The lag of SpikeData is not used here otherwise; it marks connections on the long path of morph, whose lcid
-  // indexes the source table of the long path.
-  sender_spike_data_.set( tid, syn_id, lcid, is_long_delay ? 1 : 0, 0.0 );
+  // The lag of SpikeData is not used here otherwise; it holds the flag of set_sender_long_delay().
+  sender_spike_data_.set( tid, syn_id, lcid, sender_spike_data_.get_lag(), 0.0 );
 #else
   // lag and offset of SpikeData are not used here
   sender_spike_data_.set( tid, syn_id, lcid, 0, 0.0 );
 #endif
 }
+
+#ifdef HAVE_MORPH
+inline void
+Event::set_sender_long_delay( const bool is_long_delay )
+{
+  sender_spike_data_.set( sender_spike_data_.get_tid(),
+    sender_spike_data_.get_syn_id(),
+    sender_spike_data_.get_lcid(),
+    is_long_delay ? 1 : 0,
+    0.0 );
+}
+#endif
 
 inline bool
 Event::is_sender_long_delay() const
@@ -1012,10 +1065,9 @@ inline void
 Event::set_stamp( Time const& s )
 {
   stamp_ = s;
-  stamp_steps_ = 0;  // setting stamp_steps to zero indicates
-                     // stamp_steps needs to be recalculated from
-                     // stamp_ next time it is needed (e.g., in
-                     // get_rel_delivery_steps)
+  // setting stamp_steps to zero indicates stamp_steps needs to be recalculated from stamp_ next time it is needed
+  // (e.g., in get_rel_delivery_steps)
+  stamp_steps_ = 0;
 }
 
 inline void
@@ -1086,6 +1138,12 @@ inline void
 Event::set_rport( size_t rp )
 {
   rp_ = rp;
+}
+
+inline const SpikeData&
+Event::get_sender_spike_data() const
+{
+  return sender_spike_data_;
 }
 }
 

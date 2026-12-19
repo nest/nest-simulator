@@ -47,6 +47,10 @@ def init(args):
     global NESTErrors
     cdef int argc = len(args)
 
+    # c_argv only borrows the buffers of these bytes objects, so the list must
+    # stay alive until init_nest() has returned.
+    cdef list argv_bytes = [pystr_to_string(x) for x in args]
+
     # OpenMPI depends on last entry of argv being null
     cdef char** c_argv = <char**>malloc(sizeof(char*) * (argc + 1))
     if c_argv is NULL:
@@ -55,7 +59,7 @@ def init(args):
     c_argv[argc] = NULL
 
     try:
-        for idx, s in enumerate([pystr_to_string(x) for x in args]):
+        for idx, s in enumerate(argv_bytes):
             c_argv[idx] = s
         init_nest(&argc, &c_argv)
         create_exceptions()  # requires fully initialized NEST kernel
@@ -170,7 +174,7 @@ cdef object any_to_pyobj(any_type operand):
         return numpy.array(get[vector[vector[vector[double]]]](operand))
 
     if holds_alternative[vector[string]](operand):
-        return [s.decode("utf-8") for s in get[vector[string]](operand)]
+        return [string_to_pystr(s) for s in get[vector[string]](operand)]
 
     if holds_alternative[Dictionary](operand):
         return dictionary_to_pydict(get[Dictionary](operand))
@@ -315,8 +319,8 @@ cdef vector[Dictionary] pylist_to_dictvec(object pylist):
     return vec
 
 
-cdef object string_to_pystr(string s):
-    return s.decode('utf-8')
+cdef str string_to_pystr(const string& s):
+    return s.c_str().decode('utf-8')
 
 
 cdef string pystr_to_string(object s):
@@ -831,7 +835,11 @@ def llapi_get_connections(object params):
             inc(it)
         inc(vd_it)
 
-    return nest.SynapseCollection(connections_list)
+    return nest.SynapseCollection(connections_list, get_connection_table_version())
+
+
+def llapi_get_connection_table_version():
+    return get_connection_table_version()
 
 def llapi_get_connection_status(object conns):
     cdef vector[Dictionary] connection_statuses
@@ -864,7 +872,7 @@ def llapi_set_connection_status(object conns, object params):
         raise TypeError('params must be a dict or a list of dicts')
 
 
-def llapi_connect_arrays(sources, targets, weights, delays, synapse_model, syn_param_keys, syn_param_values):
+def llapi_connect_arrays(sources, targets, weights, delays, dendritic_delays, axonal_delays, synapse_model, syn_param_keys, syn_param_values):
     """Calls connect_arrays function, passing pointers to the NumPy arrays"""
 
     if not (isinstance(sources, numpy.ndarray) and sources.ndim == 1) or not numpy.issubdtype(sources.dtype, numpy.integer):
@@ -873,7 +881,11 @@ def llapi_connect_arrays(sources, targets, weights, delays, synapse_model, syn_p
         raise TypeError('targets must be a 1-dimensional NumPy array of integers')
     if weights is not None and not (isinstance(weights, numpy.ndarray) and weights.ndim == 1):
         raise TypeError('weights must be a 1-dimensional NumPy array')
-    if delays is not None and  not (isinstance(delays, numpy.ndarray) and delays.ndim == 1):
+    if delays is not None and not (isinstance(delays, numpy.ndarray) and delays.ndim == 1):
+        raise TypeError('delays must be a 1-dimensional NumPy array')
+    if dendritic_delays is not None and  not (isinstance(dendritic_delays, numpy.ndarray) and dendritic_delays.ndim == 1):
+        raise TypeError('delays must be a 1-dimensional NumPy array')
+    if axonal_delays is not None and  not (isinstance(axonal_delays, numpy.ndarray) and axonal_delays.ndim == 1):
         raise TypeError('delays must be a 1-dimensional NumPy array')
     if syn_param_keys is not None and not ((isinstance(syn_param_keys, numpy.ndarray) and syn_param_keys.ndim == 1) and
                                             numpy.issubdtype(syn_param_keys.dtype, numpy.str_)):
@@ -889,6 +901,12 @@ def llapi_connect_arrays(sources, targets, weights, delays, synapse_model, syn_p
     if delays is not None:
         if not len(sources) == len(delays):
             raise ValueError('delays must be an array of the same length as sources and targets.')
+    if dendritic_delays is not None:
+        if not len(sources) == len(dendritic_delays):
+            raise ValueError('dendritic_delays must be an array of the same length as sources and targets.')
+    if axonal_delays is not None:
+        if not len(sources) == len(axonal_delays):
+            raise ValueError('axonal_delays must be an array of the same length as sources and targets.')
     if syn_param_values is not None:
         if not len(syn_param_keys) == syn_param_values.shape[0]:
             raise ValueError('syn_param_values must be a matrix with one array per key in syn_param_keys.')
@@ -914,6 +932,18 @@ def llapi_connect_arrays(sources, targets, weights, delays, synapse_model, syn_p
         delays_mv = numpy.ascontiguousarray(delays, dtype=numpy.double)
         delays_ptr = &delays_mv[0]
 
+    cdef const double[::1] dendritic_delays_mv
+    cdef const double* dendritic_delays_ptr = NULL
+    if dendritic_delays is not None:
+        dendritic_delays_mv = numpy.ascontiguousarray(dendritic_delays, dtype=numpy.double)
+        dendritic_delays_ptr = &dendritic_delays_mv[0]
+
+    cdef const double[::1] axonal_delays_mv
+    cdef const double* axonal_delays_ptr = NULL
+    if axonal_delays is not None:
+        axonal_delays_mv = numpy.ascontiguousarray(axonal_delays, dtype=numpy.double)
+        axonal_delays_ptr = &axonal_delays_mv[0]
+
     # Storing parameter keys in a vector of strings
     cdef vector[std_string] param_keys_ptr
     if syn_param_keys is not None:
@@ -928,7 +958,7 @@ def llapi_connect_arrays(sources, targets, weights, delays, synapse_model, syn_p
 
     cdef string syn_model_string = synapse_model.encode('UTF-8')
 
-    connect_arrays( sources_ptr, targets_ptr, weights_ptr, delays_ptr, param_keys_ptr, param_values_ptr, len(sources), syn_model_string )
+    connect_arrays( sources_ptr, targets_ptr, weights_ptr, delays_ptr, dendritic_delays_ptr, axonal_delays_ptr, param_keys_ptr, param_values_ptr, len(sources), syn_model_string )
 
 def llapi_message( severity, function, msg, fname, lineno ):
     cdef string function_str = function.encode('UTF-8')

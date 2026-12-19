@@ -97,7 +97,7 @@ The following parameters can be set in the status dictionary.
 ======================= ============ ====================== ===================================================
 **Parameter**           **Default**  **Math equivalent**    **Description**
 ======================= ============ ====================== ===================================================
- V_m                    -65 mV       :math:`V_{\text{m}}`   Membrane potential
+ V_m                    -70 mV       :math:`V_{\text{m}}`   Membrane potential
  U_m                    -13 mV       :math:`U_{\text{m}}`   Membrane potential recovery variable
  V_th                   30 mV        :math:`V_{\text{th}}`  Spike threshold
  I_e                    0 pA         :math:`I_{\text{e}}`   Constant input current (R=1)
@@ -108,6 +108,8 @@ The following parameters can be set in the status dictionary.
  d                      8 mV         :math:`d`              After-spike reset value of U_m
  consistent_integration ``true``     None                   Use standard integration technique
 ======================= ============ ====================== ===================================================
+
+Note that the initial value of :math:`V_\text{m}` given in the paper :footcite:p:`Izhikevich2003a` is -65 mV; however, this does not correspond to a stable fixpoint, hence, the value -70 mV is used instead.
 
 References
 ++++++++++

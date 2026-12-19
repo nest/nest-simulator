@@ -53,7 +53,7 @@ function( NEST_FIND_PACKAGE_RESTRICT_IF_PINNED package_name )
     message( "_root in if: |${_root}|")
   endif ()
 
-  if ( NOT "${_root}" STREQUAL "" OR CMAKE_PREFIX_PATH )
+  if ( NOT "${_root}" STREQUAL "" )
     # When the user pinned a specific location, restrict the search to that path
     # only so CMake cannot silently fall back to a system-installed version.
     set( CMAKE_FIND_USE_CMAKE_SYSTEM_PATH OFF PARENT_SCOPE )

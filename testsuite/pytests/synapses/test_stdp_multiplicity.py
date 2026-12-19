@@ -171,7 +171,9 @@ class TestStdpSpikeMultiplicity:
             nest.Simulate(sim_time)
 
             # get weight post protocol
+            syn = nest.GetConnections(source=pre_parrot, synapse_model="stdp_synapse")
             w_post = syn.get("weight")
+            syn_ps = nest.GetConnections(source=pre_parrot_ps, synapse_model="stdp_synapse")
             w_post_ps = syn_ps.get("weight")
 
             assert w_post != w_pre, "Plain parrot weight did not change."

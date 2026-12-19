@@ -65,7 +65,7 @@ docs = [
   "sphinx_autobuild",
   "sphinx_gallery",
   "sphinx-tabs",
-  "sphinx_design",
+  "sphinx_design >= 0.8.0",
   "sphinx-material",
   "sphinx-copybutton",
   "sphinx-notfound-page",
@@ -198,9 +198,7 @@ before-all = """
     fi
 
     # Install dependencies and configure OpenMP
-    brew install llvm libomp gsl libtool open-mpi graphviz ncurses cmake hdf5
-    brew install boost@1.85
-    brew link boost@1.85 --force
+    brew install llvm libomp gsl libtool open-mpi graphviz ncurses cmake hdf5 boost
     brew link --force libomp
 
     # Get actual Homebrew prefix and verify it matches expected

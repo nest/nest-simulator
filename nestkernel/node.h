@@ -718,8 +718,9 @@ public:
    * `buffer[ slot( e.get_rel_delivery_steps( slice_origin ) ) ][ channel ] += e.get_weight()` with
    * the excitatory channel for positive weights and the inhibitory channel otherwise (multiplicity 1),
    * and that the buffer is not reallocated between two calls to prepare().
-   * Models that do not override this function (or any subclass overriding handle( SpikeEvent& ) without
-   * adapting this function) are served by the regular path.
+   * Models that do not override this function are served by the regular path. A subclass inherits the
+   * override of its parent: if it overrides handle( SpikeEvent& ), it must override this function as well
+   * (returning DirectSpikeInputAddr() if its handler does more), otherwise its handler is skipped.
    *
    * @see nestkernel/direct_spike_delivery.h
    * @ingroup event_interface

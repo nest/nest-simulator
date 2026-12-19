@@ -81,7 +81,8 @@ def test_identical_results(threads, copies):
         assert np.array_equal(a, b)
 
 
-@pytest.mark.parametrize("change_between", [None, 3])
+# with 2 threads, 1 copy triggers a rebuild, while 3 copies keep 2 in use and trigger none
+@pytest.mark.parametrize("change_between", [None, 1, 3])
 def test_kernel_status_on_one_process(change_between):
     """
     Setting the number of copies must not make GetKernelStatus a collective operation.

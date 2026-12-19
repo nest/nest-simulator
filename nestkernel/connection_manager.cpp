@@ -254,6 +254,9 @@ ConnectionManager::get_status( Dictionary& dict )
   dict[ names::keep_source_table ] = keep_source_table_;
   dict[ names::use_compressed_spikes ] = use_compressed_spikes_;
   dict[ names::compressed_spike_data_copies ] = static_cast< long >( compressed_spike_data_copies_ );
+  // the copies the connection infrastructure was built with; 1 stands for the original structure without copies
+  dict[ names::compressed_spike_data_copies_in_use ] =
+    static_cast< long >( compressed_spike_data_blocks_.empty() ? 1 : compressed_spike_data_blocks_.size() );
 
   dict[ names::num_corrections ] =
     static_cast< long >( std::accumulate( num_corrections_.begin(), num_corrections_.end(), size_t( 0 ) ) );

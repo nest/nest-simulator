@@ -341,6 +341,16 @@ class NestModule(types.ModuleType):
         ),
         default=1,
     )
+    compressed_spike_data_copies_in_use = KernelAttribute(
+        "int",
+        (
+            "Number of copies of the compressed spike data that the current connection"
+            + " infrastructure uses; 1 if there are no copies. It follows"
+            + " compressed_spike_data_copies at the next simulation, limited to the number"
+            + " of threads."
+        ),
+        readonly=True,
+    )
     data_path = KernelAttribute(
         "str",
         "A path, where all data is written to, defaults to current directory",

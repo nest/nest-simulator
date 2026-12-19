@@ -460,6 +460,8 @@ public:
 
     if constexpr ( ConnectionT::supports_direct_delivery )
     {
+      // send_direct_() sets no sender information per connection, which the axonal-delay correction would need
+      static_assert( not ConnectionT::requires_axonal_delay_correction );
       const size_t n_targets = send_direct_( tid, lcid, cp, e );
       if ( n_targets > 0 )
       {

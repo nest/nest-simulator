@@ -123,8 +123,8 @@ All of them assume that every thread has a core of its own and that the threads 
 
 ``compressed_spike_data_copies``
    Gives each block of threads its own copy of the table that the threads read for every spike they deliver, so that the
-   threads of a socket read local memory. Set it to the number of sockets or NUMA nodes used by the process. Each copy
-   needs additional memory.
+   threads of a socket read local memory (see :ref:`compressed_spike_data_copies`). Set it to the number of sockets or
+   NUMA nodes used by the process.
 
 With bound threads, NEST forms the groups and blocks along the NUMA nodes of the threads (see below). An example for one
 process with 128 threads on a node with two sockets of 64 cores each:
@@ -208,6 +208,7 @@ Every block gets its own copy of the table, holding only the entries of its thre
 The first thread of a block writes the copy, so its memory lies in the domain of this thread.
 If the threads are pinned (see :ref:`pinning_threads`) and the threads of a block run in one domain, the threads read local memory during delivery.
 The copies together hold each entry of the table once, plus some bookkeeping for each row of each copy.
+With bound threads, NEST forms the blocks along the NUMA nodes of the threads (see :ref:`one_core_free`).
 
 A typical value is the number of NUMA domains a process uses.
 The parameter only affects simulations with ``use_compressed_spikes`` (the default), and it does not change the results.

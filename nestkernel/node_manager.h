@@ -40,6 +40,7 @@
 namespace nest
 {
 
+class AxonalDelayArchivingNode;
 class Node;
 class Model;
 
@@ -197,6 +198,22 @@ public:
   const std::vector< Node* >& get_wfr_nodes_on_thread( size_t ) const;
 
   /**
+   * Register a node for retirement of expired correction entries.
+   * Called on the node's thread by AxonalDelayArchivingNode::pre_run_hook_() during prepare_nodes().
+   */
+  void register_axonal_delay_node( AxonalDelayArchivingNode& node );
+
+  /**
+   * Get all nodes registered for correction entry retirement on this thread, including frozen nodes.
+   */
+  const std::vector< AxonalDelayArchivingNode* >& get_axonal_delay_nodes_on_thread( size_t ) const;
+
+  /**
+   * Whether any thread registered a node during prepare_nodes().
+   */
+  bool has_axonal_delay_nodes() const;
+
+  /**
    * Prepare nodes for simulation and register nodes in node_list.
    *
    * Calls prepare_node_() for each pertaining Node.
@@ -351,6 +368,10 @@ private:
   bool wfr_is_used_;                                   //!< there is at least one node that uses
                                                        //!< waveform relaxation
 
+  //! Nodes registered for correction entry retirement, grouped by thread.
+  std::vector< std::vector< AxonalDelayArchivingNode* > > axonal_delay_nodes_vec_;
+  bool has_axonal_delay_nodes_;  //!< whether any list in axonal_delay_nodes_vec_ is not empty
+
   size_t size_last_local_data_update_;  //! Network size when local node data was last updated
   size_t num_active_nodes_;             //!< number of nodes created by prepare_nodes
 
@@ -382,6 +403,18 @@ inline const std::vector< Node* >&
 NodeManager::get_wfr_nodes_on_thread( size_t t ) const
 {
   return wfr_nodes_vec_.at( t );
+}
+
+inline const std::vector< AxonalDelayArchivingNode* >&
+NodeManager::get_axonal_delay_nodes_on_thread( size_t t ) const
+{
+  return axonal_delay_nodes_vec_.at( t );
+}
+
+inline bool
+NodeManager::has_axonal_delay_nodes() const
+{
+  return has_axonal_delay_nodes_;
 }
 
 inline bool

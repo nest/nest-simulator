@@ -19,8 +19,8 @@
 # You should have received a copy of the GNU General Public License
 # along with NEST.  If not, see <http://www.gnu.org/licenses/>.
 
+import collections
 import numbers
-from collections.abc import Mapping
 
 import nest
 import pandas as pd
@@ -110,12 +110,14 @@ def compare_approx(actual, expected, rel=None, abs=None, nan_ok=False, _path="<r
     diffs = []
 
     # one is a mapping or sequence, the other a different type
-    if isinstance(actual, Mapping) != isinstance(expected, Mapping) or _is_sequence(actual) != _is_sequence(expected):
+    if isinstance(actual, collections.abc.Mapping) != isinstance(expected, collections.abc.Mapping) or _is_sequence(
+        actual
+    ) != _is_sequence(expected):
         diffs.append(f"{_path}: type mismatch " f"({type(actual).__name__} vs {type(expected).__name__})")
         return diffs
 
     # mapping vs mapping
-    if isinstance(actual, Mapping) and isinstance(expected, Mapping):
+    if isinstance(actual, collections.abc.Mapping) and isinstance(expected, collections.abc.Mapping):
         a_keys, e_keys = set(actual), set(expected)
         for k in sorted(e_keys - a_keys, key=repr):
             diffs.append(f"{_path}[{k!r}]: missing in actual")
@@ -175,3 +177,34 @@ def assert_approx_equal(actual, expected, rel=None, abs=None, nan_ok=False):
 
 
 # end of recursive pytest.approx --------------
+
+
+def synapse_counts(syn_collection, criteria=("source", "target", "target_thread", "synapse_id")):
+    """
+    Returns Counter object representing synapse collection.
+
+    This is useful for comparing whether two synapse collections contain the same connections
+    irrespective of ordering using source, target, target thread and synapse id as criteria.
+    By default, the "port" is ignored, since it is an implemenation detail and affected by
+    synapse sorting.
+    """
+
+    return collections.Counter(zip(*syn_collection.get(criteria).values()))
+
+
+def expected_synapse_counts(sources, targets=None, target_threads=None, syn_ids=None, ports=None):
+    """
+    From given lists of sources, targets and optionally target threads, synapse ids or ports
+    create a Counter object that can be compared to the object returned by synapse_counts.
+    """
+
+    n = len(sources)
+    data = [sources]
+    for c in [targets, target_threads, syn_ids, ports]:
+        if c is None:
+            continue
+
+        assert len(c) == n
+        data.append(c)
+
+    return collections.Counter(zip(*data))

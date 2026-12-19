@@ -36,7 +36,12 @@ pytestmark = pytest.mark.skipif_missing_threads
 
 
 def build_and_run(
-    direct, target_model="iaf_psc_exp", synapse_model="static_synapse_hpc", extra_nodes=False, weight_recorder=False
+    direct,
+    target_model="iaf_psc_exp",
+    synapse_model="static_synapse_hpc",
+    extra_nodes=False,
+    weight_recorder=False,
+    mixed_targets=False,
 ):
     nest.ResetKernel()
     nest.local_num_threads = 2
@@ -44,7 +49,14 @@ def build_and_run(
     nest.direct_spike_delivery = direct
 
     n_ex, n_in = 80, 20
-    neurons = nest.Create(target_model, n_ex + n_in, params={"I_e": 300.0})
+    if mixed_targets:
+        # targets with and without direct input in the same segment: the connections of a source on a thread
+        # reach both models, so the direct call path hands some of them to Connection::send() within one loop
+        neurons = nest.Create(target_model, n_ex // 2, params={"I_e": 300.0}) + nest.Create(
+            "iaf_psc_delta", n_ex - n_ex // 2 + n_in, params={"I_e": 300.0}
+        )
+    else:
+        neurons = nest.Create(target_model, n_ex + n_in, params={"I_e": 300.0})
     neurons.V_m = nest.random.uniform(-70.0, -55.0)
     noise = nest.Create("poisson_generator", params={"rate": 8000.0})
     rec = nest.Create("spike_recorder")
@@ -88,7 +100,14 @@ def build_and_run(
         nest.Simulate(200.0)
     ev = rec.get("events")
     vm = mm.get("events")
-    return ev["senders"], ev["times"], vm["V_m"]
+    result = [ev["senders"], ev["times"], vm["V_m"]]
+    if weight_recorder:
+        # the events of the weight recorder, in an order independent of the threads
+        w = wr.get("events")
+        order = np.lexsort((w["targets"], w["senders"], w["times"]))
+        result += [w[key][order] for key in ("times", "senders", "targets", "weights")]
+        assert len(order) > 0, "weight recorder must record"
+    return result
 
 
 def assert_identical(a, b):
@@ -127,6 +146,12 @@ def test_unsupported_target_model_uses_regular_path():
 def test_weight_recorder_still_receives_events():
     ref = build_and_run(False, weight_recorder=True)
     assert_identical(ref, build_and_run(True, weight_recorder=True))
+
+
+def test_mixed_targets_in_one_segment():
+    ref = build_and_run(False, mixed_targets=True)
+    assert len(ref[0]) > 0, "network must spike"
+    assert_identical(ref, build_and_run(True, mixed_targets=True))
 
 
 def test_pointer_synapse_unaffected():

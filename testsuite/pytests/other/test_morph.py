@@ -391,18 +391,25 @@ def simulate_binary(morph, T=200.0):
     """
     Simulate a random network of binary neurons and return the recorded transitions.
 
-    All connections between neurons are long_range with morph. Short connections in the opposite direction occupy
-    the same lcids in the short source table, so that a sender looked up in the wrong table is a different node.
+    All connections between the binary neurons are long_range with morph. Without autapses and multapses, a target
+    receives the two events of an up transition only from the same connection. Short connections from every neuron to
+    a second population on the same virtual process fill the short source table, so that a sender looked up in the
+    wrong table is a different node.
     """
 
     reset(**({"threshold_delay": THRESHOLD} if morph else {}))
-    n = nest.Create("ginzburg_neuron", 30 * nest.total_num_virtual_procs, {"theta": 0.0, "c_1": 0.0, "c_2": 1.0})
+    N = 30 * nest.total_num_virtual_procs
+    n = nest.Create("ginzburg_neuron", N, {"theta": 0.0, "c_1": 0.0, "c_2": 1.0})
+    sink = nest.Create("ginzburg_neuron", N)  # node i + N lies on the virtual process of node i
     sr = nest.Create("spike_recorder", params={"time_in_steps": True})
-    nest.Connect(n, n, {"rule": "fixed_indegree", "indegree": 3}, {"weight": 0.0, "delay": 0.5})
+    nest.Connect(n, sink, "one_to_one", {"weight": 0.0, "delay": 0.5})
+    conn_spec = {"rule": "fixed_indegree", "indegree": 10, "allow_autapses": False, "allow_multapses": False}
+    if morph:
+        conn_spec["long_range"] = True
     nest.Connect(
         n,
         n,
-        dict({"rule": "fixed_indegree", "indegree": 10}, **({"long_range": True} if morph else {})),
+        conn_spec,
         {"weight": nest.random.uniform(-1.0, 1.0), "delay": nest.random.uniform(THRESHOLD, THRESHOLD + 2.0)},
     )
     nest.Connect(n, sr)

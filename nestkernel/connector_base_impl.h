@@ -50,7 +50,8 @@ Connector< ConnectionT >::send_direct_( const size_t tid,
   {
     return 0;
   }
-  // deliver_events() is the only caller: it sends plain SpikeEvents, whose multiplicity send_remote() has unrolled
+  // An invariant, not a case to handle: for spiking synapse types, deliver_events() is the only caller of send(),
+  // with plain SpikeEvents whose multiplicity send_remote() has unrolled. Do not turn this into a run-time test.
   assert( typeid( e ) == typeid( SpikeEvent ) and static_cast< SpikeEvent& >( e ).get_multiplicity() == 1 );
 
   const long* const moduli = edm.get_moduli_data();

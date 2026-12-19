@@ -519,9 +519,12 @@ public:
    * Node::get_direct_spike_input() for the contract.
    *
    * Returns 0 and does nothing unless the kernel parameter direct_spike_delivery is set and the connections
-   * have no weight recorder. The event is a plain SpikeEvent of multiplicity 1 (asserted), because
-   * deliver_events() is the only caller. Otherwise returns the number of connections of the segment (the
-   * return value of send()), which is at least 1.
+   * have no weight recorder. Otherwise returns the number of connections of the segment (the return value
+   * of send()), which is at least 1.
+   *
+   * @note The event is a plain SpikeEvent of multiplicity 1: for spiking synapse types, deliver_events() is
+   * the only caller of send(), and send_remote() unrolls multiplicities. This is asserted, not tested at run
+   * time: a test would cost time on every call and suggest to the reader a case that cannot occur.
    *
    * @note The loop over the segment advances the connection index unconditionally and uses
    * source_has_more_targets() only as the loop condition. Do not derive the index from the flag (for

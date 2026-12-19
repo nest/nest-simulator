@@ -85,6 +85,24 @@ def test_change_between_simulations(before, after):
         assert np.array_equal(a, b)
 
 
+def test_copies_in_use_follow_the_parameter():
+    """
+    The number of copies in use follows the parameter at the next simulation, also after the first one.
+
+    The results alone cannot show this: without a rebuild, the old copies stay consistent and give the same results.
+    """
+    nest.ResetKernel()
+    nest.local_num_threads = 4
+    neurons = nest.Create("iaf_psc_exp", 20)
+    nest.Connect(neurons, neurons, {"rule": "fixed_indegree", "indegree": 5})
+    nest.compressed_spike_data_copies = 2
+    assert nest.compressed_spike_data_copies_in_use == 1
+    for copies, in_use in [(2, 2), (3, 3), (16, 4), (8, 4), (1, 1), (2, 2)]:
+        nest.compressed_spike_data_copies = copies
+        nest.Simulate(10.0)
+        assert nest.compressed_spike_data_copies_in_use == in_use
+
+
 def test_without_compressed_spikes():
     ref = build_and_run(1, compressed=False)
     cpy = build_and_run(3, compressed=False)

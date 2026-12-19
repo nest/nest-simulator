@@ -190,6 +190,39 @@ nodes run different numbers of threads.
 
 
 
+.. _compressed_spike_data_copies:
+
+Threads in several NUMA domains
+-------------------------------
+
+A compute node often has several NUMA domains, for example one per socket.
+A core reads memory in its own domain faster than memory in another domain.
+An MPI process whose threads span several domains can therefore lose time when its threads share data.
+
+During spike delivery, every thread of a process reads one shared table, the compressed spike data.
+For each incoming spike, the table tells each thread where its targets of the sending neuron begin.
+By default, this table is a single structure in one place of memory.
+
+The kernel parameter ``compressed_spike_data_copies`` divides the threads of each process into blocks of consecutive thread numbers.
+Every block gets its own copy of the table, holding only the entries of its threads.
+The first thread of a block writes the copy, so its memory lies in the domain of this thread.
+If the threads are pinned (see :ref:`pinning_threads`) and the threads of a block run in one domain, the threads read local memory during delivery.
+The copies together hold each entry of the table once, plus some bookkeeping for each row of each copy.
+
+A typical value is the number of NUMA domains a process uses.
+The parameter only affects simulations with ``use_compressed_spikes`` (the default), and it does not change the results.
+Whether it makes a simulation faster depends on the network, the processor and the placement of the threads, so compare the run times with and without the parameter.
+
+.. code-block:: python
+
+    nest.local_num_threads = 128
+    nest.compressed_spike_data_copies = 2  # for example two sockets per process
+
+The copies are made when NEST builds its connection infrastructure at the start of the next simulation.
+The value can be changed between two calls of ``Simulate()``.
+The read-only kernel attribute ``compressed_spike_data_copies_in_use`` shows how many copies the current infrastructure uses.
+It is at most the number of threads, and 1 means a single table without copies.
+
 
 References
 ----------

@@ -140,3 +140,49 @@ def test_identical_results_prepare_run_run_cleanup():
     ref, grp = run(1), run(2)
     assert len(ref[0]) > 0
     assert np.array_equal(ref[0], grp[0]) and np.array_equal(ref[1], grp[1])
+
+
+def order_probe(groups, threads, probe_threads):
+    """
+    Return the synaptic current of a target that receives weights 1, 1 and 1e16 in the same time step.
+
+    Parrot neurons on the threads ``probe_threads`` send the three weights. All spikes that reach a neuron in the
+    same step are added into one slot of its input buffer, in the order in which they are delivered. A double cannot
+    resolve a difference of 1 at 1e16: if the two weights of 1 are added first, the slot holds 1e16 + 2; if 1e16 comes
+    first, each 1 is lost to rounding and the slot holds 1e16.
+    """
+    nest.ResetKernel()
+    nest.local_num_threads = threads
+    nest.collocation_groups = groups
+
+    pool = nest.Create("parrot_neuron", 2 * threads)
+    parrots = [next(p for p in pool if p.vp == t) for t in probe_threads]
+    target = nest.Create("iaf_psc_exp", params={"V_th": 1e30, "tau_syn_ex": 1e6})
+    trigger = nest.Create("spike_generator", params={"spike_times": [10.0]})
+    mm = nest.Create("multimeter", params={"record_from": ["I_syn_ex"], "interval": nest.resolution})
+    for parrot, weight in zip(parrots, (1.0, 1.0, 1e16)):
+        nest.Connect(trigger, parrot, syn_spec={"delay": 0.1})
+        nest.Connect(parrot, target, syn_spec={"weight": weight, "delay": 1.0})
+    nest.Connect(mm, target)
+    nest.Simulate(15.0)
+    # in the step of arrival the current equals the sum in the slot; afterwards it decays
+    return mm.events["I_syn_ex"].max()
+
+
+# groups of threads: [ ceil( g * threads / groups ), ceil( ( g + 1 ) * threads / groups ) )
+@pytest.mark.parametrize(
+    "threads, groups, probe_threads",
+    [
+        (8, 2, (0, 1, 2)),  # all three in group 0: order of the threads within a group
+        (8, 2, (1, 2, 5)),  # weights 1 in group 0, 1e16 in group 1: order of the groups
+        (7, 3, (0, 3, 5)),  # one weight in each of three groups
+    ],
+)
+def test_order_of_additions(threads, groups, probe_threads):
+    """
+    The groups deliver the spikes in the order of the master thread: groups in increasing order, and within a group
+    the threads in increasing order. An equivalence test of a random network rarely detects a change of this order;
+    this probe does. It fails if the threads of a group or the groups are visited in reverse.
+    """
+    assert order_probe(1, threads, probe_threads) == 1e16 + 2
+    assert order_probe(groups, threads, probe_threads) == 1e16 + 2

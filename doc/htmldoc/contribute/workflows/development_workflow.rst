@@ -63,7 +63,7 @@ The following commands should do it. The next section explains the commands.
 
    git clone git@github.com:your-user-name/nest-simulator.git
    cd nest-simulator
-   git remote add upstream git://github.com/nest/nest-simulator.git
+   git remote add upstream https://github.com/nest/nest-simulator.git
 
 Commands explained
 ~~~~~~~~~~~~~~~~~~
@@ -101,22 +101,20 @@ the main source code repository is usually called ``upstream``.
 .. code::
 
    cd nest-simulator
-   git remote add upstream git://github.com/nest/nest-simulator.git
+   git remote add upstream https://github.com/nest/nest-simulator.git
 
 .. note::
 
-   We've used ``git://`` in the web address instead of ``git@``.
-   The ``git://`` web address is read only and ensures that you don't make any
-   accidental changes to the ``upstream`` repository (if you have permissions to
-   write to it, of course).
+   We've used an ``https://`` web address instead of ``git@``. Fetching over
+   HTTPS from a public repository requires no authentication.
 
 Check that you have a new ``remote`` set up with ``git remote -v show``. You should
 see something like this:
 
 .. code::
 
-   upstream     git://github.com/nest/nest-simulator.git (fetch)
-   upstream     git://github.com/nest/nest-simulator.git (push)
+   upstream     https://github.com/nest/nest-simulator.git (fetch)
+   upstream     https://github.com/nest/nest-simulator.git (push)
    origin       git@github.com:your-user-name/nest-simulator.git (fetch)
    origin       git@github.com:your-user-name/nest-simulator.git (push)
 

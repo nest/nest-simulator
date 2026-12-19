@@ -66,6 +66,7 @@ iaf_psc_alpha_ps
 iaf_psc_delta
 iaf_psc_delta_ps
 iaf_psc_exp
+iaf_psc_exp_hpc
 iaf_psc_exp_htum
 iaf_psc_exp_multisynapse
 iaf_psc_exp_ps
@@ -108,6 +109,9 @@ sigmoid_rate
 sigmoid_rate_gg_1998
 sinusoidal_poisson_generator
 sinusoidal_gamma_generator
+sir_neuron
+sirs_neuron
+sis_neuron
 spike_recorder
 spike_generator
 spin_detector
@@ -119,6 +123,7 @@ stdp_nn_pre_centered_synapse
 stdp_nn_restr_synapse
 stdp_nn_symm_synapse
 stdp_pl_synapse_hom
+stdp_pl_synapse_hom_ax_delay
 stdp_synapse
 stdp_facetshw_synapse_hom
 stdp_synapse_hom

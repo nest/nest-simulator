@@ -99,24 +99,45 @@ Table of OpenMP settings
 Many threads per process
 ------------------------
 
-After the update of each simulation cycle, the spikes that all threads of a process have registered are collected for
-the exchange with the other processes. By default the master thread does this alone while the other threads wait. With
-many threads per process, and in particular when the threads of one process run on several sockets, this serial step
-becomes a large part of the cycle. The following kernel parameter divides it among several threads. It does not change
-the results of a simulation, only how fast it runs.
+In every simulation cycle, all threads of a process meet at barriers, and the spikes that all threads have registered
+are collected for the exchange with the other processes. With few threads per process this takes little time. With many
+threads per process, and in particular when the threads of one process run on several sockets or chips, these steps
+become a large part of the cycle. The following kernel parameters reduce this part. They do not change the results of a
+simulation, only how fast it runs. They are off by default; whether they pay off depends on the model and the system,
+so compare the run times. They assume that every thread has a core of its own and that the threads are bound to their
+cores (see :ref:`pinning_threads`).
+
+``tree_barrier``
+   Replaces the OpenMP barriers of the simulation loop by a barrier in which the threads arrive in small groups, like the
+   branches of a tree, and wait by spinning instead of sleeping. Do not use it when there are more threads than cores,
+   since a spinning thread then takes the core away from a thread that has work to do.
+
+   ``tree_barrier_fan_in`` sets the size of the groups. Set it to the number of cores that share a last-level cache,
+   for example 8 for the core complexes of AMD EPYC processors. How to find this number depends on the system. On many
+   Linux systems, ``lscpu --caches`` gives the size of one cache of each level and of all caches of that level together
+   (for the L3 of a node with 256 cores, for example, 16 MB and 512 MB: 32 caches, so 8 cores per cache), and a modern
+   Linux system may expose the cores that share the last-level cache with core 0 at a location like
+   ``/sys/devices/system/cpu/cpu0/cache/index3/shared_cpu_list``. Where all cores of a socket share one cache, or where
+   this information is not available, keep the default of 8: larger groups make the tree shallower, but more threads
+   then write the same counter.
+
+``single_cycle_barrier``
+   With ``tree_barrier``, completes a simulation cycle with one barrier instead of two: the work between the two
+   barriers is done while the threads arrive, by the last thread of each group and by the master thread. It pays off
+   where a barrier is expensive compared to the cycle: many threads per process, several sockets or chips per process,
+   short cycles.
 
 ``collocation_groups``
-   Divides the threads of a process into this many groups of consecutive threads; the first thread of each group
-   collects the spikes of its group, all groups at the same time. With a single MPI process, the threads then deliver
-   the spikes directly from the buffers of the groups. Set it to the number of sockets or NUMA nodes used by the
-   process. The default of 1 keeps the collection on the master thread. It pays off with many threads per process; with
-   few threads the serial step is short and the setting has little effect, so compare the run times. The parameter can
-   only be set before the first call of ``Simulate``. It is ignored for a single thread, for off-grid spiking, and for a
-   single process without compressed spikes.
+   Divides the threads of a process into this many groups of consecutive threads; one thread of each group collects the
+   spikes of its group, all groups at the same time: the first thread of the group, or with ``single_cycle_barrier``
+   the last thread of the group to arrive. With a single MPI process, the threads then deliver the spikes directly from
+   the buffers of the groups. Set it to the number of sockets or NUMA nodes used by the process. The default of 1 keeps
+   the collection on the master thread. The parameter can only be set before the first call of ``Simulate``. It is
+   ignored for a single thread, for off-grid spiking, and for a single process without compressed spikes.
 
 .. code-block:: python
 
-   nest.set(local_num_threads=128, collocation_groups=2)
+   nest.set(local_num_threads=128, tree_barrier=True, single_cycle_barrier=True, collocation_groups=2)
 
 
 References

@@ -131,8 +131,9 @@ def test_keep_source_table():
         nest.Simulate(100.0)
 
 
+@pytest.mark.parametrize("synapse_model, direct", [("static_synapse", False), ("static_synapse_hpc", True)])
 @pytest.mark.parametrize("compressed_spikes", [True, False])
-def test_binary_signal(compressed_spikes):
+def test_binary_signal(compressed_spikes, synapse_model, direct):
     """
     Confirm that state transition signalling between binary neurons works.
 
@@ -152,7 +153,9 @@ def test_binary_signal(compressed_spikes):
     The test can detect wrong sender information only in steps in which several senders make a transition; ten
     senders make such steps frequent. With four receivers, a sender has several connections in one
     Connector::send() call; all of them must see the sender. The test runs with compressed and uncompressed spike
-    delivery, which reach Connector::send() on different paths.
+    delivery, which reach Connector::send() on different paths. With static_synapse_hpc and direct spike delivery,
+    Connector::send() hands the binary receivers, which take no direct input, to Connection::send(); this path
+    needs the sender information as well.
 
     Testing with one binary model suffices since we check the general signalling mechanism, which is the same
     for all binary models.
@@ -160,12 +163,12 @@ def test_binary_signal(compressed_spikes):
 
     model = "ginzburg_neuron"
     nest.ResetKernel()
-    nest.set(use_compressed_spikes=compressed_spikes, rng_seed=1)
+    nest.set(use_compressed_spikes=compressed_spikes, direct_spike_delivery=direct, rng_seed=1)
     w, d, t_sim = 1.0, 1.0, 50.0
 
     senders = nest.Create(model, 10, {"c_1": 0.0, "c_2": 1.0, "c_3": 0.0, "tau_m": 1.0})
     receivers = nest.Create(model, 4, {"c_1": 0.0, "c_2": 0.0, "c_3": 0.0, "tau_m": 1e6})
-    nest.Connect(senders, receivers, syn_spec={"weight": w, "delay": d})
+    nest.Connect(senders, receivers, syn_spec={"synapse_model": synapse_model, "weight": w, "delay": d})
 
     sr = nest.Create("spike_recorder")
     nest.Connect(senders, sr)

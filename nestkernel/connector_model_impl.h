@@ -204,7 +204,7 @@ GenericConnectorModel< ConnectionT >::get_delay_of_new_connection( const Diction
   {
     return dict_delay;
   }
-  return default_connection_.get_delay();
+  return default_connection_.get_delay_ms();
 }
 #endif
 

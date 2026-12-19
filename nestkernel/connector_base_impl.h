@@ -46,11 +46,12 @@ Connector< ConnectionT >::send_direct_( const size_t tid,
   Event& e )
 {
   EventDeliveryManager& edm = kernel().event_delivery_manager;
-  if ( not edm.get_direct_spike_delivery() or cp.get_weight_recorder() != nullptr or typeid( e ) != typeid( SpikeEvent )
-    or static_cast< SpikeEvent& >( e ).get_multiplicity() != 1 )
+  if ( not edm.get_direct_spike_delivery() or cp.get_weight_recorder() != nullptr )
   {
     return 0;
   }
+  // deliver_events() is the only caller: it sends plain SpikeEvents, whose multiplicity send_remote() has unrolled
+  assert( typeid( e ) == typeid( SpikeEvent ) and static_cast< SpikeEvent& >( e ).get_multiplicity() == 1 );
 
   const long* const moduli = edm.get_moduli_data();
   // as SpikeEvent::get_rel_delivery_steps(), without the delay
@@ -69,6 +70,9 @@ Connector< ConnectionT >::send_direct_( const size_t tid,
       const DirectSpikeInputAddr& addr = direct_table_.get( conn, tid );
       if ( addr.is_supported() )
       {
+        // the table entry is get_modulo(), which checks the range of the slot
+        assert( conn.get_delay_steps() > 0
+          and moduli[ rel0 + conn.get_delay_steps() ] == edm.get_modulo( rel0 + conn.get_delay_steps() ) );
         addr.add( moduli[ rel0 + conn.get_delay_steps() ], conn.get_weight() );
       }
       else

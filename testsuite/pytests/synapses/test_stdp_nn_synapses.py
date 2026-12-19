@@ -148,9 +148,10 @@ class TestSTDPNNSynapses:
         )
         # The synapse of interest itself
         nest.Connect(presynaptic_neuron, postsynaptic_neuron, syn_spec=self.synapse_parameters)
-        plastic_synapse_of_interest = nest.GetConnections(synapse_model=self.synapse_parameters["synapse_model"])
 
         nest.Simulate(self.simulation_duration)
+
+        plastic_synapse_of_interest = nest.GetConnections(synapse_model=self.synapse_parameters["synapse_model"])
 
         all_spikes = spike_recorder.events
         times = all_spikes["times"]

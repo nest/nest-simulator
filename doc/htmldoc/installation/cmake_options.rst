@@ -214,6 +214,7 @@ NEST properties
 |                                               | and logging of per-cycle spike counts [default=OFF].           |
 |                                               | Requires ``-Dwith-detailed-timers=ON``.                        |
 |                                               | Can affect the performance.                                    |
+|                                               | See :ref:`cycle_timers`.                                       |
 +-----------------------------------------------+----------------------------------------------------------------+
 | ``-Dwith-mpi-sync-timer=[OFF|ON]``            | Build with mpi synchronization barrier and timer [default=OFF].|
 |                                               | Can affect the performance.                                    |

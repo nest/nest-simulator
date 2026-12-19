@@ -333,7 +333,7 @@ class NestModule(types.ModuleType):
             "Number of copies of the compressed spike data (only used with"
             + " use_compressed_spikes). The threads are divided into this many blocks"
             + " of consecutive thread numbers; every block has its own copy, written by"
-            + " a thread of the block. If the threads of a block are pinned to one NUMA"
+            + " the first thread of the block. If the threads of a block are pinned to one NUMA"
             + " domain, e.g. one socket, the look-ups during spike delivery read local"
             + " memory. A typical value is the number of NUMA domains used by the process."
             + " The copies are made when the connection infrastructure is built at the next"

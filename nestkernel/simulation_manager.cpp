@@ -643,8 +643,9 @@ SimulationManager::check_connection_changes_()
   {
     kernel().connection_manager.set_connections_have_changed();
   }
-  assert( kernel().mpi_manager.equal_cross_ranks(
-    kernel().node_manager.have_nodes_changed() + 2 * kernel().connection_manager.connections_have_changed() ) );
+  assert( kernel().mpi_manager.equal_cross_ranks( kernel().node_manager.have_nodes_changed()
+    + 2 * kernel().connection_manager.connections_have_changed()
+    + 4 * kernel().connection_manager.compressed_spike_data_copies_changed() ) );
 
   // The correction entries of neurons with predominantly axonal delays refer to synapses by their local connection
   // index, which the rebuild of the connection infrastructure after a change renumbers, and their buffers are sized

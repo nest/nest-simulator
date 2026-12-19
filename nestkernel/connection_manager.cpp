@@ -174,6 +174,8 @@ ConnectionManager::finalize( const bool adjust_number_of_threads_or_rng_only )
   std::vector< std::vector< std::vector< size_t > > >().swap( secondary_recv_buffer_pos_ );
   compressed_spike_data_.clear();
   compressed_spike_data_blocks_.clear();
+  compressed_spike_data_block_of_.clear();
+  compressed_spike_data_column_of_.clear();
   num_corrections_.clear();
 
   if ( not adjust_number_of_threads_or_rng_only )
@@ -219,13 +221,16 @@ ConnectionManager::set_status( const Dictionary& d )
     {
       throw BadProperty( "compressed_spike_data_copies >= 1 required." );
     }
-    if ( static_cast< size_t >( copies ) != compressed_spike_data_copies_ )
+    // The copies are made when the connection infrastructure is built. A rebuild is needed only if the number of
+    // copies in use changes; a change of the number of threads rebuilds the infrastructure anyway. The flag is not
+    // connections_have_changed_, see compressed_spike_data_copies_changed().
+    const size_t num_threads = kernel().vp_manager.get_num_threads();
+    if ( std::min( static_cast< size_t >( copies ), num_threads )
+      != std::min( compressed_spike_data_copies_, num_threads ) )
     {
-      compressed_spike_data_copies_ = copies;
-      // the copies are made when the connection infrastructure is built; not connections_have_changed_, see
-      // compressed_spike_data_copies_changed()
       compressed_spike_data_copies_changed_ = true;
     }
+    compressed_spike_data_copies_ = copies;
   }
 
   // Need to update the saved values if we have changed the delay bounds.
@@ -254,7 +259,7 @@ ConnectionManager::get_status( Dictionary& dict )
   dict[ names::keep_source_table ] = keep_source_table_;
   dict[ names::use_compressed_spikes ] = use_compressed_spikes_;
   dict[ names::compressed_spike_data_copies ] = static_cast< long >( compressed_spike_data_copies_ );
-  // the copies the connection infrastructure was built with; 1 stands for the original structure without copies
+  // The copies that the connection infrastructure was built with; 1 stands for the original table without copies.
   dict[ names::compressed_spike_data_copies_in_use ] =
     static_cast< long >( compressed_spike_data_blocks_.empty() ? 1 : compressed_spike_data_blocks_.size() );
 
@@ -1848,13 +1853,21 @@ ConnectionManager::unset_connections_have_changed()
 void
 ConnectionManager::collect_compressed_spike_data( const size_t tid )
 {
-  if ( use_compressed_spikes_ )
-  {
-
 #pragma omp single
+  {
+    // Release the copies of the previous build first: otherwise they would coexist with the new table built below,
+    // and without compressed spikes they would stay unused.
+    compressed_spike_data_blocks_.clear();
+    compressed_spike_data_block_of_.clear();
+    compressed_spike_data_column_of_.clear();
+    if ( use_compressed_spikes_ )
     {
       source_table_.resize_compressible_sources();
-    }  // of omp single; implicit barrier
+    }
+  }  // of omp single; implicit barrier
+
+  if ( use_compressed_spikes_ )
+  {
 
     source_table_.collect_compressible_sources( tid );
     kernel().get_omp_synchronization_construction_stopwatch().start();
@@ -1866,7 +1879,6 @@ ConnectionManager::collect_compressed_spike_data( const size_t tid )
 
       const size_t num_threads = kernel().vp_manager.get_num_threads();
       const size_t blocks = std::min( compressed_spike_data_copies_, num_threads );
-      compressed_spike_data_blocks_.clear();
       if ( blocks > 1 )
       {
         compressed_spike_data_blocks_.resize( blocks );
@@ -1883,18 +1895,21 @@ ConnectionManager::collect_compressed_spike_data( const size_t tid )
       }
     }  // of omp single; implicit barrier
 
+    // All threads take this branch or none: the omp single above set the copies before its implicit barrier.
     if ( not compressed_spike_data_blocks_.empty() )
     {
       // The first thread of every block makes the copy of its block, not the thread of the omp single above: a page is
       // placed in the NUMA domain of the thread that first writes it (first touch), and the containers write their
       // elements when they construct them, so the thread that constructs a copy determines where its memory resides.
-      const size_t num_threads = kernel().vp_manager.get_num_threads();
-      const size_t blocks = compressed_spike_data_blocks_.size();
       const size_t b = compressed_spike_data_block_of_[ tid ];
-      const size_t first = ( b * num_threads + blocks - 1 ) / blocks;
-      const size_t last = ( ( b + 1 ) * num_threads + blocks - 1 ) / blocks;
+      const size_t first = tid - compressed_spike_data_column_of_[ tid ];
       if ( tid == first )
       {
+        size_t last = first + 1;
+        while ( last < compressed_spike_data_block_of_.size() and compressed_spike_data_block_of_[ last ] == b )
+        {
+          ++last;
+        }
         auto& copy = compressed_spike_data_blocks_[ b ];
         copy.resize( compressed_spike_data_.size() );
         for ( size_t syn_id = 0; syn_id < compressed_spike_data_.size(); ++syn_id )
@@ -1902,6 +1917,7 @@ ConnectionManager::collect_compressed_spike_data( const size_t tid )
           copy[ syn_id ].reserve( compressed_spike_data_[ syn_id ].size() );
           for ( const auto& row : compressed_spike_data_[ syn_id ] )
           {
+            assert( row.size() == compressed_spike_data_block_of_.size() );  // one entry per thread
             copy[ syn_id ].emplace_back( row.begin() + first, row.begin() + last );
           }
         }
@@ -1981,7 +1997,7 @@ ConnectionManager::fill_target_buffer( const size_t tid,
       else
       {
         const auto target_thread = source_2_idx->second.get_target_thread();
-        // Read through the accessor: with copies of the compressed spike data the original structure is empty.
+        // Read through the accessor: with copies of the compressed spike data the original table is empty.
         const SpikeData& conn_info =
           get_compressed_spike_data_entry( target_thread, syn_id, source_2_idx->second.get_source_index() );
         assert( target_thread == static_cast< unsigned long >( conn_info.get_tid() ) );

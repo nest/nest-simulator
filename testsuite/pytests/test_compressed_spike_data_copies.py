@@ -97,7 +97,7 @@ def test_copies_in_use_follow_the_parameter():
     nest.Connect(neurons, neurons, {"rule": "fixed_indegree", "indegree": 5})
     nest.compressed_spike_data_copies = 2
     assert nest.compressed_spike_data_copies_in_use == 1
-    for copies, in_use in [(2, 2), (3, 3), (16, 4), (1, 1), (2, 2)]:
+    for copies, in_use in [(2, 2), (3, 3), (16, 4), (8, 4), (1, 1), (2, 2)]:
         nest.compressed_spike_data_copies = copies
         nest.Simulate(10.0)
         assert nest.compressed_spike_data_copies_in_use == in_use

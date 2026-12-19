@@ -112,8 +112,8 @@ By default, this table is a single structure in one place of memory.
 The kernel parameter ``compressed_spike_data_copies`` divides the threads of each process into blocks of consecutive thread numbers.
 Every block gets its own copy of the table, holding only the entries of its threads.
 The first thread of a block writes the copy, so its memory lies in the domain of this thread.
-If the threads are pinned (see :ref:`pinning_threads`) and the threads of a block run in one domain, the blocks read local memory during delivery.
-The copies together hold each entry of the table once, plus some bookkeeping for each copy.
+If the threads are pinned (see :ref:`pinning_threads`) and the threads of a block run in one domain, the threads read local memory during delivery.
+The copies together hold each entry of the table once, plus some bookkeeping for each row of each copy.
 
 A typical value is the number of NUMA domains a process uses.
 The parameter only affects simulations with ``use_compressed_spikes`` (the default), and it does not change the results.

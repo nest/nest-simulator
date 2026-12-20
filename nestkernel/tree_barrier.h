@@ -132,7 +132,8 @@ TreeBarrier::initialize( const size_t fan_in, const std::vector< size_t >& group
   assert( group_bounds.size() >= 2 and group_bounds.front() == 0
     and std::ranges::adjacent_find( group_bounds, std::greater_equal<>() ) == group_bounds.end() );
   num_threads_ = group_bounds.back();
-  fan_in_ = fan_in < 2 ? 2 : fan_in;
+  assert( fan_in >= 2 );  // set_status() rejects smaller values
+  fan_in_ = fan_in;
   num_groups_ = group_bounds.size() - 1;
   group_of_.assign( num_threads_, 0 );
   groups_.assign( num_groups_, Group_() );

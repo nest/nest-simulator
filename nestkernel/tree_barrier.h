@@ -26,6 +26,7 @@
 // C++ includes:
 #include <algorithm>
 #include <atomic>
+#include <cassert>
 #include <cstddef>
 #include <thread>
 #include <vector>
@@ -86,7 +87,8 @@ inline void
 TreeBarrier::initialize( const size_t num_threads, const size_t fan_in )
 {
   num_threads_ = num_threads;
-  fan_in_ = fan_in < 2 ? 2 : fan_in;
+  assert( fan_in >= 2 );  // set_status() rejects smaller values
+  fan_in_ = fan_in;
   level_nodes_.clear();
   level_offset_.clear();
   size_t nodes_in_level = num_threads_;

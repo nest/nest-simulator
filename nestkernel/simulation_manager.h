@@ -33,12 +33,12 @@
 // Includes from libnestutil:
 #include "manager_interface.h"
 #include "stopwatch.h"
-#include "tree_barrier.h"
 
 // Includes from nestkernel:
 #include "cycle_time_log.h"
 #include "nest_time.h"
 #include "nest_types.h"
+#include "tree_barrier.h"
 
 
 namespace nest

@@ -23,7 +23,7 @@
 #include "event_delivery_manager.h"
 
 // C++ includes:
-#include <algorithm>  // count_if, rotate, ranges::find, ranges::upper_bound
+#include <algorithm>  // count_if, rotate, ranges::all_of, ranges::find, ranges::upper_bound
 #include <bit>        // countr_zero
 #include <numeric>    // accumulate
 #include <thread>     // this_thread::yield
@@ -455,7 +455,10 @@ EventDeliveryManager::collocate_group( const size_t g )
     }
   }
   assert( marked.empty() or marked.back() < last );
-  // the invariant the visit relies on: every register without a mark is empty, so skipping it loses no spike
+  // the invariant the visit relies on: every register without a mark is empty, so skipping it loses no spike; the
+  // marks are distinct, so marked registers that are all non-empty and as many as the non-empty ones prove it
+  assert(
+    std::ranges::all_of( marked, [ this ]( const size_t t ) { return not emitted_spikes_register_[ t ]->empty(); } ) );
   assert( std::count_if( emitted_spikes_register_.begin() + first,
             emitted_spikes_register_.begin() + last,
             []( const auto* reg ) { return not reg->empty(); } )

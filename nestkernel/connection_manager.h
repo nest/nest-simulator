@@ -710,6 +710,10 @@ private:
    *
    * Each copy is constructed by the first thread of its block, so that by first-touch placement its memory resides in
    * the NUMA domain of the block (see collect_compressed_spike_data()).
+   *
+   * The copies keep the nested layout of compressed_spike_data_, so that the delivery indexes both in the same way. A
+   * contiguous row per source and a reference to the table of the thread were measured in PD14 and gave no gain
+   * beyond the scatter of the runs.
    */
   std::vector< std::vector< std::vector< std::vector< SpikeData > > > > compressed_spike_data_blocks_;
   std::vector< size_t > compressed_spike_data_block_of_;   //!< block of every thread

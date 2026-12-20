@@ -33,7 +33,9 @@ import pytest
 pytestmark = pytest.mark.skipif_missing_threads
 
 
-def build_and_run(groups, threads=4, two_simulations=True, synapse_model="static_synapse", connect_between=False):
+def build_and_run(
+    groups, threads=4, two_simulations=True, synapse_model="static_synapse", connect_between=False, chunk=None
+):
     nest.ResetKernel()
     nest.local_num_threads = threads
     nest.rng_seed = 321
@@ -59,7 +61,11 @@ def build_and_run(groups, threads=4, two_simulations=True, synapse_model="static
         dict(syn, weight=-80.0, delay=nest.random.uniform(0.5, 3.0)),
     )
     nest.Connect(neurons, rec)
-    nest.Simulate(100.0)
+    if chunk is None:
+        nest.Simulate(100.0)
+    else:
+        for _ in range(round(100.0 / chunk)):
+            nest.Simulate(chunk)
     if connect_between:
         # Connect between two Simulate calls rebuilds the connection infrastructure.
         # The spikes of the last cycle of the first call must still be delivered.
@@ -100,6 +106,28 @@ def test_parameter():
     nest.Simulate(1.0)
     with pytest.raises(nest.NESTErrors.BadProperty):
         nest.collocation_groups = 3
+
+
+def test_parameter_after_short_simulation():
+    """
+    A simulation shorter than one minimum delay leaves the slice origin at 0, but the buffers are already sized.
+    """
+    nest.ResetKernel()
+    nest.collocation_groups = 2
+    n = nest.Create("iaf_psc_exp", 2)
+    nest.Connect(n, n, syn_spec={"delay": 1.0})
+    nest.Simulate(0.5)
+    with pytest.raises(nest.NESTErrors.BadProperty):
+        nest.collocation_groups = 3
+
+
+# Simulate calls of 0.4 ms are shorter than the minimum delay, so many simulation cycles end before a full
+# minimum delay. The groups must collocate only in the cycles in which the master thread gathers the spikes.
+def test_identical_results_short_simulations():
+    ref = build_and_run(1, two_simulations=False, chunk=0.4)
+    grp = build_and_run(2, two_simulations=False, chunk=0.4)
+    assert len(ref[0]) > 100
+    assert np.array_equal(ref[0], grp[0]) and np.array_equal(ref[1], grp[1])
 
 
 # Connect between the two Simulate calls rebuilds the connection infrastructure.

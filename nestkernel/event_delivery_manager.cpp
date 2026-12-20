@@ -163,10 +163,10 @@ EventDeliveryManager::set_status( const Dictionary& dict )
     {
       throw BadProperty( "collocation_groups >= 1 required." );
     }
-    if ( static_cast< size_t >( groups ) != collocation_groups_
-      and kernel().simulation_manager.get_slice_origin().get_steps() > 0 )
+    if ( static_cast< size_t >( groups ) != collocation_groups_ and kernel().simulation_manager.has_been_simulated() )
     {
-      // spikes that are still in the group buffers or in the receive buffers would be lost
+      // configure_spike_data_buffers() sizes the group buffers only before the first simulation, also after a
+      // simulation shorter than one minimum delay; spikes still in the buffers would be lost
       throw BadProperty( "collocation_groups can only be changed before the first call of Simulate." );
     }
     collocation_groups_ = groups;

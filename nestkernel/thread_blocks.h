@@ -45,8 +45,8 @@ constexpr size_t unknown_numa_node = std::numeric_limits< size_t >::max();
  * The threads on one NUMA node form a domain if they have consecutive numbers, as with OMP_PROC_BIND=close. If the
  * number of blocks is a multiple of the number of domains, each domain is divided into equal blocks; if the number of
  * domains is a multiple of the number of blocks, neighboring domains are merged. Otherwise, or if a node is unknown,
- * the threads of a node are not consecutive, or a domain has fewer threads than blocks, the threads are divided into
- * blocks of equal size ( ceil( b * T / num_blocks ) ), as without NUMA information.
+ * the threads of a node are not consecutive, or a domain has fewer threads than blocks per domain, the threads are
+ * divided into blocks of equal size ( ceil( b * T / num_blocks ) ), as without NUMA information.
  *
  * Example: 287 threads on four NUMA nodes with 71, 72, 72, 72 threads (one core left free) and four blocks give the
  * boundaries 0, 71, 143, 215, 287; blocks of equal size would be 0, 72, 144, 216, 287, so that thread 71 would belong

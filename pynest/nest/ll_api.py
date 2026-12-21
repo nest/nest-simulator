@@ -109,7 +109,7 @@ class KernelAttribute:
         elif self._name not in status_root:
             # The kernel reports some attributes only if the build contains the feature (compile switch); then
             # `hasattr()` returns False.
-            raise AttributeError(self._name)
+            raise AttributeError(f"`{self._name}` is not available in this build of NEST.")
         else:
             return status_root[self._name]
 

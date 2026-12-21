@@ -68,8 +68,8 @@ def test_kernel_attributes_missing_in_build():
     Ensure that declared kernel attributes that this build does not report are not available.
 
     The kernel reports some attributes only if the build contains the feature, for example ``cycle_time_log``
-    only with ``-Dwith-cycle-timers=ON``. Such an attribute must raise ``AttributeError``, so that ``hasattr``
-    returns ``False``, and must not be listed in ``__all__``. Regression test for #4012.
+    only with ``-Dwith-detailed-timers=ON -Dwith-cycle-timers=ON``. Such an attribute must raise ``AttributeError``,
+    so that ``hasattr`` returns ``False``, and must not be listed in ``__all__``. Regression test for #4012.
     """
 
     status = nest.GetKernelStatus()

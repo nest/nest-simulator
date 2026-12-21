@@ -27,7 +27,7 @@ The simulation with compressed spikes must give the same spikes as the simulatio
 synapse types in one network, more threads than neurons, and gap junctions; a further test adds connections after a
 simulation, so that the compressed spike data are built twice.
 In builds with assertions, the kernel also compares the compressed spike data with the result of the serial
-algorithm. The file is linked into the MPI test directories for 2 and 4 processes.
+algorithm. The file is linked into the MPI test directories for 2, 3 and 4 processes.
 """
 
 import nest
@@ -106,13 +106,10 @@ def test_more_threads_than_neurons():
 def test_connect_after_simulate(threads):
     """
     Rebuild the compressed spike data after connections are added.
-
-    Compressed and uncompressed spikes are not compared here: after connections are added, they give different spike
-    trains also without the parallel construction. Builds with assertions compare the rebuilt structure with the result
-    of the serial algorithm.
     """
-    senders, times, local_spike_counter = build_and_run(True, threads, connect_after=True)
-    assert len(senders) > 0 and local_spike_counter > 0
+    ref = build_and_run(False, threads, connect_after=True)
+    res = build_and_run(True, threads, connect_after=True)
+    assert_identical(ref, res)
 
 
 def run_gap_junctions(compressed, threads):

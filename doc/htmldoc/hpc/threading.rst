@@ -167,8 +167,8 @@ With one process per socket instead, each process uses one socket, and ``colloca
 Leaving one core to the operating system
 ````````````````````````````````````````
 
-The operating system handles most of its background work, such as interrupts and system services, on the first core of a
-node. A thread of NEST on that core is delayed now and then, and since all threads meet at the end of every simulation cycle,
+On some systems, the operating system handles its background work, such as interrupts and system services, often on the
+first core of a node. A thread of NEST on that core is delayed now and then, and since all threads meet at the end of every simulation cycle,
 the other threads wait for it. Leaving this core free and running one thread fewer can therefore make a simulation faster,
 in particular with many threads per process and short simulation cycles. Whether it does depends on the system, so compare
 the run times with and without.

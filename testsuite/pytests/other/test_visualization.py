@@ -202,3 +202,49 @@ class TestVisualization:
         assert np.all(times_30_to_40_extracted[:, 1] >= 30.0)
         assert np.all(times_30_to_40_extracted[:, 1] < 40.0)
         assert len(source_2_extracted) == 0
+
+    @pytest.mark.skipif(not PLOTTING_POSSIBLE, reason="Plotting impossible because matplotlib or display missing")
+    @pytest.mark.parametrize("resolution", [0.1, 0.5, 1.0])
+    @pytest.mark.parametrize("record_to", ["memory", "ascii"])
+    def test_raster_plot_time_in_steps_rate(self, resolution, record_to):
+        """Test raster_plot histogram rates when recording time in steps."""
+        import nest.raster_plot
+
+        nest.ResetKernel()
+        nest.resolution = resolution
+        nest.overwrite_files = True
+        nest.data_path = self.nest_tmpdir()
+
+        sg = nest.Create("spike_generator", params={"spike_times": [10.0, 50.0, 80.0]})
+        sr_ms = nest.Create("spike_recorder", params={"record_to": record_to, "time_in_steps": False})
+        sr_steps = nest.Create("spike_recorder", params={"record_to": record_to, "time_in_steps": True})
+        nest.Connect(sg, sr_ms)
+        nest.Connect(sg, sr_steps)
+        nest.Simulate(100.0)
+
+        if record_to == "ascii":
+            self.filenames.extend(sr_ms.filenames)
+            self.filenames.extend(sr_steps.filenames)
+
+        binwidth_ms = 20.0
+        binwidth_steps = binwidth_ms / resolution
+
+        nest.raster_plot.from_device(sr_ms, hist=True, hist_binwidth=binwidth_ms)
+        fig_ms = plt.gcf()
+        ax_ms = fig_ms.get_axes()[1]
+        rates_ms = np.array([patch.get_height() for patch in ax_ms.patches])
+        xlabel_ms = ax_ms.get_xlabel()
+        plt.close(fig_ms)
+
+        nest.raster_plot.from_device(sr_steps, hist=True, hist_binwidth=binwidth_steps)
+        fig_steps = plt.gcf()
+        ax_steps = fig_steps.get_axes()[1]
+        rates_steps = np.array([patch.get_height() for patch in ax_steps.patches])
+        xlabel_steps = ax_steps.get_xlabel()
+        plt.close(fig_steps)
+
+        expected = np.array([50.0, 0.0, 50.0, 50.0])
+        assert xlabel_ms == "Time (ms)"
+        assert xlabel_steps == "Steps"
+        assert np.allclose(rates_ms, expected)
+        assert np.allclose(rates_steps, expected)

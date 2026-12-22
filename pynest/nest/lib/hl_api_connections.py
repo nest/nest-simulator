@@ -55,17 +55,14 @@ __all__ = [
 def GetConnections(source=None, target=None, synapse_model=None, synapse_label=None):
     """Return a `SynapseCollection` representing the connection identifiers.
 
-    Any combination of `source`, `target`, `synapse_model` and
-    `synapse_label` parameters is permitted.
+    Any combination of `source`, `target`, `synapse_model` and `synapse_label` parameters is permitted.
 
     Parameters
     ----------
     source : NodeCollection, optional
-        Source node IDs, only connections from these
-        pre-synaptic neurons are returned
+        Source node IDs, only connections from these presynaptic neurons are returned
     target : NodeCollection, optional
-        Target node IDs, only connections to these
-        postsynaptic neurons are returned
+        Target node IDs, only connections to these postsynaptic neurons are returned
     synapse_model : str, optional
         Only connections with this synapse type are returned
     synapse_label : int, optional
@@ -83,8 +80,12 @@ def GetConnections(source=None, target=None, synapse_model=None, synapse_label=N
 
     Notes
     -----
-    Only connections with targets on the MPI process executing
-    the command are returned.
+    - Only connections with targets on the MPI process executing the command are returned.
+    - If `source` or `target` is given, it must be a :py:class:`.NodeCollection` containing either only neurons or
+      only devices. Slices of :py:class:`.NodeCollection` objects that interleave neurons and devices are not supported.
+    - A :py:class:`.SynapseCollection` becomes invalid when :py:func:`.Simulate` or :py:func:`.Run` is called and
+      connections have been created or deleted since the most recent call to :py:func:`.ResetKernel`,
+      :py:func:`.Simulate`, or :py:func:`.Run`.
     """
 
     params = {}
@@ -226,9 +227,19 @@ def Connect(pre, post, conn_spec=None, syn_spec=None, return_synapsecollection=F
             raise ValueError("To specify weights, use 'weight' in syn_spec.")
         if "delays" in processed_syn_spec:
             raise ValueError("To specify delays, use 'delay' in syn_spec.")
+        if "dendritic_delays" in processed_syn_spec:
+            raise ValueError("To specify dendritic delays, use 'dendritic_delay' in syn_spec.")
+        if "axonal_delays" in processed_syn_spec:
+            raise ValueError("To specify axonal delays, use 'axonal_delay' in syn_spec.")
 
         weights = numpy.array(processed_syn_spec["weight"]) if "weight" in processed_syn_spec else None
         delays = numpy.array(processed_syn_spec["delay"]) if "delay" in processed_syn_spec else None
+        dendritic_delays = (
+            numpy.array(processed_syn_spec["dendritic_delay"]) if "dendritic_delay" in processed_syn_spec else None
+        )
+        axonal_delays = (
+            numpy.array(processed_syn_spec["axonal_delay"]) if "axonal_delay" in processed_syn_spec else None
+        )
 
         try:
             synapse_model = processed_syn_spec["synapse_model"]
@@ -241,7 +252,9 @@ def Connect(pre, post, conn_spec=None, syn_spec=None, return_synapsecollection=F
         # Split remaining syn_spec entries to key and value arrays
         reduced_processed_syn_spec = {
             k: processed_syn_spec[k]
-            for k in set(processed_syn_spec.keys()).difference(set(("weight", "delay", "synapse_model")))
+            for k in set(processed_syn_spec.keys()).difference(
+                set(("weight", "delay", "dendritic_delay", "axonal_delay", "synapse_model"))
+            )
         }
 
         # This converts the values to a 2-dim matrix of doubles regardless of what type the
@@ -256,7 +269,9 @@ def Connect(pre, post, conn_spec=None, syn_spec=None, return_synapsecollection=F
             syn_param_values = None
             syn_param_keys = None
 
-        nestkernel.llapi_connect_arrays(pre, post, weights, delays, synapse_model, syn_param_keys, syn_param_values)
+        nestkernel.llapi_connect_arrays(
+            pre, post, weights, delays, dendritic_delays, axonal_delays, synapse_model, syn_param_keys, syn_param_values
+        )
 
         return
 

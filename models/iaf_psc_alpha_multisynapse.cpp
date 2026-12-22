@@ -34,12 +34,13 @@
 #include "numerics.h"
 #include "universal_data_logger_impl.h"
 
+
+namespace nest
+{
 /* ----------------------------------------------------------------
  * Recordables map
  * ---------------------------------------------------------------- */
 
-namespace nest
-{
 void
 register_iaf_psc_alpha_multisynapse( const std::string& name )
 {
@@ -127,7 +128,7 @@ iaf_psc_alpha_multisynapse::Parameters_::get( Dictionary& d ) const
   d[ names::tau_m ] = Tau_;
   d[ names::t_ref ] = refractory_time_;
   d[ names::V_min ] = LowerBound_ + E_L_;
-  d[ names::n_synapses ] = n_receptors_();
+  d[ names::n_synapses ] = static_cast< long >( n_receptors_() );
   d[ names::has_connections ] = has_connections_;
   d[ names::tau_syn ] = tau_syn_;
 }
@@ -452,4 +453,4 @@ iaf_psc_alpha_multisynapse::set_status( const Dictionary& d )
   S_ = stmp;
 }
 
-}  // namespace
+}  // namespace nest

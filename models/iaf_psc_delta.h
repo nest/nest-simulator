@@ -122,7 +122,7 @@ hyperpolarization to biophysically plausible values, set parameter
 
 .. note::
 
-   NEST uses exact integration [1]_, [2]_ to integrate subthreshold membrane
+   NEST uses exact integration :footcite:p:`Rotter1999`, :footcite:p:`Diesmann2001` to integrate subthreshold membrane
    dynamics.
 
    Spikes arriving while the neuron is refractory, are discarded by
@@ -154,14 +154,7 @@ The following parameters can be set in the status dictionary.
 References
 ++++++++++
 
-.. [1] Rotter S,  Diesmann M (1999). Exact simulation of
-       time-invariant linear systems with applications to neuronal
-       modeling. Biologial Cybernetics 81:381-402.
-       DOI: https://doi.org/10.1007/s004220050570
-.. [2] Diesmann M, Gewaltig M-O, Rotter S, & Aertsen A (2001). State
-       space analysis of synchronous spiking in cortical neural
-       networks. Neurocomputing 38-40:565-571.
-       DOI: https://doi.org/10.1016/S0925-2312(01)00409-X
+.. footbibliography::
 
 Sends
 +++++
@@ -220,10 +213,18 @@ public:
   size_t send_test_event( Node&, size_t, synindex, bool ) override;
 
   void handle( SpikeEvent& ) override;
+  bool
+  supports_axonal_delay_corrections() const override
+  {
+    return true;
+  }
+
+  void handle( WeightCorrectionEvent& ) override;
   void handle( CurrentEvent& ) override;
   void handle( DataLoggingRequest& ) override;
 
   size_t handles_test_event( SpikeEvent&, size_t ) override;
+  size_t handles_test_event( WeightCorrectionEvent&, size_t ) override;
   size_t handles_test_event( CurrentEvent&, size_t ) override;
   size_t handles_test_event( DataLoggingRequest&, size_t ) override;
 
@@ -377,7 +378,7 @@ private:
 
 
 inline size_t
-nest::iaf_psc_delta::send_test_event( Node& target, size_t receptor_type, synindex, bool )
+iaf_psc_delta::send_test_event( Node& target, size_t receptor_type, synindex, bool )
 {
   SpikeEvent e;
   e.set_sender( *this );
@@ -386,6 +387,16 @@ nest::iaf_psc_delta::send_test_event( Node& target, size_t receptor_type, synind
 
 inline size_t
 iaf_psc_delta::handles_test_event( SpikeEvent&, size_t receptor_type )
+{
+  if ( receptor_type != 0 )
+  {
+    throw UnknownReceptorType( receptor_type, get_name() );
+  }
+  return 0;
+}
+
+inline size_t
+iaf_psc_delta::handles_test_event( WeightCorrectionEvent&, size_t receptor_type )
 {
   if ( receptor_type != 0 )
   {

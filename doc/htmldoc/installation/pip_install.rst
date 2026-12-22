@@ -20,6 +20,26 @@ For macOS users, OpenMP support requires installing the OpenMP runtime library:
 
 This is necessary for NEST's multithreading capabilities to work correctly on macOS.
 
+.. note::
+
+   If there is no pre-built NEST package available for your version of Python, pip
+   will attempt to build a suitable package for you. To do this, in addition to
+   installing a C++ compiler and the Boost libraries, you will need to set the
+   paths to libomp:
+
+   .. code-block:: bash
+
+      export CFLAGS="$CFLAGS -I/<YOUR-LIBOMP-PATH>/include"
+      export CXXFLAGS="$CXXFLAGS -I/<YOUR-LIBOMP-PATH>/include"
+      export LDFLAGS="$LDFLAGS -Wl,-rpath,/<YOUR-LIBOMP-PATH>/lib -L/<YOUR-HOMEBREW-PATH>/opt/libomp/lib -lomp"
+
+
+   You can get your path to libomp with:
+
+   .. code-block:: bash
+
+      brew --prefix libomp
+
 
 Installation steps
 ------------------
@@ -38,6 +58,18 @@ You can either install the basic package of NEST:
 
    pip install nest-simulator
 
+.. note::
+
+   As with macOS, the same applies to Linux: if there is no pre-built NEST
+   package available for your version of Python, pip will attempt to build
+   a suitable package for you. To do this, a C++ compiler and the Boost
+   libraries are required. In Ubuntu/Debian, install them using:
+
+   .. code-block:: bash
+
+      apt install libboost-dev
+
+
 Or install NEST with one of the following options:
 
 .. code-block:: bash
@@ -45,18 +77,17 @@ Or install NEST with one of the following options:
    # Install with Sonata format support (HDF5-based network files)
    pip install nest-simulator[sonata]
 
-   # Install with server capabilities (REST API)
-   pip install nest-simulator[server]
-
    # Install with example dependencies
    pip install nest-simulator[examples]
 
    # Install all options
    pip install nest-simulator[full]
 
+   # NEST Server (REST API) is a separate package
+   pip install nest-server
+
    # Combine multiple options
-   pip install nest-simulator[sonata,server]
-   pip install nest-simulator[examples,server]
+   pip install nest-simulator[sonata,examples]
 
 Install latest development version
 ----------------------------------
@@ -88,14 +119,14 @@ You can also install with extra packages using the ``#egg=`` syntax:
    pip install "git+https://github.com/nest/nest-simulator.git#egg=nest-simulator[full]"
 
    # Install with specific extras
-   pip install "git+https://github.com/nest/nest-simulator.git#egg=nest-simulator[sonata,server]"
+   pip install "git+https://github.com/nest/nest-simulator.git#egg=nest-simulator[sonata,examples]"
 
 .. note::
 
    Installing from GitHub installs the latest development version which may be less stable than the released versions on PyPI.
 
 Install from a local repository
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 To install from a local copy of the NEST repository:
 
@@ -110,7 +141,7 @@ To install from a local copy of the NEST repository:
 
    # Install with extras (see pyproject.toml to view what's installed)
    pip install -e ".[full]"
-   pip install -e ".[sonata,server]"
+   pip install -e ".[sonata,examples]"
 
 
 .. note::
@@ -150,7 +181,6 @@ Package contents
 **Optional Features:**
 
 - **Sonata support**: HDF5-based network format (macOS, Alpine Linux, Debian/Ubuntu)
-- **Server mode**: REST API for remote access
 - **Examples**: Additional tools needed by some examples (including `ipython`, `imageio`, `seaborn`, `networkX`, `cycler`)
 
 

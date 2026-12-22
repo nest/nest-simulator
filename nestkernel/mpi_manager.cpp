@@ -34,6 +34,8 @@
 #include "nest_types.h"
 
 
+namespace nest
+{
 #ifdef HAVE_MPI
 
 template <>
@@ -49,14 +51,14 @@ MPI_Datatype MPI_Type< unsigned long >::type = MPI_UNSIGNED_LONG;
 
 #endif /* #ifdef HAVE_MPI */
 
-nest::MPIManager::MPIManager()
+MPIManager::MPIManager()
   : num_processes_( 1 )
   , rank_( 0 )
   , send_buffer_size_( 0 )
   , recv_buffer_size_( 0 )
   , use_mpi_( false )
-  , buffer_size_target_data_( 1 )
-  , buffer_size_spike_data_( 1 )
+  , buffer_size_target_data_( 2 * num_processes_ )
+  , buffer_size_spike_data_( 2 * num_processes_ )
   , max_buffer_size_target_data_( 16777216 )
   , adaptive_target_buffers_( true )
   , growth_factor_buffer_spike_data_( 1.5 )
@@ -76,7 +78,7 @@ nest::MPIManager::MPIManager()
 #ifndef HAVE_MPI
 
 void
-nest::MPIManager::init_mpi( int*, char*** )
+MPIManager::init_mpi( int*, char*** )
 {
   // if ! HAVE_MPI, initialize process entries for 1 rank
   // use 2 processes entries (need at least two
@@ -94,7 +96,7 @@ nest::MPIManager::init_mpi( int*, char*** )
 #else /* HAVE_MPI */
 
 void
-nest::MPIManager::set_communicator( MPI_Comm global_comm )
+MPIManager::set_communicator( MPI_Comm global_comm )
 {
   comm = global_comm;
   MPI_Comm_size( comm, &num_processes_ );
@@ -109,7 +111,7 @@ nest::MPIManager::set_communicator( MPI_Comm global_comm )
 }
 
 void
-nest::MPIManager::init_mpi( int* argc, char** argv[] )
+MPIManager::init_mpi( int* argc, char** argv[] )
 {
   int init;
   MPI_Initialized( &init );
@@ -176,7 +178,7 @@ nest::MPIManager::init_mpi( int* argc, char** argv[] )
 #endif /* #ifdef HAVE_MPI */
 
 void
-nest::MPIManager::initialize( const bool adjust_number_of_threads_or_rng_only )
+MPIManager::initialize( const bool adjust_number_of_threads_or_rng_only )
 {
   if ( adjust_number_of_threads_or_rng_only )
   {
@@ -214,19 +216,39 @@ nest::MPIManager::initialize( const bool adjust_number_of_threads_or_rng_only )
 }
 
 void
-nest::MPIManager::finalize( const bool )
+MPIManager::finalize( const bool )
 {
 }
 
 void
-nest::MPIManager::set_status( const Dictionary& dict )
+MPIManager::set_status( const Dictionary& dict )
 {
   dict.update_value( names::adaptive_target_buffers, adaptive_target_buffers_ );
 
+  long mbstd = 0;
+  if ( dict.update_value( names::max_buffer_size_target_data, mbstd ) )
+  {
+    if ( mbstd < 2 * num_processes_ )
+    {
+      throw BadProperty( "max_buffer_size_target_data ≥ 2 * nest.num_processes required." );
+    }
+    max_buffer_size_target_data_ = mbstd;
+
+    // enforce maximum
+    if ( buffer_size_target_data_ > max_buffer_size_target_data_ )
+    {
+      set_buffer_size_target_data( max_buffer_size_target_data_ );
+    }
+  }
+
   long new_buffer_size_target_data = buffer_size_target_data_;
   dict.update_value( names::buffer_size_target_data, new_buffer_size_target_data );
-  if ( new_buffer_size_target_data != static_cast< long >( buffer_size_target_data_ )
-    and new_buffer_size_target_data < static_cast< long >( max_buffer_size_target_data_ ) )
+  if ( new_buffer_size_target_data < 2 * num_processes_
+    or new_buffer_size_target_data > static_cast< long >( max_buffer_size_target_data_ ) )
+  {
+    throw BadProperty( "2 * nest.num_processes ≤ buffer_size_target_data ≤ max_buffer_size_target_data required." );
+  }
+  if ( new_buffer_size_target_data != static_cast< long >( buffer_size_target_data_ ) )
   {
     set_buffer_size_target_data( new_buffer_size_target_data );
   }
@@ -239,22 +261,34 @@ nest::MPIManager::set_status( const Dictionary& dict )
   }
 
   dict.update_value( names::growth_factor_buffer_spike_data, growth_factor_buffer_spike_data_ );
-  dict.update_value( names::growth_factor_buffer_target_data, growth_factor_buffer_target_data_ );
-  dict.update_value( names::max_buffer_size_target_data, max_buffer_size_target_data_ );
+  double new_growth_factor_buffer_target_data = 0;
+  if ( dict.update_value( names::growth_factor_buffer_target_data, new_growth_factor_buffer_target_data ) )
+  {
+    // A factor below 1 would shrink the buffer in each round, below 2 * nest.num_processes.
+    // Written as not( x ≥ 1 ) to reject NaN as well.
+    if ( not( new_growth_factor_buffer_target_data >= 1 ) )
+    {
+      throw BadProperty( "growth_factor_buffer_target_data ≥ 1 required." );
+    }
+    growth_factor_buffer_target_data_ = new_growth_factor_buffer_target_data;
+  }
+
   dict.update_value( names::shrink_factor_buffer_spike_data, shrink_factor_buffer_spike_data_ );
 }
 
 void
-nest::MPIManager::get_status( Dictionary& dict )
+MPIManager::get_status( Dictionary& dict )
 {
   dict[ names::num_processes ] = num_processes_;
   dict[ names::mpi_rank ] = rank_;
   dict[ names::adaptive_target_buffers ] = adaptive_target_buffers_;
-  dict[ names::buffer_size_target_data ] = buffer_size_target_data_;
-  dict[ names::buffer_size_spike_data ] = buffer_size_spike_data_;
-  dict[ names::send_buffer_size_secondary_events ] = get_send_buffer_size_secondary_events_in_int();
-  dict[ names::recv_buffer_size_secondary_events ] = get_recv_buffer_size_secondary_events_in_int();
-  dict[ names::max_buffer_size_target_data ] = max_buffer_size_target_data_;
+  dict[ names::buffer_size_target_data ] = static_cast< long >( buffer_size_target_data_ );
+  dict[ names::buffer_size_spike_data ] = static_cast< long >( buffer_size_spike_data_ );
+  dict[ names::send_buffer_size_secondary_events ] =
+    static_cast< long >( get_send_buffer_size_secondary_events_in_int() );
+  dict[ names::recv_buffer_size_secondary_events ] =
+    static_cast< long >( get_recv_buffer_size_secondary_events_in_int() );
+  dict[ names::max_buffer_size_target_data ] = static_cast< long >( max_buffer_size_target_data_ );
   dict[ names::growth_factor_buffer_spike_data ] = growth_factor_buffer_spike_data_;
   dict[ names::growth_factor_buffer_target_data ] = growth_factor_buffer_target_data_;
 }
@@ -262,7 +296,7 @@ nest::MPIManager::get_status( Dictionary& dict )
 #ifdef HAVE_MPI
 
 void
-nest::MPIManager::mpi_finalize( int exitcode )
+MPIManager::mpi_finalize( int exitcode )
 {
   MPI_Type_free( &MPI_OFFGRID_SPIKE );
 
@@ -289,7 +323,7 @@ nest::MPIManager::mpi_finalize( int exitcode )
 #else /* #ifdef HAVE_MPI */
 
 void
-nest::MPIManager::mpi_finalize( int )
+MPIManager::mpi_finalize( int )
 {
 }
 
@@ -298,14 +332,14 @@ nest::MPIManager::mpi_finalize( int )
 #ifdef HAVE_MPI
 
 void
-nest::MPIManager::mpi_abort( int exitcode )
+MPIManager::mpi_abort( int exitcode )
 {
   MPI_Abort( comm, exitcode );
 }
 
 
 std::string
-nest::MPIManager::get_processor_name()
+MPIManager::get_processor_name()
 {
   char name[ 1024 ];
   int len;
@@ -315,7 +349,7 @@ nest::MPIManager::get_processor_name()
 }
 
 void
-nest::MPIManager::communicate( std::vector< size_t >& local_nodes, std::vector< size_t >& global_nodes )
+MPIManager::communicate( std::vector< size_t >& local_nodes, std::vector< size_t >& global_nodes )
 {
   const size_t num_procs = get_num_processes();
 
@@ -356,7 +390,7 @@ nest::MPIManager::communicate( std::vector< size_t >& local_nodes, std::vector< 
 }
 
 void
-nest::MPIManager::communicate( std::vector< unsigned int >& send_buffer,
+MPIManager::communicate( std::vector< unsigned int >& send_buffer,
   std::vector< unsigned int >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -378,7 +412,7 @@ nest::MPIManager::communicate( std::vector< unsigned int >& send_buffer,
 }
 
 void
-nest::MPIManager::communicate_Allgather( std::vector< unsigned int >& send_buffer,
+MPIManager::communicate_Allgather( std::vector< unsigned int >& send_buffer,
   std::vector< unsigned int >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -443,7 +477,7 @@ nest::MPIManager::communicate_Allgather( std::vector< unsigned int >& send_buffe
 
 template < typename T >
 void
-nest::MPIManager::communicate_Allgather( std::vector< T >& send_buffer,
+MPIManager::communicate_Allgather( std::vector< T >& send_buffer,
   std::vector< T >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -512,7 +546,7 @@ nest::MPIManager::communicate_Allgather( std::vector< T >& send_buffer,
 }
 
 void
-nest::MPIManager::communicate( std::vector< OffGridSpike >& send_buffer,
+MPIManager::communicate( std::vector< OffGridSpike >& send_buffer,
   std::vector< OffGridSpike >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -534,7 +568,7 @@ nest::MPIManager::communicate( std::vector< OffGridSpike >& send_buffer,
 }
 
 void
-nest::MPIManager::communicate_Allgather( std::vector< OffGridSpike >& send_buffer,
+MPIManager::communicate_Allgather( std::vector< OffGridSpike >& send_buffer,
   std::vector< OffGridSpike >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -602,7 +636,7 @@ nest::MPIManager::communicate_Allgather( std::vector< OffGridSpike >& send_buffe
 }
 
 void
-nest::MPIManager::communicate( std::vector< double >& send_buffer,
+MPIManager::communicate( std::vector< double >& send_buffer,
   std::vector< double >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -632,7 +666,7 @@ nest::MPIManager::communicate( std::vector< double >& send_buffer,
 }
 
 void
-nest::MPIManager::communicate( std::vector< unsigned long >& send_buffer,
+MPIManager::communicate( std::vector< unsigned long >& send_buffer,
   std::vector< unsigned long >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -662,7 +696,7 @@ nest::MPIManager::communicate( std::vector< unsigned long >& send_buffer,
 }
 
 void
-nest::MPIManager::communicate( std::vector< int >& send_buffer,
+MPIManager::communicate( std::vector< int >& send_buffer,
   std::vector< int >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -692,7 +726,7 @@ nest::MPIManager::communicate( std::vector< int >& send_buffer,
 }
 
 void
-nest::MPIManager::communicate( double send_val, std::vector< double >& recv_buffer )
+MPIManager::communicate( double send_val, std::vector< double >& recv_buffer )
 {
   recv_buffer.resize( get_num_processes() );
   MPI_Allgather( &send_val, 1, MPI_DOUBLE, &recv_buffer[ 0 ], 1, MPI_DOUBLE, comm );
@@ -703,19 +737,19 @@ nest::MPIManager::communicate( double send_val, std::vector< double >& recv_buff
  * communicate function for sending set-up information
  */
 void
-nest::MPIManager::communicate( std::vector< int >& buffer )
+MPIManager::communicate( std::vector< int >& buffer )
 {
   communicate_Allgather( buffer );
 }
 
 void
-nest::MPIManager::communicate( std::vector< long >& buffer )
+MPIManager::communicate( std::vector< long >& buffer )
 {
   communicate_Allgather( buffer );
 }
 
 void
-nest::MPIManager::communicate_Allgather( std::vector< int >& buffer )
+MPIManager::communicate_Allgather( std::vector< int >& buffer )
 {
   // avoid aliasing, see http://www.mpi-forum.org/docs/mpi-11-html/node10.html
   int my_val = buffer[ get_rank() ];
@@ -723,32 +757,32 @@ nest::MPIManager::communicate_Allgather( std::vector< int >& buffer )
 }
 
 void
-nest::MPIManager::communicate_Allreduce_sum_in_place( double buffer )
+MPIManager::communicate_Allreduce_sum_in_place( double buffer )
 {
   MPI_Allreduce( MPI_IN_PLACE, &buffer, 1, MPI_Type< double >::type, MPI_SUM, comm );
 }
 
 void
-nest::MPIManager::communicate_Allreduce_sum_in_place( std::vector< double >& buffer )
+MPIManager::communicate_Allreduce_sum_in_place( std::vector< double >& buffer )
 {
   MPI_Allreduce( MPI_IN_PLACE, &buffer[ 0 ], buffer.size(), MPI_Type< double >::type, MPI_SUM, comm );
 }
 
 void
-nest::MPIManager::communicate_Allreduce_sum_in_place( std::vector< int >& buffer )
+MPIManager::communicate_Allreduce_sum_in_place( std::vector< int >& buffer )
 {
   MPI_Allreduce( MPI_IN_PLACE, &buffer[ 0 ], buffer.size(), MPI_Type< int >::type, MPI_SUM, comm );
 }
 
 void
-nest::MPIManager::communicate_Allreduce_sum( std::vector< double >& send_buffer, std::vector< double >& recv_buffer )
+MPIManager::communicate_Allreduce_sum( std::vector< double >& send_buffer, std::vector< double >& recv_buffer )
 {
   assert( recv_buffer.size() == send_buffer.size() );
   MPI_Allreduce( &send_buffer[ 0 ], &recv_buffer[ 0 ], send_buffer.size(), MPI_Type< double >::type, MPI_SUM, comm );
 }
 
 bool
-nest::MPIManager::equal_cross_ranks( const double value )
+MPIManager::equal_cross_ranks( const double value )
 {
   // Flipping the sign of one argument to check both min and max values.
   double values[ 2 ];
@@ -759,7 +793,7 @@ nest::MPIManager::equal_cross_ranks( const double value )
 }
 
 void
-nest::MPIManager::communicate_Allgather( std::vector< long >& buffer )
+MPIManager::communicate_Allgather( std::vector< long >& buffer )
 {
   // avoid aliasing, see http://www.mpi-forum.org/docs/mpi-11-html/node10.html
   long my_val = buffer[ get_rank() ];
@@ -767,13 +801,13 @@ nest::MPIManager::communicate_Allgather( std::vector< long >& buffer )
 }
 
 void
-nest::MPIManager::communicate_Alltoall_( void* send_buffer, void* recv_buffer, const unsigned int send_recv_count )
+MPIManager::communicate_Alltoall_( void* send_buffer, void* recv_buffer, const unsigned int send_recv_count )
 {
   MPI_Alltoall( send_buffer, send_recv_count, MPI_UNSIGNED, recv_buffer, send_recv_count, MPI_UNSIGNED, comm );
 }
 
 void
-nest::MPIManager::communicate_Alltoallv_( void* send_buffer,
+MPIManager::communicate_Alltoallv_( void* send_buffer,
   const int* send_counts,
   const int* send_displacements,
   void* recv_buffer,
@@ -792,7 +826,7 @@ nest::MPIManager::communicate_Alltoallv_( void* send_buffer,
 }
 
 void
-nest::MPIManager::communicate_recv_counts_secondary_events()
+MPIManager::communicate_recv_counts_secondary_events()
 {
 
   communicate_Alltoall(
@@ -804,7 +838,7 @@ nest::MPIManager::communicate_recv_counts_secondary_events()
 }
 
 void
-nest::MPIManager::synchronize()
+MPIManager::synchronize()
 {
   MPI_Barrier( comm );
 }
@@ -813,7 +847,7 @@ nest::MPIManager::synchronize()
 // any_true: takes a single bool, exchanges with all other processes,
 // and returns "true" if one or more processes provide "true"
 bool
-nest::MPIManager::any_true( const bool my_bool )
+MPIManager::any_true( const bool my_bool )
 {
   if ( get_num_processes() == 1 )
   {
@@ -828,7 +862,7 @@ nest::MPIManager::any_true( const bool my_bool )
 
 // average communication time for a packet size of num_bytes using Allgather
 double
-nest::MPIManager::time_communicate( int num_bytes, int samples )
+MPIManager::time_communicate( int num_bytes, int samples )
 {
   if ( get_num_processes() == 1 )
   {
@@ -856,7 +890,7 @@ nest::MPIManager::time_communicate( int num_bytes, int samples )
 
 // average communication time for a packet size of num_bytes using Allgatherv
 double
-nest::MPIManager::time_communicatev( int num_bytes, int samples )
+MPIManager::time_communicatev( int num_bytes, int samples )
 {
   if ( get_num_processes() == 1 )
   {
@@ -892,7 +926,7 @@ nest::MPIManager::time_communicatev( int num_bytes, int samples )
 
 // average communication time for a packet size of num_bytes
 double
-nest::MPIManager::time_communicate_offgrid( int num_bytes, int samples )
+MPIManager::time_communicate_offgrid( int num_bytes, int samples )
 {
   if ( get_num_processes() == 1 )
   {
@@ -925,7 +959,7 @@ nest::MPIManager::time_communicate_offgrid( int num_bytes, int samples )
 
 // average communication time for a packet size of num_bytes using Alltoall
 double
-nest::MPIManager::time_communicate_alltoall( int num_bytes, int samples )
+MPIManager::time_communicate_alltoall( int num_bytes, int samples )
 {
   if ( get_num_processes() == 1 )
   {
@@ -954,7 +988,7 @@ nest::MPIManager::time_communicate_alltoall( int num_bytes, int samples )
 
 // average communication time for a packet size of num_bytes using Alltoallv
 double
-nest::MPIManager::time_communicate_alltoallv( int num_bytes, int samples )
+MPIManager::time_communicate_alltoallv( int num_bytes, int samples )
 {
   if ( get_num_processes() == 1 )
   {
@@ -1000,7 +1034,7 @@ nest::MPIManager::time_communicate_alltoallv( int num_bytes, int samples )
 
 // communicate (on-grid) if compiled without MPI
 void
-nest::MPIManager::communicate( std::vector< unsigned int >& send_buffer,
+MPIManager::communicate( std::vector< unsigned int >& send_buffer,
   std::vector< unsigned int >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -1016,7 +1050,7 @@ nest::MPIManager::communicate( std::vector< unsigned int >& send_buffer,
 
 // communicate (off-grid) if compiled without MPI
 void
-nest::MPIManager::communicate( std::vector< OffGridSpike >& send_buffer,
+MPIManager::communicate( std::vector< OffGridSpike >& send_buffer,
   std::vector< OffGridSpike >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -1031,7 +1065,7 @@ nest::MPIManager::communicate( std::vector< OffGridSpike >& send_buffer,
 }
 
 void
-nest::MPIManager::communicate( std::vector< double >& send_buffer,
+MPIManager::communicate( std::vector< double >& send_buffer,
   std::vector< double >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -1041,7 +1075,7 @@ nest::MPIManager::communicate( std::vector< double >& send_buffer,
 }
 
 void
-nest::MPIManager::communicate( std::vector< unsigned long >& send_buffer,
+MPIManager::communicate( std::vector< unsigned long >& send_buffer,
   std::vector< unsigned long >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -1051,7 +1085,7 @@ nest::MPIManager::communicate( std::vector< unsigned long >& send_buffer,
 }
 
 void
-nest::MPIManager::communicate( std::vector< int >& send_buffer,
+MPIManager::communicate( std::vector< int >& send_buffer,
   std::vector< int >& recv_buffer,
   std::vector< int >& displacements )
 {
@@ -1061,46 +1095,46 @@ nest::MPIManager::communicate( std::vector< int >& send_buffer,
 }
 
 void
-nest::MPIManager::communicate( double send_val, std::vector< double >& recv_buffer )
+MPIManager::communicate( double send_val, std::vector< double >& recv_buffer )
 {
   recv_buffer.resize( 1 );
   recv_buffer[ 0 ] = send_val;
 }
 
 void
-nest::MPIManager::communicate( std::vector< size_t >&, std::vector< size_t >& )
+MPIManager::communicate( std::vector< size_t >&, std::vector< size_t >& )
 {
 }
 
 void
-nest::MPIManager::communicate_Allreduce_sum_in_place( double )
+MPIManager::communicate_Allreduce_sum_in_place( double )
 {
 }
 
 void
-nest::MPIManager::communicate_Allreduce_sum_in_place( std::vector< double >& )
+MPIManager::communicate_Allreduce_sum_in_place( std::vector< double >& )
 {
 }
 
 void
-nest::MPIManager::communicate_Allreduce_sum_in_place( std::vector< int >& )
+MPIManager::communicate_Allreduce_sum_in_place( std::vector< int >& )
 {
 }
 
 void
-nest::MPIManager::communicate_Allreduce_sum( std::vector< double >& send_buffer, std::vector< double >& recv_buffer )
+MPIManager::communicate_Allreduce_sum( std::vector< double >& send_buffer, std::vector< double >& recv_buffer )
 {
   recv_buffer.swap( send_buffer );
 }
 
 bool
-nest::MPIManager::equal_cross_ranks( const double )
+MPIManager::equal_cross_ranks( const double )
 {
   return true;
 }
 
 void
-nest::MPIManager::communicate_recv_counts_secondary_events()
+MPIManager::communicate_recv_counts_secondary_events()
 {
   // since we only have one process, the send count is equal to the recv count
   send_counts_secondary_events_in_int_per_rank_ = recv_counts_secondary_events_in_int_per_rank_;
@@ -1111,3 +1145,5 @@ nest::MPIManager::communicate_recv_counts_secondary_events()
 }
 
 #endif /* #ifdef HAVE_MPI  */
+
+}  // namespace nest

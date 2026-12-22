@@ -37,7 +37,7 @@
 namespace nest
 {
 
-/* BeginUserDocs: synapse, spike-timing-dependent plasticity
+/* BeginUserDocs: synapse, chemical, functional, stdp, 3-factor, Urbanczik
 
 Short description
 +++++++++++++++++
@@ -48,7 +48,7 @@ Description
 +++++++++++
 
 ``urbanczik_synapse`` is a connector to create Urbanczik synapses as defined in
-[1]_ that can connect suitable :ref:`multicompartment models
+:footcite:p:`Urbanczik2014` that can connect suitable :ref:`multicompartment models
 <multicompartment-models>`. In contrast to most STDP models, the synaptic weight
 depends on the postsynaptic dendritic potential, in addition to the pre- and
 postsynaptic spike timing.
@@ -86,9 +86,7 @@ SpikeEvent
 References
 ++++++++++
 
-.. [1] Urbanczik R. and Senn W (2014). Learning by the dendritic
-       prediction of somatic spiking. Neuron, 81:521 - 528.
-       https://doi.org/10.1016/j.neuron.2013.11.030
+.. footbibliography::
 
 See also
 ++++++++
@@ -108,12 +106,12 @@ EndUserDocs */
 void register_urbanczik_synapse( const std::string& name );
 
 template < typename targetidentifierT >
-class urbanczik_synapse : public Connection< targetidentifierT >
+class urbanczik_synapse : public Connection< targetidentifierT, TotalDelay >
 {
 
 public:
   typedef CommonSynapseProperties CommonPropertiesType;
-  typedef Connection< targetidentifierT > ConnectionBase;
+  typedef Connection< targetidentifierT, TotalDelay > ConnectionBase;
 
   static constexpr ConnectionModelProperties properties = ConnectionModelProperties::HAS_DELAY
     | ConnectionModelProperties::IS_PRIMARY | ConnectionModelProperties::REQUIRES_URBANCZIK_ARCHIVING
@@ -138,7 +136,7 @@ public:
   // ConnectionBase. This avoids explicit name prefixes in all places these
   // functions are used. Since ConnectionBase depends on the template parameter,
   // they are not automatically found in the base class.
-  using ConnectionBase::get_delay;
+  using ConnectionBase::get_delay_ms;
   using ConnectionBase::get_delay_steps;
   using ConnectionBase::get_rport;
   using ConnectionBase::get_target;
@@ -175,13 +173,13 @@ public:
   };
 
   void
-  check_connection( Node& s, Node& t, size_t receptor_type, const CommonPropertiesType& )
+  check_connection( Node& s, Node& t, const size_t receptor_type, const synindex syn_id, const CommonPropertiesType& )
   {
     ConnTestDummyNode dummy_target;
 
-    ConnectionBase::check_connection_( dummy_target, s, t, receptor_type );
+    ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
 
-    t.register_stdp_connection( t_lastspike_ - get_delay(), get_delay() );
+    t.register_stdp_connection( t_lastspike_ - get_delay_ms(), get_delay_ms(), 0 );
   }
 
   void
@@ -222,7 +220,7 @@ urbanczik_synapse< targetidentifierT >::send( Event& e, size_t t, const CommonSy
   double t_spike = e.get_stamp().get_ms();
   // use accessor functions (inherited from Connection< >) to obtain delay and target
   Node* target = get_target( t );
-  double dendritic_delay = get_delay();
+  double dendritic_delay = get_delay_ms();
 
   // get spike history in relevant range (t1, t2] from postsynaptic neuron
   std::deque< histentry_extended >::iterator start;
@@ -309,7 +307,7 @@ urbanczik_synapse< targetidentifierT >::get_status( Dictionary& d ) const
   d[ names::eta ] = eta_;
   d[ names::Wmin ] = Wmin_;
   d[ names::Wmax ] = Wmax_;
-  d[ names::size_of ] = sizeof( *this );
+  d[ names::size_of ] = static_cast< long >( sizeof( *this ) );
 }
 
 template < typename targetidentifierT >

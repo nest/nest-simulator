@@ -29,7 +29,7 @@
 namespace nest
 {
 
-/* BeginUserDocs: synapse, rate, instantaneous
+/* BeginUserDocs: synapse, abstract, rate
 
 Short description
 +++++++++++++++++
@@ -46,7 +46,7 @@ The value of the parameter delay is ignored for connections of
 this type. To create rate connections with delay please use
 the synapse type ``rate_connection_delayed``.
 
-See also [1]_.
+See also :footcite:p:`Hahne2017`.
 
 Transmits
 +++++++++
@@ -56,10 +56,7 @@ InstantaneousRateConnectionEvent
 References
 ++++++++++
 
-.. [1] Hahne J, Dahmen D, Schuecker J, Frommer A, Bolten M, Helias M,
-       Diesmann M (2017). Integration of continuous-time dynamics in a
-       spiking neural network simulator. Frontiers in Neuroinformatics, 11:34.
-       DOI: https://doi.org/10.3389/fninf.2017.00034
+.. footbibliography::
 
 See also
 ++++++++
@@ -80,13 +77,13 @@ EndUserDocs */
 void register_rate_connection_instantaneous( const std::string& name );
 
 template < typename targetidentifierT >
-class rate_connection_instantaneous : public Connection< targetidentifierT >
+class rate_connection_instantaneous : public Connection< targetidentifierT, TotalDelay >
 {
 
 public:
   // this line determines which common properties to use
   typedef CommonSynapseProperties CommonPropertiesType;
-  typedef Connection< targetidentifierT > ConnectionBase;
+  typedef Connection< targetidentifierT, TotalDelay > ConnectionBase;
 
   static constexpr ConnectionModelProperties properties = ConnectionModelProperties::SUPPORTS_WFR;
 
@@ -113,14 +110,14 @@ public:
   using ConnectionBase::get_target;
 
   void
-  check_connection( Node& s, Node& t, size_t receptor_type, const CommonPropertiesType& )
+  check_connection( Node& s, Node& t, const size_t receptor_type, const synindex, const CommonPropertiesType& )
   {
     InstantaneousRateConnectionEvent ge;
 
     s.sends_secondary_event( ge );
     ge.set_sender( s );
-    Connection< targetidentifierT >::target_.set_rport( t.handles_test_event( ge, receptor_type ) );
-    Connection< targetidentifierT >::target_.set_target( &t );
+    Connection< targetidentifierT, TotalDelay >::target_.set_rport( t.handles_test_event( ge, receptor_type ) );
+    Connection< targetidentifierT, TotalDelay >::target_.set_target( &t );
   }
 
   /**
@@ -149,7 +146,13 @@ public:
   }
 
   void
-  set_delay( double )
+  set_delay_ms( double )
+  {
+    throw BadProperty( "rate_connection_instantaneous has no delay. Please use rate_connection_delayed." );
+  }
+
+  void
+  set_delay_steps( long )
   {
     throw BadProperty( "rate_connection_instantaneous has no delay. Please use rate_connection_delayed." );
   }
@@ -167,7 +170,7 @@ rate_connection_instantaneous< targetidentifierT >::get_status( Dictionary& d ) 
 {
   ConnectionBase::get_status( d );
   d[ names::weight ] = weight_;
-  d[ names::size_of ] = sizeof( *this );
+  d[ names::size_of ] = static_cast< long >( sizeof( *this ) );
 }
 
 template < typename targetidentifierT >

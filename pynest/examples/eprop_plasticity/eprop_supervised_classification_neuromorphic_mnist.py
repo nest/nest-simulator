@@ -29,9 +29,9 @@ Description
 ~~~~~~~~~~~
 
 This script demonstrates supervised learning of a classification task with the eligibility propagation (e-prop)
-plasticity mechanism by Bellec et al. [1]_ with additional biological features described in [3]_.
+plasticity mechanism by Bellec et al. :footcite:p:`Bellec2020` with additional biological features described in :footcite:p:`KorcsakGorzo2026`.
 
-The primary objective of this task is to classify the N-MNIST dataset [2]_, an adaptation of the traditional
+The primary objective of this task is to classify the N-MNIST dataset :footcite:p:`Orchard2015`, an adaptation of the traditional
 MNIST dataset of handwritten digits specifically designed for neuromorphic computing. The N-MNIST dataset
 captures changes in pixel intensity through a dynamic vision sensor, converting static images into sequences of
 binary events, which we interpret as spike trains. This conversion closely emulates biological neural
@@ -52,22 +52,12 @@ which it receives from a rate generator representing the respective digit class.
 network classifiers that may employ softmax functions and cross-entropy loss for classification, this network
 model utilizes a mean-squared error loss to evaluate the training error and perform digit classification.
 
-Details on the event-based NEST implementation of e-prop can be found in [3]_.
+Details on the event-based NEST implementation of e-prop can be found in :footcite:p:`KorcsakGorzo2026`.
 
 References
 ~~~~~~~~~~
 
-.. [1] Bellec G, Scherr F, Subramoney F, Hajek E, Salaj D, Legenstein R, Maass W (2020). A solution to the
-       learning dilemma for recurrent networks of spiking neurons. Nature Communications, 11:3625.
-       https://doi.org/10.1038/s41467-020-17236-y
-
-.. [2] Orchard, G., Jayawant, A., Cohen, G. K., & Thakor, N. (2015). Converting static image datasets to
-       spiking neuromorphic datasets using saccades. Frontiers in neuroscience, 9, 159859.
-
-.. [3] Korcsak-Gorzo A, Stapmanns J, Espinoza Valverde JA, Plesser HE,
-       Dahmen D, Bolten M, Van Albada SJ, Diesmann M. Event-based
-       implementation of eligibility propagation (in preparation)
-
+.. footbibliography::
 """  # pylint: disable=line-too-long # noqa: E501
 
 # %% ###########################################################################################################
@@ -211,17 +201,20 @@ params_nrn_out = {
 }
 
 params_nrn_rec = {
-    "beta": 1.7,  # width scaling of the pseudo-derivative
     "C_m": 1.0,
     "c_reg": 2.0 / duration["sequence"],  # coefficient of firing rate regularization
     "E_L": 0.0,
     "eprop_isi_trace_cutoff": 100,
     "f_target": 10.0,  # spikes/s, target firing rate for firing rate regularization
-    "gamma": 0.5,  # height scaling of the pseudo-derivative
+    "flush_event_send_interval": duration[
+        "sequence"
+    ],  # ms, inactivity period before flushing outgoing synapses to free memory
     "I_e": 0.0,
     "kappa": 0.99,  # low-pass filter of the eligibility trace
     "kappa_reg": 0.99,  # low-pass filter of the firing rate for regularization
     "surrogate_gradient_function": "piecewise_linear",  # surrogate gradient / pseudo-derivative function
+    "surrogate_gradient_height": 0.5,  # height scaling of the pseudo-derivative
+    "surrogate_gradient_width": 1.0 / 1.7,  # width scaling of the pseudo-derivative
     "t_ref": 0.0,  # ms, duration of refractory period
     "tau_m": 30.0,
     "V_m": 0.0,
@@ -690,8 +683,8 @@ class TrainingPipeline:
         cond2 = times <= self.n_iter_sim * group_size * duration["sequence"] + duration["total_offset"]
         idc = cond1 & cond2
 
-        readout_signal = np.array([readout_signal[idc][senders[idc] == i] for i in set(senders)])
-        target_signal = np.array([target_signal[idc][senders[idc] == i] for i in set(senders)])
+        readout_signal = np.array([readout_signal[idc][senders[idc] == i] for i in np.unique(senders)])
+        target_signal = np.array([target_signal[idc][senders[idc] == i] for i in np.unique(senders)])
 
         readout_signal = readout_signal.reshape((n_out, 1, group_size, steps["sequence"]))
         target_signal = target_signal.reshape((n_out, 1, group_size, steps["sequence"]))
@@ -720,9 +713,9 @@ class TrainingPipeline:
         params_gen_spk_in, params_gen_rate_target, params_gen_learning_window = get_params_task_input_output(
             self.n_iter_sim, loader
         )
-        nest.SetStatus(gen_spk_in, params_gen_spk_in)
-        nest.SetStatus(gen_rate_target, params_gen_rate_target)
-        nest.SetStatus(gen_learning_window, params_gen_learning_window)
+        gen_spk_in.set(params_gen_spk_in)
+        gen_rate_target.set(params_gen_rate_target)
+        gen_learning_window.set(params_gen_learning_window)
 
         self.simulate("total_offset")
         self.simulate("extension_sim")
@@ -873,7 +866,7 @@ fig.tight_layout()
 
 
 def plot_recordable(ax, events, recordable, ylabel, xlims):
-    for sender in set(events["senders"]):
+    for sender in np.unique(events["senders"]):
         idc_sender = events["senders"] == sender
         idc_times = (events["times"][idc_sender] > xlims[0]) & (events["times"][idc_sender] < xlims[1])
         ax.plot(events["times"][idc_sender][idc_times], events[recordable][idc_sender][idc_times], lw=0.5)
@@ -934,14 +927,15 @@ def plot_weight_time_course(ax, events, nrns, label, ylabel):
     nrns_senders = nrns[sender_label]
     nrns_targets = nrns[target_label]
 
-    for sender in set(events_wr["senders"]):
-        for target in set(events_wr["targets"]):
+    for sender in np.unique(events["senders"]):
+        for target in np.unique(events["targets"]):
             if sender in nrns_senders and target in nrns_targets:
                 idc_syn = (events["senders"] == sender) & (events["targets"] == target)
-                if np.any(idc_syn):
-                    idc_syn_pre = (weights_pre_train[label]["source"] == sender) & (
-                        weights_pre_train[label]["target"] == target
-                    )
+                idc_syn_pre = (weights_pre_train[label]["source"] == sender) & (
+                    weights_pre_train[label]["target"] == target
+                )
+
+                if np.any(idc_syn) and np.any(idc_syn_pre):
                     times = np.concatenate([[0.0], events["times"][idc_syn]])
 
                     weights = np.concatenate(

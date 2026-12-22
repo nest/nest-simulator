@@ -26,8 +26,7 @@
 #ifdef HAVE_HDF5
 
 // C++ includes:
-#include <boost/any.hpp>  // PYNEST-NG-FUTURE: remove when final boost::any_cast() disappears below
-#include <cstdlib>        // for div()
+#include <cstdlib>  // for div()
 #include <string>
 #include <vector>
 
@@ -456,6 +455,8 @@ SonataConnector::connect_chunk_( const hsize_t hyperslab_size, const hsize_t off
           edge_type_id_2_syn_model_.at( edge_type_id ),
           edge_type_id_2_param_dicts_.at( edge_type_id ).at( tid ),
           delay,
+          numerics::nan,
+          numerics::nan,
           weight );
 
       }  // end for
@@ -548,9 +549,7 @@ SonataConnector::create_edge_type_id_2_syn_spec_( Dictionary edge_params )
   for ( const auto& [ syn_k, syn_v ] : edge_params )
   {
     const int type_id = std::stoi( syn_k );
-
-    // PYNEST-NG-FUTURE: Could avoid explicit any_cast here by adding extraction method to DictEntry_
-    const auto& d = boost::any_cast< Dictionary >( syn_v.item );
+    const auto& d = std::get< Dictionary >( syn_v.item );
 
     const auto& syn_name = d.get< std::string >( "synapse_model" );
 

@@ -23,7 +23,7 @@
 
 #include "node.h"
 
-// Includes from libnestutil:
+// C++ includes:
 #include <format>
 
 // Includes from nestkernel:
@@ -147,8 +147,8 @@ Node::get_status_base()
   dict[ names::local ] = kernel().node_manager.is_local_node( this );
   dict[ names::model ] = get_name();
   dict[ names::model_id ] = get_model_id();
-  dict[ names::global_id ] = get_node_id();
-  dict[ names::vp ] = get_vp();
+  dict[ names::global_id ] = static_cast< long >( get_node_id() );
+  dict[ names::vp ] = static_cast< long >( get_vp() );
   dict[ names::element_type ] = get_element_type();
 
   // add information available only for local nodes
@@ -156,8 +156,8 @@ Node::get_status_base()
   {
     dict[ names::frozen ] = is_frozen();
     dict[ names::node_uses_wfr ] = node_uses_wfr();
-    dict[ names::thread_local_id ] = get_thread_lid();
-    dict[ names::thread ] = get_thread();
+    dict[ names::thread_local_id ] = static_cast< long >( get_thread_lid() );
+    dict[ names::thread ] = static_cast< long >( get_thread() );
   }
 
   // now call the child class' hook
@@ -199,7 +199,7 @@ size_t
 Node::send_test_event( Node&, size_t, synindex, bool )
 {
   throw IllegalConnection(
-    "Source node does not send output.\n"
+    "Source node does not send output."
     "  Note that recorders must be connected as Connect(neuron, recorder)." );
 }
 
@@ -208,13 +208,25 @@ Node::send_test_event( Node&, size_t, synindex, bool )
  * throws IllegalConnection
  */
 void
-Node::register_stdp_connection( double, double )
+Node::register_stdp_connection( double, double, double )
 {
   throw IllegalConnection( "The target node does not support STDP synapses." );
 }
 
+bool
+Node::supports_axonal_delay_corrections() const
+{
+  return false;
+}
+
 void
 Node::register_eprop_connection()
+{
+  throw IllegalConnection( "The target node does not support eprop synapses." );
+}
+
+void
+Node::initialize_update_history()
 {
   throw IllegalConnection( "The target node does not support eprop synapses." );
 }
@@ -226,13 +238,19 @@ Node::get_shift() const
 }
 
 void
-Node::write_update_to_history( const long, const long, const long )
+Node::write_update_to_history( const long, const long, const bool, const bool )
 {
   throw IllegalConnection( "The target node is not an e-prop neuron." );
 }
 
-long
-Node::get_eprop_isi_trace_cutoff() const
+void
+Node::erase_used_eprop_history()
+{
+  throw IllegalConnection( "The target node is not an e-prop neuron." );
+}
+
+void
+Node::erase_used_eprop_history( const long, const long )
 {
   throw IllegalConnection( "The target node is not an e-prop neuron." );
 }
@@ -254,12 +272,25 @@ Node::handle( SpikeEvent& )
 {
   throw UnexpectedEvent( "The target node does not handle spike input." );
 }
+void
+Node::handle( WeightCorrectionEvent& )
+{
+  throw UnexpectedEvent( "The target node does not handle spike input." );
+}
 
 size_t
 Node::handles_test_event( SpikeEvent&, size_t )
 {
   throw IllegalConnection(
-    "The target node or synapse model does not support spike input.\n"
+    "The target node or synapse model does not support spike input."
+    "  Note that volt/multimeters must be connected as Connect(meter, neuron)." );
+}
+
+size_t
+Node::handles_test_event( WeightCorrectionEvent&, size_t )
+{
+  throw IllegalConnection(
+    "The target node or synapse model does not support spike input with axonal delays."
     "  Note that volt/multimeters must be connected as Connect(meter, neuron)." );
 }
 
@@ -484,13 +515,13 @@ Node::get_K_values( double, double&, double&, double& )
 }
 
 void
-nest::Node::get_history( double, double, std::deque< histentry >::iterator*, std::deque< histentry >::iterator* )
+Node::get_history( double, double, std::deque< histentry >::iterator*, std::deque< histentry >::iterator* )
 {
   throw UnexpectedEvent();
 }
 
 void
-nest::Node::get_LTP_history( double,
+Node::get_LTP_history( double,
   double,
   std::deque< histentry_extended >::iterator*,
   std::deque< histentry_extended >::iterator* )
@@ -499,7 +530,7 @@ nest::Node::get_LTP_history( double,
 }
 
 void
-nest::Node::get_urbanczik_history( double,
+Node::get_urbanczik_history( double,
   double,
   std::deque< histentry_extended >::iterator*,
   std::deque< histentry_extended >::iterator*,
@@ -509,43 +540,43 @@ nest::Node::get_urbanczik_history( double,
 }
 
 double
-nest::Node::get_C_m( int )
+Node::get_C_m( int )
 {
   throw UnexpectedEvent();
 }
 
 double
-nest::Node::get_g_L( int )
+Node::get_g_L( int )
 {
   throw UnexpectedEvent();
 }
 
 double
-nest::Node::get_tau_L( int )
+Node::get_tau_L( int )
 {
   throw UnexpectedEvent();
 }
 
 double
-nest::Node::get_tau_s( int )
+Node::get_tau_s( int )
 {
   throw UnexpectedEvent();
 }
 
 double
-nest::Node::get_tau_syn_ex( int )
+Node::get_tau_syn_ex( int )
 {
   throw UnexpectedEvent();
 }
 
 double
-nest::Node::get_tau_syn_in( int )
+Node::get_tau_syn_in( int )
 {
   throw UnexpectedEvent();
 }
 
 void
-nest::Node::compute_gradient( const long,
+Node::compute_gradient( const long,
   const long,
   double&,
   double&,
@@ -554,13 +585,18 @@ nest::Node::compute_gradient( const long,
   double&,
   double&,
   const CommonSynapseProperties&,
-  WeightOptimizer* )
+  WeightOptimizer*,
+  bool,
+  bool,
+  double&,
+  long&,
+  long& )
 {
   throw IllegalConnection( "The target node does not support compute_gradient()." );
 }
 
 double
-nest::Node::compute_gradient( std::vector< long >&, const long, const long, const double, const bool )
+Node::compute_gradient( std::vector< long >&, const long, const long, const double, const bool )
 {
   throw IllegalConnection( "The target node does not support compute_gradient()." );
 }

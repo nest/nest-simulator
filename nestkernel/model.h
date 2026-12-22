@@ -28,9 +28,6 @@
 #include <string>
 #include <vector>
 
-// Includes from libnestutil:
-#include "allocator.h"
-
 // Includes from nestkernel:
 #include "node.h"
 
@@ -129,6 +126,7 @@ public:
   size_t mem_capacity();
 
   virtual bool has_proxies() = 0;
+  virtual bool local_receiver() = 0;
   virtual bool one_node_per_process() = 0;
   virtual bool is_off_grid() = 0;
   virtual void calibrate_time( const TimeConverter& tc ) = 0;

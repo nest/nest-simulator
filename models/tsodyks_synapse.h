@@ -32,7 +32,7 @@
 namespace nest
 {
 
-/* BeginUserDocs: synapse, short-term plasticity
+/* BeginUserDocs: synapse, chemical, functional, stp, Tsodyks
 
 Short description
 +++++++++++++++++
@@ -43,7 +43,7 @@ Description
 +++++++++++
 
 This synapse model implements synaptic short-term depression and short-term
-facilitation according to [1]_. In particular it solves Eqs (3) and (4) from
+facilitation according to :footcite:p:`Tsodyks2000`. In particular it solves Eqs (3) and (4) from
 this paper in an exact manner.
 
 Synaptic depression is motivated by depletion of vesicles in the readily
@@ -52,10 +52,10 @@ facilitation comes about by a presynaptic increase of release probability,
 which is modeled by variable U in Eq (4).
 
 The original interpretation of variable y is the amount of glutamate
-concentration in the synaptic cleft. In [1]_ this variable is taken to be
+concentration in the synaptic cleft. In :footcite:p:`Tsodyks2000` this variable is taken to be
 directly proportional to the synaptic current caused in the postsynaptic
 neuron (with the synaptic weight w as a proportionality constant). In order
-to reproduce the results of [1]_ and to use this model of synaptic plasticity
+to reproduce the results of :footcite:p:`Tsodyks2000` and to use this model of synaptic plasticity
 in its original sense, the user therefore has to ensure the following
 conditions:
 
@@ -115,9 +115,7 @@ The following parameters can be set in the status dictionary:
 References
 ++++++++++
 
-.. [1] Tsodyks M, Uziel A, Markram H (2000). Synchrony generation in recurrent
-       networks with frequency-dependent synapses. Journal of Neuroscience,
-       20 RC50. URL: http://infoscience.epfl.ch/record/183402
+.. footbibliography::
 
 Transmits
 +++++++++
@@ -139,11 +137,11 @@ EndUserDocs */
 void register_tsodyks_synapse( const std::string& name );
 
 template < typename targetidentifierT >
-class tsodyks_synapse : public Connection< targetidentifierT >
+class tsodyks_synapse : public Connection< targetidentifierT, TotalDelay >
 {
 public:
   typedef CommonSynapseProperties CommonPropertiesType;
-  typedef Connection< targetidentifierT > ConnectionBase;
+  typedef Connection< targetidentifierT, TotalDelay > ConnectionBase;
 
   static constexpr ConnectionModelProperties properties = ConnectionModelProperties::HAS_DELAY
     | ConnectionModelProperties::IS_PRIMARY | ConnectionModelProperties::SUPPORTS_HPC
@@ -173,7 +171,7 @@ public:
   // ConnectionBase. This avoids explicit name prefixes in all places these
   // functions are used. Since ConnectionBase depends on the template parameter,
   // they are not automatically found in the base class.
-  using ConnectionBase::get_delay;
+  using ConnectionBase::get_delay_ms;
   using ConnectionBase::get_delay_steps;
   using ConnectionBase::get_rport;
   using ConnectionBase::get_target;
@@ -209,10 +207,10 @@ public:
   };
 
   void
-  check_connection( Node& s, Node& t, size_t receptor_type, const CommonPropertiesType& )
+  check_connection( Node& s, Node& t, const size_t receptor_type, const synindex syn_id, const CommonPropertiesType& )
   {
     ConnTestDummyNode dummy_target;
-    ConnectionBase::check_connection_( dummy_target, s, t, receptor_type );
+    ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
   }
 
   void
@@ -224,7 +222,7 @@ public:
 private:
   double weight_;
   double tau_psc_;      //!< [ms] time constant of postsyn current
-  double tau_fac_;      //!< [ms] time constant for fascilitation
+  double tau_fac_;      //!< [ms] time constant for facilitation
   double tau_rec_;      //!< [ms] time constant for recovery
   double U_;            //!< asymptotic value of probability of release
   double x_;            //!< amount of resources in recovered state
@@ -320,7 +318,7 @@ tsodyks_synapse< targetidentifierT >::get_status( Dictionary& d ) const
   d[ names::x ] = x_;
   d[ names::y ] = y_;
   d[ names::u ] = u_;
-  d[ names::size_of ] = sizeof( *this );
+  d[ names::size_of ] = static_cast< long >( sizeof( *this ) );
 }
 
 template < typename targetidentifierT >

@@ -24,7 +24,7 @@
 #define NODE_COLLECTION_H
 
 // C++ includes:
-#include <ctime>
+#include <format>
 #include <memory>
 #include <ostream>
 #include <stdexcept>  // out_of_range
@@ -35,11 +35,7 @@
 
 // Includes from nestkernel:
 #include "exceptions.h"
-#include "nest_types.h"
 
-
-// Includes from thirdparty:
-#include <format>
 
 namespace nest
 {
@@ -519,8 +515,6 @@ public:
    * iterator's step is 12.
    */
   size_t get_step_size() const;
-
-  void print_me( std::ostream& ) const;
 };
 
 
@@ -622,8 +616,10 @@ public:
   /**
    * Print out the contents of the NodeCollection in a pretty and informative
    * way.
+   *
+   * @note Important for resolution from NodeCollectionPTR to subclasses.
    */
-  virtual void print_me( std::ostream& ) const = 0;
+  virtual std::ostream& print_me( std::ostream& ) const = 0;
 
   /**
    * Get the node ID in the specified index in the NodeCollection.
@@ -765,9 +761,27 @@ public:
   /**
    * Returns whether the NodeCollection contains any nodes with proxies or not.
    *
-   * @return true if any nodes in the NodeCollection has proxies, false otherwise.
+   * @return true if any nodes in the NodeCollection have proxies, false otherwise.
    */
   virtual bool has_proxies() const = 0;
+
+  /**
+   * Returns true if all elements connect as neurons.
+   *
+   * This includes neurons with proxies and devices such as the volume transmitter.
+   *
+   * @note There are nodes that neither connect as neurons nor devices.
+   */
+  virtual bool all_connect_as_neurons() const = 0;
+
+  /**
+   * Returns true if all elements connect as devices.
+   *
+   * This includes most devices, but not globally receiving devices, e.g., the volume transmitter.
+   *
+   * @note There are nodes that neither connect as neurons nor devices.
+   */
+  virtual bool all_connect_as_devices() const = 0;
 
   /**
    * Collect metadata into dictionary.
@@ -809,6 +823,7 @@ private:
   size_t model_id_;                     //!< Model ID of the node IDs
   NodeCollectionMetadataPTR metadata_;  //!< Pointer to the metadata of the node IDs
   bool nodes_have_no_proxies_;          //!< Whether the primitive contains devices or not
+  bool nodes_are_local_receivers_;      //!< Whether the primitive contains local receivers
 
   /**
    * Raise an error if the model IDs of all nodes in the primitive are not the same as the expected model id.
@@ -870,7 +885,7 @@ public:
    */
   NodeCollectionPrimitive();
 
-  void print_me( std::ostream& ) const override;
+  std::ostream& print_me( std::ostream& ) const override;
   void print_primitive( std::ostream& ) const;
 
   size_t operator[]( const size_t ) const override;
@@ -902,6 +917,8 @@ public:
   long get_nc_index( const size_t ) const override;
 
   bool has_proxies() const override;
+  bool all_connect_as_neurons() const override;
+  bool all_connect_as_devices() const override;
 
   /**
    * Checks if node IDs in another primitive is a continuation of node IDs in this
@@ -1060,7 +1077,7 @@ public:
    */
   NodeCollectionComposite( const NodeCollectionComposite& ) = default;
 
-  void print_me( std::ostream& ) const override;
+  std::ostream& print_me( std::ostream& ) const override;
 
   size_t operator[]( const size_t ) const override;
 
@@ -1102,7 +1119,16 @@ public:
   long get_nc_index( const size_t ) const override;
 
   bool has_proxies() const override;
+  bool all_connect_as_neurons() const override;
+  bool all_connect_as_devices() const override;
 };
+
+inline std::ostream&
+operator<<( std::ostream& out, const NodeCollectionPTR nc )
+{
+  return nc->print_me( out );
+}
+
 
 inline bool
 NodeCollection::operator!=( NodeCollectionPTR rhs ) const
@@ -1246,7 +1272,7 @@ NodeCollectionPrimitive::operator[]( const size_t idx ) const
   // throw exception if outside of NodeCollection
   if ( first_ + idx > last_ )
   {
-    throw std::out_of_range( std::format( "pos %1 points outside of the NodeCollection", idx ) );
+    throw std::out_of_range( std::format( "pos {} points outside of the NodeCollection", idx ) );
   }
   return first_ + idx;
 }
@@ -1350,6 +1376,21 @@ inline bool
 NodeCollectionPrimitive::has_proxies() const
 {
   return not nodes_have_no_proxies_;
+}
+
+inline bool
+NodeCollectionPrimitive::all_connect_as_neurons() const
+{
+  // Normal neuron nodes have proxies. Globally receiving devices, e.g. volume transmitter, don't have a local
+  // receiver, but are connected in the same way as normal neuron nodes. Therefore they have to be treated as such
+  // here.
+  return not nodes_have_no_proxies_ or not nodes_are_local_receivers_;
+}
+
+inline bool
+NodeCollectionPrimitive::all_connect_as_devices() const
+{
+  return not all_connect_as_neurons();
 }
 
 inline NodeCollection::const_iterator

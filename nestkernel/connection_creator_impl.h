@@ -26,6 +26,7 @@
 #include "connection_creator.h"
 
 // C++ includes:
+#include <format>
 #include <vector>
 
 // Includes from nestkernel:
@@ -106,7 +107,9 @@ ConnectionCreator::connect_to_target_( Iterator from,
           tgt_thread,
           synapse_model_[ indx ],
           param_dicts_[ indx ][ tgt_thread ],
-          delay_[ indx ]->value( rng, source_pos, target_pos, source, tgt_ptr ),
+          evaluate_delay_( delay_[ indx ], rng, source_pos, target_pos, source, tgt_ptr ),
+          evaluate_delay_( dendritic_delay_[ indx ], rng, source_pos, target_pos, source, tgt_ptr ),
+          evaluate_delay_( axonal_delay_[ indx ], rng, source_pos, target_pos, source, tgt_ptr ),
           weight_[ indx ]->value( rng, source_pos, target_pos, source, tgt_ptr ) );
       }
     }
@@ -151,7 +154,9 @@ ConnectionCreator::connect_to_target_poisson_( Iterator from,
           tgt_thread,
           synapse_model_[ indx ],
           param_dicts_[ indx ][ tgt_thread ],
-          delay_[ indx ]->value( rng, source_pos, target_pos, source, tgt_ptr ),
+          evaluate_delay_( delay_[ indx ], rng, source_pos, target_pos, source, tgt_ptr ),
+          evaluate_delay_( dendritic_delay_[ indx ], rng, source_pos, target_pos, source, tgt_ptr ),
+          evaluate_delay_( axonal_delay_[ indx ], rng, source_pos, target_pos, source, tgt_ptr ),
           weight_[ indx ]->value( rng, source_pos, target_pos, source, tgt_ptr ) );
       }
     }
@@ -257,7 +262,7 @@ ConnectionCreator::pairwise_bernoulli_on_source_( Layer< D >& source,
       NodeCollection::const_iterator target_begin = target_nc->begin();
       NodeCollection::const_iterator target_end = target_nc->end();
 
-      for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it < target_end; ++tgt_it )
+      for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it != target_end; ++tgt_it )
       {
         Node* const tgt = kernel().node_manager.get_node_or_proxy( ( *tgt_it ).node_id, tid );
 
@@ -339,7 +344,7 @@ ConnectionCreator::pairwise_bernoulli_on_target_( Layer< D >& source,
       NodeCollection::const_iterator target_begin = target_nc->thread_local_begin();
       NodeCollection::const_iterator target_end = target_nc->end();
 
-      for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it < target_end; ++tgt_it )
+      for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it != target_end; ++tgt_it )
       {
         Node* const tgt = kernel().node_manager.get_node_or_proxy( ( *tgt_it ).node_id, tid );
 
@@ -478,7 +483,7 @@ ConnectionCreator::fixed_indegree_( Layer< D >& source,
   // protect against connecting to devices without proxies
   // we need to do this before creating the first connection to leave
   // the network untouched if any target does not have proxies
-  for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it < target_end; ++tgt_it )
+  for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it != target_end; ++tgt_it )
   {
     Node* const tgt = kernel().node_manager.get_node_or_proxy( ( *tgt_it ).node_id );
 
@@ -492,7 +497,7 @@ ConnectionCreator::fixed_indegree_( Layer< D >& source,
 
     std::vector< std::pair< Position< D >, size_t > > positions;
 
-    for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it < target_end; ++tgt_it )
+    for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it != target_end; ++tgt_it )
     {
       size_t target_id = ( *tgt_it ).node_id;
       Node* const tgt = kernel().node_manager.get_node_or_proxy( target_id );
@@ -537,7 +542,7 @@ ConnectionCreator::fixed_indegree_( Layer< D >& source,
           or ( not allow_autapses_ and ( positions.size() == 1 ) and positions[ 0 ].second == target_id )
           or ( not allow_multapses_ and ( positions.size() < target_number_connections ) ) )
         {
-          std::string msg = std::format( "Global target ID %1: Not enough sources found inside mask", target_id );
+          std::string msg = std::format( "Global target ID {}: Not enough sources found inside mask", target_id );
           throw KernelException( msg.c_str() );
         }
 
@@ -569,9 +574,21 @@ ConnectionCreator::fixed_indegree_( Layer< D >& source,
           for ( size_t indx = 0; indx < synapse_model_.size(); ++indx )
           {
             const double w = weight_[ indx ]->value( rng, source_pos_vector, target_pos_vector, source, tgt );
-            const double d = delay_[ indx ]->value( rng, source_pos_vector, target_pos_vector, source, tgt );
-            kernel().connection_manager.connect(
-              source_id, tgt, target_thread, synapse_model_[ indx ], param_dicts_[ indx ][ target_thread ], d, w );
+            const double delay =
+              evaluate_delay_( delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            const double dend_delay =
+              evaluate_delay_( dendritic_delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            const double ax_delay =
+              evaluate_delay_( axonal_delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            kernel().connection_manager.connect( source_id,
+              tgt,
+              target_thread,
+              synapse_model_[ indx ],
+              param_dicts_[ indx ][ target_thread ],
+              delay,
+              dend_delay,
+              ax_delay,
+              w );
           }
 
           is_selected[ random_id ] = true;
@@ -587,7 +604,7 @@ ConnectionCreator::fixed_indegree_( Layer< D >& source,
           or ( not allow_autapses_ and ( positions.size() == 1 ) and positions[ 0 ].second == target_id )
           or ( not allow_multapses_ and ( positions.size() < target_number_connections ) ) )
         {
-          std::string msg = std::format( "Global target ID %1: Not enough sources found inside mask", target_id );
+          std::string msg = std::format( "Global target ID {}: Not enough sources found inside mask", target_id );
           throw KernelException( msg.c_str() );
         }
 
@@ -608,9 +625,21 @@ ConnectionCreator::fixed_indegree_( Layer< D >& source,
           for ( size_t indx = 0; indx < synapse_model_.size(); ++indx )
           {
             const double w = weight_[ indx ]->value( rng, source_pos_vector, target_pos_vector, source, tgt );
-            const double d = delay_[ indx ]->value( rng, source_pos_vector, target_pos_vector, source, tgt );
-            kernel().connection_manager.connect(
-              source_id, tgt, target_thread, synapse_model_[ indx ], param_dicts_[ indx ][ target_thread ], d, w );
+            const double delay =
+              evaluate_delay_( delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            const double dend_delay =
+              evaluate_delay_( dendritic_delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            const double ax_delay =
+              evaluate_delay_( axonal_delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            kernel().connection_manager.connect( source_id,
+              tgt,
+              target_thread,
+              synapse_model_[ indx ],
+              param_dicts_[ indx ][ target_thread ],
+              delay,
+              dend_delay,
+              ax_delay,
+              w );
           }
 
           is_selected[ random_id ] = true;
@@ -626,7 +655,7 @@ ConnectionCreator::fixed_indegree_( Layer< D >& source,
     // Get (position,node ID) pairs for all nodes in source layer
     std::vector< std::pair< Position< D >, size_t > >* positions = source.get_global_positions_vector( source_nc );
 
-    for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it < target_end; ++tgt_it )
+    for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it != target_end; ++tgt_it )
     {
       size_t target_id = ( *tgt_it ).node_id;
       Node* const tgt = kernel().node_manager.get_node_or_proxy( target_id );
@@ -643,7 +672,7 @@ ConnectionCreator::fixed_indegree_( Layer< D >& source,
         or ( not allow_autapses_ and ( positions->size() == 1 ) and ( ( *positions )[ 0 ].second == target_id ) )
         or ( not allow_multapses_ and ( positions->size() < target_number_connections ) ) )
       {
-        std::string msg = std::format( "Global target ID %1: Not enough sources found", target_id );
+        std::string msg = std::format( "Global target ID {}: Not enough sources found", target_id );
         throw KernelException( msg.c_str() );
       }
 
@@ -695,9 +724,21 @@ ConnectionCreator::fixed_indegree_( Layer< D >& source,
           for ( size_t indx = 0; indx < synapse_model_.size(); ++indx )
           {
             const double w = weight_[ indx ]->value( rng, source_pos_vector, target_pos_vector, source, tgt );
-            const double d = delay_[ indx ]->value( rng, source_pos_vector, target_pos_vector, source, tgt );
-            kernel().connection_manager.connect(
-              source_id, tgt, target_thread, synapse_model_[ indx ], param_dicts_[ indx ][ target_thread ], d, w );
+            const double delay =
+              evaluate_delay_( delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            const double dend_delay =
+              evaluate_delay_( dendritic_delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            const double ax_delay =
+              evaluate_delay_( axonal_delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            kernel().connection_manager.connect( source_id,
+              tgt,
+              target_thread,
+              synapse_model_[ indx ],
+              param_dicts_[ indx ][ target_thread ],
+              delay,
+              dend_delay,
+              ax_delay,
+              w );
           }
 
           is_selected[ random_id ] = true;
@@ -732,9 +773,21 @@ ConnectionCreator::fixed_indegree_( Layer< D >& source,
           for ( size_t indx = 0; indx < synapse_model_.size(); ++indx )
           {
             const double w = weight_[ indx ]->value( rng, source_pos_vector, target_pos_vector, source, tgt );
-            const double d = delay_[ indx ]->value( rng, source_pos_vector, target_pos_vector, source, tgt );
-            kernel().connection_manager.connect(
-              source_id, tgt, target_thread, synapse_model_[ indx ], param_dicts_[ indx ][ target_thread ], d, w );
+            const double delay =
+              evaluate_delay_( delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            const double dend_delay =
+              evaluate_delay_( dendritic_delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            const double ax_delay =
+              evaluate_delay_( axonal_delay_[ indx ], rng, source_pos_vector, target_pos_vector, source, tgt );
+            kernel().connection_manager.connect( source_id,
+              tgt,
+              target_thread,
+              synapse_model_[ indx ],
+              param_dicts_[ indx ][ target_thread ],
+              delay,
+              dend_delay,
+              ax_delay,
+              w );
           }
 
           is_selected[ random_id ] = true;
@@ -767,7 +820,7 @@ ConnectionCreator::fixed_outdegree_( Layer< D >& source,
   NodeCollection::const_iterator target_begin = target_nc->rank_local_begin();
   NodeCollection::const_iterator target_end = target_nc->end();
 
-  for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it < target_end; ++tgt_it )
+  for ( NodeCollection::const_iterator tgt_it = target_begin; tgt_it != target_end; ++tgt_it )
   {
     Node* const tgt = kernel().node_manager.get_node_or_proxy( ( *tgt_it ).node_id );
 
@@ -830,7 +883,7 @@ ConnectionCreator::fixed_outdegree_( Layer< D >& source,
     if ( target_pos_node_id_pairs.empty()
       or ( not allow_multapses_ and target_pos_node_id_pairs.size() < number_of_connections ) )
     {
-      std::string msg = std::format( "Global source ID %1: Not enough targets found", source_id );
+      std::string msg = std::format( "Global source ID {}: Not enough targets found", source_id );
       throw KernelException( msg.c_str() );
     }
 
@@ -864,11 +917,18 @@ ConnectionCreator::fixed_outdegree_( Layer< D >& source,
 
       std::vector< double > rng_weight_vec;
       std::vector< double > rng_delay_vec;
+      std::vector< double > rng_dendritic_delay_vec;
+      std::vector< double > rng_axonal_delay_vec;
       for ( size_t indx = 0; indx < weight_.size(); ++indx )
       {
         const auto tgt = kernel().node_manager.get_node_or_proxy( target_pos_node_id_pairs[ indx ].second );
         rng_weight_vec.push_back( weight_[ indx ]->value( grng, source_pos_vector, target_pos_vector, target, tgt ) );
-        rng_delay_vec.push_back( delay_[ indx ]->value( grng, source_pos_vector, target_pos_vector, target, tgt ) );
+        rng_delay_vec.push_back(
+          evaluate_delay_( delay_[ indx ], grng, source_pos_vector, target_pos_vector, target, tgt ) );
+        rng_dendritic_delay_vec.push_back(
+          evaluate_delay_( dendritic_delay_[ indx ], grng, source_pos_vector, target_pos_vector, target, tgt ) );
+        rng_axonal_delay_vec.push_back(
+          evaluate_delay_( axonal_delay_[ indx ], grng, source_pos_vector, target_pos_vector, target, tgt ) );
       }
 
       // Each VP has now decided to create this connection and drawn any random parameter values
@@ -891,6 +951,8 @@ ConnectionCreator::fixed_outdegree_( Layer< D >& source,
           synapse_model_[ indx ],
           param_dicts_[ indx ][ target_thread ],
           rng_delay_vec[ indx ],
+          rng_dendritic_delay_vec[ indx ],
+          rng_axonal_delay_vec[ indx ],
           rng_weight_vec[ indx ] );
       }
     }

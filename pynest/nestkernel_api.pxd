@@ -37,35 +37,45 @@ cdef extern from "nestkernel_exceptions.h":
     cdef void create_exceptions()
     cdef void custom_exception_handler()
 
-
-cdef extern from "dictionary.h" namespace "boost":
-    cppclass any:
-        any()
-        any& operator=[T](T&)
-    T any_cast[T](any& operand)
-
 cdef extern from "dictionary.h":
+    cppclass any_type:
+        any_type()
+        any_type& operator=[T](T&)
+
+    cppclass EmptyList:
+        EmptyList()
+
     cppclass DictEntry_:
         DictEntry_()
-        DictEntry_(const any&)
-        any item
+        DictEntry_(const any_type&)
+        any_type item
         cbool accessed
+
+    cppclass dictionary_:
+        cppclass const_iterator:
+            pair[string, DictEntry_]& operator*()
+            const_iterator operator++()
+            bint operator==(const_iterator&)
+            bint operator!=(const_iterator&)
+
+cdef extern from "dictionary.h" namespace "std":
+    T get[T](any_type& operand)
+    cbool holds_alternative[T](const any_type&)
+    struct monostate
+
 
 cdef extern from "dictionary.h":
     cppclass Dictionary:
         Dictionary()
-        any& operator[](const string&)
-        cppclass const_iterator:
-            pair[string, DictEntry_]& operator*()
-            const_iterator operator++()
-            bint operator==(const const_iterator&)
-            bint operator!=(const const_iterator&)
-        const_iterator begin()
-        const_iterator end()
+        any_type& operator[](const string&)
+        dictionary_.const_iterator begin()
+        dictionary_.const_iterator end()
         cbool known(const string&)
-    string debug_type(const any&)
-    string debug_dict_types(const Dictionary&)
-    cbool is_type[T](const any&)
+    string get_typename(const any_type&)
+    string get_dict_typenames(const Dictionary&)
+    cppclass AnyVector:
+        vector[any_type].const_iterator begin()
+        vector[any_type].const_iterator end()
 
 
 cdef extern from "logging.h" namespace "nest":
@@ -173,7 +183,8 @@ cdef extern from "nest.h" namespace "nest":
     Dictionary get_model_defaults( const string& ) except +custom_exception_handler
     void set_model_defaults( const string&, const Dictionary& ) except +custom_exception_handler
     NodeCollectionPTR get_nodes( const Dictionary& params, const cbool local_only ) except +custom_exception_handler
-    deque[ConnectionID] get_connections( const Dictionary& dict ) except +custom_exception_handler
+    vector[deque[ConnectionID]] get_connections( const Dictionary& dict ) except +custom_exception_handler
+    size_t get_connection_table_version() except +custom_exception_handler
     void set_kernel_status( const Dictionary& ) except +custom_exception_handler
     Dictionary get_nc_status( NodeCollectionPTR nc ) except +custom_exception_handler
     void set_nc_status( NodeCollectionPTR nc, vector[Dictionary]& params ) except +custom_exception_handler
@@ -194,7 +205,7 @@ cdef extern from "nest.h" namespace "nest":
 
     vector[size_t] node_collection_to_array( NodeCollectionPTR node_collection, const string& selection ) except +custom_exception_handler
 
-    void connect_arrays( long* sources, long* targets, double* weights, double* delays, const vector[string]& p_keys, double* p_values, size_t n, const string& syn_model ) except +custom_exception_handler
+    void connect_arrays( long* sources, long* targets, double* weights, double* delays, double* dendritic_delays, double* axonal_delays, const vector[string]& p_keys, double* p_values, size_t n, const string& syn_model ) except +custom_exception_handler
     vector[double] apply( const ParameterPTR param, const NodeCollectionPTR nc ) except +custom_exception_handler
     vector[double] apply( const ParameterPTR param, const Dictionary& positions ) except +custom_exception_handler
 

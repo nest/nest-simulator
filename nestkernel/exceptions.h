@@ -26,18 +26,12 @@
 #include <exception>
 
 // C++ includes:
+#include <format>
 #include <sstream>
 
 // Includes from nestkernel:
 #include "nest_time.h"
 
-// Includes from thirdparty:
-#include <format>
-
-// Include MPI for MPI error string
-#ifdef HAVE_MPI
-#include <mpi.h>
-#endif
 
 namespace nest
 {
@@ -1539,7 +1533,7 @@ public:
   explicit MPIPortsFileUnknown( const size_t node_id )
   {
     msg_ = std::format(
-      "The node with ID %1 requires a label, which specifies the "
+      "The node with ID {} requires a label, which specifies the "
       "folder with files containing the MPI ports.",
       node_id );
   }
@@ -1566,7 +1560,7 @@ public:
   explicit MPIPortsFileMissing( const size_t node_id, const std::string path )
   {
     msg_ = std::format(
-      "The node with ID %1 expects a file with the MPI address at location {}. "
+      "The node with ID {} expects a file with the MPI address at location {}. "
       "The file does not seem to exist.",
       node_id,
       path );
@@ -1589,17 +1583,9 @@ class MPIErrorCode : public KernelException
 {
 private:
   std::string msg_;
-  std::string error_;
-  char errmsg_[ 2 * MPI_MAX_ERROR_STRING ];  // Multiply by two for extra safety
-  int len_;
 
 public:
-  explicit MPIErrorCode( const int error_code )
-  {
-    MPI_Error_string( error_code, errmsg_, &len_ );
-    error_.assign( errmsg_, len_ );
-    msg_ = std::format( "MPI Error: %1", error_ );
-  }
+  explicit MPIErrorCode( const int error_code );
 
   const char*
   what() const noexcept override
@@ -1626,7 +1612,7 @@ public:
   {
     msg_ = std::format(
       "Steps for backend device don't match NEST steps: "
-      "steps expected: %1 steps executed: {}.",
+      "steps expected: {} steps executed: {}.",
       total_steps,
       total_steps - steps_left );
   }
@@ -1655,14 +1641,14 @@ public:
     : KernelException( "BackendPrepared" )
     , backend_( backend )
   {
-    msg_ = std::format( "Backend %1 may not be prepare()'d multiple times.", backend_ );
+    msg_ = std::format( "Backend {} may not be prepare()'d multiple times.", backend_ );
   }
 
   BackendPrepared( std::string&& backend )
     : KernelException( "BackendPrepared" )
     , backend_( std::move( backend ) )
   {
-    msg_ = std::format( "Backend %1 may not be prepare()'d multiple times.", backend_ );
+    msg_ = std::format( "Backend {} may not be prepare()'d multiple times.", backend_ );
   }
 
   const char*
@@ -1689,14 +1675,14 @@ public:
     : KernelException( "BackendPrepared" )
     , backend_( backend )
   {
-    msg_ = std::format( "Backend %1 has already been registered.", backend_ );
+    msg_ = std::format( "Backend {} has already been registered.", backend_ );
   }
 
   BackendAlreadyRegistered( std::string&& backend )
     : KernelException( "BackendPrepared" )
     , backend_( std::move( backend ) )
   {
-    msg_ = std::format( "Backend %1 has already been registered.", backend_ );
+    msg_ = std::format( "Backend {} has already been registered.", backend_ );
   }
 
   const char*
@@ -1725,7 +1711,7 @@ public:
     , backend_( backend )
   {
     msg_ = std::format(
-      "Backend %1 may not be cleanup()'d "
+      "Backend {} may not be cleanup()'d "
       "without preparation (multiple cleanups?).",
       backend_ );
   }
@@ -1735,7 +1721,7 @@ public:
     , backend_( std::move( backend ) )
   {
     msg_ = std::format(
-      "Backend %1 may not be cleanup()'d "
+      "Backend {} may not be cleanup()'d "
       "without preparation (multiple cleanups?).",
       backend_ );
   }
@@ -1792,7 +1778,7 @@ public:
   UndefinedName( std::string name )
     : KernelException( "UndefinedName" )
   {
-    msg_ = std::format( "The name %1 is not defined.", name );
+    msg_ = std::format( "The name {} is not defined.", name );
   }
 
   const char*

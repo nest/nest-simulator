@@ -24,8 +24,6 @@
 
 // C++ includes:
 #include <algorithm>
-
-// Includes from libnestutil:
 #include <format>
 
 // Includes from nestkernel:

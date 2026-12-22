@@ -30,7 +30,7 @@
 namespace nest
 {
 
-/* BeginUserDocs: synapse, static
+/* BeginUserDocs: synapse, chemical, static
 
 Short description
 +++++++++++++++++
@@ -62,20 +62,20 @@ static_synapse
 Examples using this model
 +++++++++++++++++++++++++
 
-.. listexamples:: static_synpase_hom_w
+.. listexamples:: static_synapse_hom_w
 
 EndUserDocs */
 
 void register_static_synapse_hom_w( const std::string& name );
 
 template < typename targetidentifierT >
-class static_synapse_hom_w : public Connection< targetidentifierT >
+class static_synapse_hom_w : public Connection< targetidentifierT, TotalDelay >
 {
 
 public:
   // this line determines which common properties to use
   typedef CommonPropertiesHomW CommonPropertiesType;
-  typedef Connection< targetidentifierT > ConnectionBase;
+  typedef Connection< targetidentifierT, TotalDelay > ConnectionBase;
 
   // Explicitly declare all methods inherited from the dependent base
   // ConnectionBase. This avoids explicit name prefixes in all places these
@@ -140,10 +140,10 @@ public:
   void get_status( Dictionary& d ) const;
 
   void
-  check_connection( Node& s, Node& t, size_t receptor_type, const CommonPropertiesType& )
+  check_connection( Node& s, Node& t, const size_t receptor_type, const synindex syn_id, const CommonPropertiesType& )
   {
     ConnTestDummyNode dummy_target;
-    ConnectionBase::check_connection_( dummy_target, s, t, receptor_type );
+    ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
   }
 
   /**
@@ -196,7 +196,7 @@ void
 static_synapse_hom_w< targetidentifierT >::get_status( Dictionary& d ) const
 {
   ConnectionBase::get_status( d );
-  d[ names::size_of ] = sizeof( *this );
+  d[ names::size_of ] = static_cast< long >( sizeof( *this ) );
 }
 
 }  // namespace

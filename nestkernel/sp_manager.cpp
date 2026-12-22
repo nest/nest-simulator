@@ -126,7 +126,6 @@ SPManager::set_status( const Dictionary& d )
   }
 
   Dictionary syn_specs;
-  Dictionary syn_spec;
   Dictionary conn_spec;
 
   NodeCollectionPTR sources( new NodeCollectionPrimitive() );
@@ -155,9 +154,10 @@ SPManager::set_status( const Dictionary& d )
     SPBuilder* conn_builder = new SPBuilder( sources, targets, /* third_out */ nullptr, conn_spec, { syn_spec } );
     conn_builder->set_name( key );
 
-    // check that the user defined the min and max delay properly, if the
-    // default delay is not used.
-    if ( not conn_builder->get_default_delay() and not kernel().connection_manager.get_user_set_delay_extrema() )
+    // check that the user defined the min and max delay properly, if the default delay is not used.
+    if ( not conn_builder->get_default_delay()
+      and not( conn_builder->get_default_axonal_delay() or conn_builder->get_default_dendritic_delay() )
+      and not kernel().connection_manager.get_user_set_delay_extrema() )
     {
       throw BadProperty(
         "Structural Plasticity: to use different delays for synapses you must "
@@ -170,6 +170,7 @@ SPManager::set_status( const Dictionary& d )
 long
 SPManager::builder_min_delay() const
 {
+  // TODO: Consider axonal delays here
   long min_delay = Time::pos_inf().get_steps();
   long builder_delay = Time::pos_inf().get_steps();
 
@@ -184,6 +185,7 @@ SPManager::builder_min_delay() const
 long
 SPManager::builder_max_delay() const
 {
+  // TODO: Consider axonal delays here
   long max_delay = Time::neg_inf().get_steps();
   long builder_delay = Time::neg_inf().get_steps();
 
@@ -241,18 +243,6 @@ SPManager::disconnect( NodeCollectionPTR sources,
   const Dictionary& conn_spec,
   const std::vector< Dictionary >& syn_specs )
 {
-  // probably not strictly necessarye here, but does nothing if all is up to date
-  kernel().node_manager.update_thread_local_node_data();
-
-  if ( kernel().connection_manager.connections_have_changed() )
-  {
-#pragma omp parallel
-    {
-      const size_t tid = kernel().vp_manager.get_thread_id();
-      kernel().simulation_manager.update_connection_infrastructure( tid );
-    }
-  }
-
   BipartiteConnBuilder* cb = nullptr;
   conn_spec.init_access_flags();
 
@@ -398,7 +388,9 @@ SPManager::update_structural_plasticity( SPBuilder* sp_builder )
     synapses_created = create_synapses(
       pre_vacant_id_global, pre_vacant_n_global, post_vacant_id_global, post_vacant_n_global, sp_builder );
   }
-  if ( synapses_created or post_deleted_id.size() > 0 or pre_deleted_id.size() > 0 )
+  // Global data only: update_() rebuilds the connection infrastructure, which involves MPI collectives, on the
+  // basis of this flag, so all ranks must set it alike.
+  if ( synapses_created or post_deleted_id_global.size() > 0 or pre_deleted_id_global.size() > 0 )
   {
     kernel().connection_manager.set_connections_have_changed();
   }
@@ -421,17 +413,13 @@ SPManager::create_synapses( std::vector< size_t >& pre_id,
   // Shuffle only the largest vector
   if ( pre_id_rnd.size() > post_id_rnd.size() )
   {
-    // we only shuffle the n first items,
-    // where n is the number of postsynaptic elements
-    global_shuffle( pre_id_rnd, post_id_rnd.size() );
-    pre_id_rnd.resize( post_id_rnd.size() );
+    // randomly select n elements
+    get_rank_synced_rng()->partial_shuffle( pre_id_rnd, post_id_rnd.size() );
   }
   else
   {
-    // we only shuffle the n first items,
-    // where n is the number of pre synaptic elements
-    global_shuffle( post_id_rnd, pre_id_rnd.size() );
-    post_id_rnd.resize( pre_id_rnd.size() );
+    // randomly select n elements
+    get_rank_synced_rng()->partial_shuffle( post_id_rnd, pre_id_rnd.size() );
   }
 
   // create synapse
@@ -475,7 +463,7 @@ SPManager::delete_synapses_from_pre( const std::vector< size_t >& pre_deleted_id
     {
       *n_it = -global_targets.size();
     }
-    global_shuffle( global_targets, -( *n_it ) );
+    get_rank_synced_rng()->partial_shuffle( global_targets, -( *n_it ) );
 
     for ( int i = 0; i < -( *n_it ); ++i )  // n is negative
     {
@@ -554,7 +542,7 @@ SPManager::delete_synapses_from_post( std::vector< size_t >& post_deleted_id,
     {
       *n_it = -global_sources.size();
     }
-    global_shuffle( global_sources, -( *n_it ) );
+    get_rank_synced_rng()->partial_shuffle( global_sources, -( *n_it ) );
 
     for ( int i = 0; i < -( *n_it ); i++ )  // n is negative
     {
@@ -564,7 +552,7 @@ SPManager::delete_synapses_from_post( std::vector< size_t >& post_deleted_id,
 }
 
 void
-nest::SPManager::get_synaptic_elements( std::string se_name,
+SPManager::get_synaptic_elements( std::string se_name,
   std::vector< size_t >& se_vacant_id,
   std::vector< int >& se_vacant_n,
   std::vector< size_t >& se_deleted_id,
@@ -626,7 +614,7 @@ nest::SPManager::get_synaptic_elements( std::string se_name,
 }
 
 void
-nest::SPManager::serialize_id( std::vector< size_t >& id, std::vector< int >& n, std::vector< size_t >& res )
+SPManager::serialize_id( std::vector< size_t >& id, std::vector< int >& n, std::vector< size_t >& res )
 {
   // populate res with indexes of nodes corresponding to the number of elements
   res.clear();
@@ -645,37 +633,7 @@ nest::SPManager::serialize_id( std::vector< size_t >& id, std::vector< int >& n,
 }
 
 void
-nest::SPManager::global_shuffle( std::vector< size_t >& v )
-{
-  global_shuffle( v, v.size() );
-}
-
-void
-nest::SPManager::global_shuffle( std::vector< size_t >& v, size_t n )
-{
-  assert( n <= v.size() );
-
-  // shuffle res using the global random number generator
-  unsigned int N = v.size();
-  std::vector< size_t > v2;
-  size_t tmp;
-  unsigned int rnd;
-  std::vector< size_t >::iterator rndi;
-  for ( unsigned int i = 0; i < n; i++ )
-  {
-    N = v.size();
-    rnd = get_rank_synced_rng()->ulrand( N );
-    tmp = v[ rnd ];
-    v2.push_back( tmp );
-    rndi = v.begin();
-    v.erase( rndi + rnd );
-  }
-  v = v2;
-}
-
-
-void
-nest::SPManager::enable_structural_plasticity()
+SPManager::enable_structural_plasticity()
 {
   if ( kernel().vp_manager.get_num_threads() > 1 )
   {
@@ -697,7 +655,7 @@ nest::SPManager::enable_structural_plasticity()
 }
 
 void
-nest::SPManager::disable_structural_plasticity()
+SPManager::disable_structural_plasticity()
 {
   structural_plasticity_enabled_ = false;
 }

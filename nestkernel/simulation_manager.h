@@ -34,6 +34,7 @@
 #include "stopwatch.h"
 
 // Includes from nestkernel:
+#include "cycle_time_log.h"
 #include "nest_time.h"
 #include "nest_types.h"
 
@@ -188,6 +189,21 @@ public:
   bool get_eprop_reset_neurons_on_update() const;
 
 private:
+  /**
+   * Agree on changes of connections across ranks and reject them after prepare() or a simulation with axonal delays.
+   *
+   * Called by prepare() and run(), because update_() rebuilds the connection infrastructure also between Run() calls.
+   */
+  void check_connection_changes_();
+
+  /**
+   * Reject combinations of structural plasticity and predominantly axonal delays across all MPI ranks.
+   *
+   * Called by prepare() (before setting prepared_) and run() (because EnableStructuralPlasticity() can be called
+   * after Prepare() or between Run() calls).
+   */
+  void check_structural_plasticity_axonal_delays_();
+
   void call_update_();  //!< actually run simulation, aka wrap update_
   void update_();       //! actually perform simulation
   bool wfr_update_( Node* );
@@ -235,6 +251,10 @@ private:
   Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::Threaded > sw_gather_target_data_;
   Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::Threaded > sw_deliver_spike_data_;
   Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::Threaded > sw_deliver_secondary_data_;
+
+#ifdef CYCLE_TIMERS
+  CycleTimeLog cycle_time_log_;
+#endif
 
   double eprop_update_interval_;
   double eprop_learning_window_;

@@ -32,7 +32,7 @@
 namespace nest
 {
 
-/* BeginUserDocs: synapse, short-term plasticity
+/* BeginUserDocs: synapse, chemical, functional, stp, Tsodyks
 
 Short description
 +++++++++++++++++
@@ -43,8 +43,8 @@ Description
 +++++++++++
 
 This synapse model implements synaptic short-term depression and short-term
-facilitation according to [1]_ and [2]_. It solves Eq (2) from [1]_ and
-modulates U according to eq. (2) of [2]_.
+facilitation according to :footcite:p:`Tsodyks1997` and :footcite:p:`Fuhrmann2002`. It solves Eq (2) from
+:footcite:p:`Tsodyks1997` and modulates U according to eq. (2) of :footcite:p:`Fuhrmann2002`.
 
 This connection merely scales the synaptic weight, based on the spike history
 and the parameters of the kinetic model. Thus, it is suitable for all types
@@ -67,7 +67,7 @@ simulation, make sure to set ``u`` to the same value.
    account. When calculating the weight update, the precise spike time part
    of the timestamp is ignored.
 
-See also [3]_.
+See also :footcite:p:`Maass2002`.
 
 Under identical conditions, the tsodyks2_synapse produces slightly
 lower peak amplitudes than the tsodyks_synapse. However, the
@@ -93,17 +93,7 @@ The following parameters can be set in the status dictionary:
 References
 ++++++++++
 
-.. [1] Tsodyks MV,  Markram H (1997). The neural code between neocortical
-       pyramidal neurons depends on neurotransmitter release probability.
-       PNAS, 94(2):719-23.
-       DOI: https://doi.org/10.1073/pnas.94.2.719
-.. [2] Fuhrman, G, Segev I, Markram H, Tsodyks MV (2002). Coding of
-       temporal information by activity-dependent synapses. Journal of
-       Neurophysiology, 87(1):140-8.
-       DOI: https://doi.org/10.1152/jn.00258.2001
-.. [3] Maass W, Markram H (2002). Synapses as dynamic memory buffers.
-       Neural Networks, 15(2):155-61.
-       DOI: https://doi.org/10.1016/S0893-6080(01)00144-7
+.. footbibliography::
 
 Transmits
 +++++++++
@@ -125,11 +115,11 @@ EndUserDocs */
 void register_tsodyks2_synapse( const std::string& name );
 
 template < typename targetidentifierT >
-class tsodyks2_synapse : public Connection< targetidentifierT >
+class tsodyks2_synapse : public Connection< targetidentifierT, TotalDelay >
 {
 public:
   typedef CommonSynapseProperties CommonPropertiesType;
-  typedef Connection< targetidentifierT > ConnectionBase;
+  typedef Connection< targetidentifierT, TotalDelay > ConnectionBase;
 
   static constexpr ConnectionModelProperties properties = ConnectionModelProperties::HAS_DELAY
     | ConnectionModelProperties::IS_PRIMARY | ConnectionModelProperties::SUPPORTS_HPC
@@ -159,7 +149,7 @@ public:
   // ConnectionBase. This avoids explicit name prefixes in all places these
   // functions are used. Since ConnectionBase depends on the template parameter,
   // they are not automatically found in the base class.
-  using ConnectionBase::get_delay;
+  using ConnectionBase::get_delay_ms;
   using ConnectionBase::get_delay_steps;
   using ConnectionBase::get_rport;
   using ConnectionBase::get_target;
@@ -196,10 +186,10 @@ public:
 
 
   void
-  check_connection( Node& s, Node& t, size_t receptor_type, const CommonPropertiesType& )
+  check_connection( Node& s, Node& t, const size_t receptor_type, const synindex syn_id, const CommonPropertiesType& )
   {
     ConnTestDummyNode dummy_target;
-    ConnectionBase::check_connection_( dummy_target, s, t, receptor_type );
+    ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
   }
 
   void
@@ -243,8 +233,8 @@ tsodyks2_synapse< targetidentifierT >::send( Event& e, size_t t, const CommonSyn
     double u_decay = ( tau_fac_ == 0 ) ? 0.0 : std::exp( -h / tau_fac_ );  // tau_fac == 0 disables facilitation
 
     // now we compute spike number n+1
-    x_ = 1. + ( x_ - x_ * u_ - 1. ) * x_decay;  // Eq. 5 from reference [3]_
-    u_ = U_ + u_ * ( 1. - U_ ) * u_decay;       // Eq. 4 from [3]_
+    x_ = 1. + ( x_ - x_ * u_ - 1. ) * x_decay;  // Eq. 5 from Maass & Markram (2002)
+    u_ = U_ + u_ * ( 1. - U_ ) * u_decay;       // Eq. 4 from Maass & Markram (2002)
   }
 
   // We use the current values for the spike number n.
@@ -285,7 +275,7 @@ tsodyks2_synapse< targetidentifierT >::get_status( Dictionary& d ) const
   d[ names::tau_rec ] = tau_rec_;
   d[ names::tau_fac ] = tau_fac_;
   d[ names::x ] = x_;
-  d[ names::size_of ] = sizeof( *this );
+  d[ names::size_of ] = static_cast< long >( sizeof( *this ) );
 }
 
 template < typename targetidentifierT >

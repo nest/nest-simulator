@@ -182,8 +182,6 @@ public:
     std::vector< int >& se_deleted_n );
 
   void serialize_id( std::vector< size_t >& id, std::vector< int >& n, std::vector< size_t >& res );
-  void global_shuffle( std::vector< size_t >& v );
-  void global_shuffle( std::vector< size_t >& v, size_t n );
 
 private:
   /**
@@ -210,7 +208,7 @@ private:
 inline GrowthCurve*
 SPManager::new_growth_curve( std::string name )
 {
-  const int nc_id = growthcurvedict_.get< int >( name );
+  const long nc_id = growthcurvedict_.get< long >( name );
   return growthcurve_factories_.at( nc_id )->create();
 }
 

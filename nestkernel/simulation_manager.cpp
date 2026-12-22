@@ -26,22 +26,24 @@
 #include <sys/time.h>
 
 // C++ includes:
+#include <format>
 #include <iomanip>
 #include <limits>
 #include <vector>
 
 // Includes from libnestutil:
 #include "numerics.h"
-#include <format>
 
 // Includes from nestkernel:
-#include "connection_manager_impl.h"
+#include "axonal_delay_archiving_node.h"
 #include "event_delivery_manager.h"
 #include "kernel_manager.h"
 #include "stopwatch_impl.h"
 
 
-nest::SimulationManager::SimulationManager()
+namespace nest
+{
+SimulationManager::SimulationManager()
   : clock_( Time::tic( 0L ) )
   , slice_( 0L )
   , to_do_( 0L )
@@ -69,7 +71,7 @@ nest::SimulationManager::SimulationManager()
 }
 
 void
-nest::SimulationManager::initialize( const bool adjust_number_of_threads_or_rng_only )
+SimulationManager::initialize( const bool adjust_number_of_threads_or_rng_only )
 {
   if ( adjust_number_of_threads_or_rng_only )
   {
@@ -106,22 +108,26 @@ nest::SimulationManager::initialize( const bool adjust_number_of_threads_or_rng_
 
   reset_timers_for_preparation();
   reset_timers_for_dynamics();
+
+#ifdef CYCLE_TIMERS
+  cycle_time_log_.clear();
+#endif
 }
 
 void
-nest::SimulationManager::finalize( const bool )
+SimulationManager::finalize( const bool )
 {
 }
 
 void
-nest::SimulationManager::reset_timers_for_preparation()
+SimulationManager::reset_timers_for_preparation()
 {
   sw_communicate_prepare_.reset();
   sw_gather_target_data_.reset();
 }
 
 void
-nest::SimulationManager::reset_timers_for_dynamics()
+SimulationManager::reset_timers_for_dynamics()
 {
   sw_simulate_.reset();
   sw_gather_spike_data_.reset();
@@ -132,7 +138,7 @@ nest::SimulationManager::reset_timers_for_dynamics()
 }
 
 void
-nest::SimulationManager::set_status( const Dictionary& d )
+SimulationManager::set_status( const Dictionary& d )
 {
   // Create an instance of time converter here to capture the current
   // representation of time objects: TICS_PER_MS and TICS_PER_STEP
@@ -223,10 +229,10 @@ nest::SimulationManager::set_status( const Dictionary& d )
       }
       else
       {
-        const double old_res = nest::Time::get_resolution().get_ms();
-        const tic_t old_tpms = nest::Time::get_resolution().get_tics_per_ms();
+        const double old_res = Time::get_resolution().get_ms();
+        const tic_t old_tpms = Time::get_resolution().get_tics_per_ms();
 
-        nest::Time::set_resolution( tics_per_ms, resd );
+        Time::set_resolution( tics_per_ms, resd );
         // adjust to new resolution
         clock_.calibrate();
         // adjust delays in the connection system to new resolution
@@ -262,7 +268,7 @@ nest::SimulationManager::set_status( const Dictionary& d )
       }
       else
       {
-        const double old_res = nest::Time::get_resolution().get_ms();
+        const double old_res = Time::get_resolution().get_ms();
 
         Time::set_resolution( resd );
         clock_.calibrate();  // adjust to new resolution
@@ -451,12 +457,12 @@ nest::SimulationManager::set_status( const Dictionary& d )
 }
 
 void
-nest::SimulationManager::get_status( Dictionary& d )
+SimulationManager::get_status( Dictionary& d )
 {
   d[ names::ms_per_tic ] = Time::get_ms_per_tic();
   d[ names::tics_per_ms ] = Time::get_tics_per_ms();
   d[ names::tics_per_step ] =
-    static_cast< size_t >( Time::get_tics_per_step() );  // casting to avoid extra checks of any types
+    static_cast< long >( Time::get_tics_per_step() );  // casting to avoid extra checks of any types
   d[ names::resolution ] = Time::get_resolution().get_ms();
 
   d[ names::T_min ] = Time::min().get_ms();
@@ -472,7 +478,7 @@ nest::SimulationManager::get_status( Dictionary& d )
   d[ names::wfr_comm_interval ] = wfr_comm_interval_;
   d[ names::wfr_tol ] = wfr_tol_;
   d[ names::wfr_max_iterations ] = wfr_max_iterations_;
-  d[ names::wfr_interpolation_order ] = wfr_interpolation_order_;
+  d[ names::wfr_interpolation_order ] = static_cast< long >( wfr_interpolation_order_ );
 
   d[ names::update_time_limit ] = update_time_limit_;
   d[ names::min_update_time ] = min_update_time_;
@@ -491,10 +497,16 @@ nest::SimulationManager::get_status( Dictionary& d )
   d[ names::eprop_update_interval ] = eprop_update_interval_;
   d[ names::eprop_learning_window ] = eprop_learning_window_;
   d[ names::eprop_reset_neurons_on_update ] = eprop_reset_neurons_on_update_;
+
+#ifdef CYCLE_TIMERS
+  Dictionary log_events;
+  cycle_time_log_.to_dict( log_events );
+  d[ names::cycle_time_log ] = log_events;
+#endif
 }
 
 void
-nest::SimulationManager::prepare()
+SimulationManager::prepare()
 {
   assert( kernel().is_initialized() );
 
@@ -512,6 +524,8 @@ nest::SimulationManager::prepare()
       "earlier error. Please run ResetKernel first." );
   }
 
+  check_structural_plasticity_axonal_delays_();
+
   // reset profiling timers
   reset_timers_for_dynamics();
   kernel().event_delivery_manager.reset_timers_for_dynamics();
@@ -520,9 +534,11 @@ nest::SimulationManager::prepare()
   t_slice_begin_ = timeval();  // set to timeval{0, 0} as unset flag
   t_slice_end_ = timeval();    // set to timeval{0, 0} as unset flag
 
+  check_connection_changes_();
+
   // find shortest and longest delay across all MPI processes
   // this call sets the member variables
-  kernel().connection_manager.update_delay_extrema_();
+  kernel().connection_manager.update_delay_extrema_( true );
   kernel().event_delivery_manager.init_moduli();
 
   // if at the beginning of a simulation, set up spike buffers
@@ -534,6 +550,16 @@ nest::SimulationManager::prepare()
   kernel().node_manager.update_thread_local_node_data();
   kernel().node_manager.prepare_nodes();
 
+  // Nodes created after a Simulate() that ended inside a slice are updated, and can spike, before the connection
+  // infrastructure is rebuilt at the start of the next slice; the target table must have their entries by then.
+  if ( simulated_ and kernel().node_manager.have_nodes_changed() )
+  {
+#pragma omp parallel
+    {
+      kernel().connection_manager.prepare_target_table( kernel().vp_manager.get_thread_id() );
+    }
+  }
+
   // we have to do enter_runtime after prepare_nodes, since we use
   // calibrate to map the ports of MUSIC devices, which has to be done
   // before enter_runtime
@@ -544,12 +570,17 @@ nest::SimulationManager::prepare()
   }
   prepared_ = true;
 
-  // check whether waveform relaxation is used on any MPI process;
-  // needs to be called before update_connection_intrastructure_since
-  // it resizes coefficient arrays for secondary events
+  // check whether waveform relaxation is used on any MPI process; needs to be called before
+  // update_connection_infrastructure() since it resizes coefficient arrays for secondary events
   kernel().node_manager.check_wfr_use();
 
-  if ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed() )
+  // Only update connection infrastructure if we have not simulated yet. Otherwise,
+  // there might still be spikes in the event delivery data structures destined for
+  // connections that have been deleted. See #3489.
+  // We must do this here once before the first simulation round because WFR otherwise
+  // cannot do its pre-step in the first time slice.
+  if ( not simulated_
+    and ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed() ) )
   {
 #pragma omp parallel
     {
@@ -560,7 +591,7 @@ nest::SimulationManager::prepare()
 }
 
 void
-nest::SimulationManager::assert_valid_simtime( Time const& t )
+SimulationManager::assert_valid_simtime( Time const& t )
 {
   if ( t == Time::ms( 0.0 ) )
   {
@@ -601,7 +632,44 @@ nest::SimulationManager::assert_valid_simtime( Time const& t )
 }
 
 void
-nest::SimulationManager::run( Time const& t )
+SimulationManager::check_connection_changes_()
+{
+  // SynapseCollection.disconnect() changes only local connections and can be called on some ranks only, as in
+  // `if conns: conns.disconnect()`. update_delay_extrema_() in prepare() and update_() decide on each rank from these
+  // flags whether to enter MPI collectives, so all ranks must agree. Checked in builds with assertions.
+  if ( kernel().mpi_manager.any_true( kernel().connection_manager.connections_have_changed() )
+    and not kernel().connection_manager.connections_have_changed() )
+  {
+    kernel().connection_manager.set_connections_have_changed();
+  }
+  assert( kernel().mpi_manager.equal_cross_ranks(
+    kernel().node_manager.have_nodes_changed() + 2 * kernel().connection_manager.connections_have_changed() ) );
+
+  // The correction entries of neurons with predominantly axonal delays refer to synapses by their local connection
+  // index, which the rebuild of the connection infrastructure after a change renumbers, and their buffers are sized
+  // in prepare(). The flag of the change agrees across ranks, so either all ranks or none enter any_true() and throw.
+  if ( ( simulated_ or prepared_ ) and kernel().connection_manager.connections_have_changed()
+    and kernel().mpi_manager.any_true( kernel().connection_manager.have_predominant_axonal_delays() ) )
+  {
+    throw KernelException(
+      "Connections have changed during simulation, which is not allowed when using axonal delays!" );
+  }
+}
+
+void
+SimulationManager::check_structural_plasticity_axonal_delays_()
+{
+  // have_predominant_axonal_delays() is rank-local, whereas is_structural_plasticity_enabled() agrees across ranks.
+  // Check structural plasticity first so all ranks enter any_true() together and skip MPI communication when off.
+  if ( kernel().sp_manager.is_structural_plasticity_enabled()
+    and kernel().mpi_manager.any_true( kernel().connection_manager.have_predominant_axonal_delays() ) )
+  {
+    throw KernelException( "Structural plasticity is not compatible with axonal delays!" );
+  }
+}
+
+void
+SimulationManager::run( Time const& t )
 {
   assert_valid_simtime( t );
 
@@ -613,6 +681,11 @@ nest::SimulationManager::run( Time const& t )
     LOG( VerbosityLevel::ERROR, "SimulationManager::run", msg );
     throw KernelException();
   }
+
+  // Run() does not call prepare(), but update_() rebuilds the connection infrastructure after changes between Run()
+  // calls, so the same checks apply.
+  check_connection_changes_();
+  check_structural_plasticity_axonal_delays_();
 
   to_do_ += t.get_steps();
   to_do_total_ = to_do_;
@@ -661,7 +734,7 @@ nest::SimulationManager::run( Time const& t )
 }
 
 void
-nest::SimulationManager::cleanup()
+SimulationManager::cleanup()
 {
   if ( not prepared_ )
   {
@@ -681,7 +754,7 @@ nest::SimulationManager::cleanup()
 }
 
 void
-nest::SimulationManager::call_update_()
+SimulationManager::call_update_()
 {
   assert( kernel().is_initialized() and not inconsistent_state_ );
 
@@ -737,7 +810,7 @@ nest::SimulationManager::call_update_()
 }
 
 void
-nest::SimulationManager::update_connection_infrastructure( const size_t tid )
+SimulationManager::update_connection_infrastructure( const size_t tid )
 {
   kernel().get_omp_synchronization_construction_stopwatch().start();
 #pragma omp barrier
@@ -745,7 +818,12 @@ nest::SimulationManager::update_connection_infrastructure( const size_t tid )
 
   sw_communicate_prepare_.start();
 
-  kernel().connection_manager.sort_connections( tid );
+  // Only sort when connections changed: sort_connections() uses an unstable sort, so rebuilding after Create() alone
+  // would reorder connections with the same source and invalidate existing SynapseCollections.
+  if ( kernel().connection_manager.connections_have_changed() )
+  {
+    kernel().connection_manager.sort_connections( tid );
+  }
   sw_gather_target_data_.start();
   kernel().connection_manager.restructure_connection_tables( tid );
   kernel().connection_manager.collect_compressed_spike_data( tid );
@@ -817,19 +895,24 @@ nest::SimulationManager::update_connection_infrastructure( const size_t tid )
   {
     kernel().connection_manager.clear_compressed_spike_data_map();
     kernel().node_manager.set_have_nodes_changed( false );
+    if ( kernel().connection_manager.use_compressed_spikes()
+      and kernel().connection_manager.connections_have_changed() )
+    {
+      kernel().connection_manager.increment_connection_table_version();
+    }
     kernel().connection_manager.unset_connections_have_changed();
   }
   sw_communicate_prepare_.stop();
 }
 
 bool
-nest::SimulationManager::wfr_update_( Node* n )
+SimulationManager::wfr_update_( Node* n )
 {
   return ( n->wfr_update( clock_, from_step_, to_step_ ) );
 }
 
 void
-nest::SimulationManager::update_()
+SimulationManager::update_()
 {
   // to store done values of the different threads
   std::vector< bool > done;
@@ -842,6 +925,11 @@ nest::SimulationManager::update_()
   // End of variables updated by master thread
 
   std::vector< std::exception_ptr > exceptions_raised( kernel().vp_manager.get_num_threads() );
+
+#ifdef CYCLE_TIMERS
+  double start_current_communicate = kernel().event_delivery_manager.get_sw_communicate_spike_data().elapsed();
+  size_t start_local_spike_counter = kernel().event_delivery_manager.get_local_spike_counter();
+#endif
 
 // parallel section begins
 #pragma omp parallel
@@ -914,9 +1002,17 @@ nest::SimulationManager::update_()
 // end of master section, all threads have to synchronize at this point
 #pragma omp barrier
 #endif
+
+          // The spikes and secondary events of the previous slice have been delivered through the tables they were
+          // sent with, so the connection infrastructure can be rebuilt now (#3489). Rebuilding before the
+          // waveform-relaxation iterations and the structural-plasticity update lets both use the new tables.
+          if ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed() )
+          {
+            update_connection_infrastructure( tid );
+          }
         }  // if from_step == 0
 
-        // preliminary update of nodes that use waveform relaxtion, only
+        // preliminary update of nodes that use waveform relaxation, only
         // necessary if secondary connections exist and any node uses
         // wfr
         if ( kernel().connection_manager.secondary_connections_exist() and kernel().node_manager.wfr_is_used() )
@@ -1055,6 +1151,16 @@ nest::SimulationManager::update_()
           }
         }
 
+        // Retire expired entries before advance_time_() rotates the buffer indices.
+        // Frozen nodes still receive spikes, so include them here.
+        if ( kernel().node_manager.has_axonal_delay_nodes() )
+        {
+          for ( AxonalDelayArchivingNode* node : kernel().node_manager.get_axonal_delay_nodes_on_thread( tid ) )
+          {
+            node->retire_correction_entries_stdp_ax_delay( from_step_, to_step_ );
+          }
+        }
+
         sw_update_.stop();
 
         // parallel section ends, wait until all threads are done -> synchronize
@@ -1104,6 +1210,20 @@ nest::SimulationManager::update_()
           // exceptions in parallel context. So we set a flag and process it immediately
           // after the master section.
           update_time_limit_exceeded = update_time > update_time_limit_;
+#ifdef CYCLE_TIMERS
+
+          const double end_current_communicate =
+            kernel().event_delivery_manager.get_sw_communicate_spike_data().elapsed();
+          const double communicate_time = end_current_communicate - start_current_communicate;
+          start_current_communicate = end_current_communicate;
+
+          const size_t end_local_spike_counter = kernel().event_delivery_manager.get_local_spike_counter();
+          const size_t local_spike_counter = end_local_spike_counter - start_local_spike_counter;
+          start_local_spike_counter = end_local_spike_counter;
+
+          cycle_time_log_.add_entry( update_time, communicate_time, local_spike_counter );
+
+#endif
         }
 // end of master section, all threads have to synchronize at this point
 #pragma omp barrier
@@ -1160,7 +1280,7 @@ nest::SimulationManager::update_()
 }
 
 void
-nest::SimulationManager::advance_time_()
+SimulationManager::advance_time_()
 {
   // time now advanced time by the duration of the previous step
   to_do_ -= to_step_ - from_step_;
@@ -1194,7 +1314,7 @@ nest::SimulationManager::advance_time_()
 }
 
 void
-nest::SimulationManager::print_progress_()
+SimulationManager::print_progress_()
 {
   double rt_factor = 0.0;
 
@@ -1220,8 +1340,10 @@ nest::SimulationManager::print_progress_()
   std::flush( std::cout );
 }
 
-nest::Time const
-nest::SimulationManager::get_previous_slice_origin() const
+Time const
+SimulationManager::get_previous_slice_origin() const
 {
   return clock_ - Time::step( kernel().connection_manager.get_min_delay() );
 }
+
+}  // namespace nest

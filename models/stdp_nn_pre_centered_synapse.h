@@ -36,7 +36,7 @@
 namespace nest
 {
 
-/* BeginUserDocs: synapse, spike-timing-dependent plasticity
+/* BeginUserDocs: synapse, chemical, functional, stdp
 
 Short description
 +++++++++++++++++
@@ -49,7 +49,7 @@ Description
 
 ``stdp_nn_pre_centered_synapse`` is a connector to create synapses with spike
 time dependent plasticity with the ``presynaptic``-centered nearest-neighbour
-spike pairing scheme, as described in [1]_.
+spike pairing scheme, as described in :footcite:p:`Izhikevich2003b`.
 
 Each presynaptic spike is taken into account in the STDP weight change rule
 with the nearest preceding postsynaptic one and the nearest succeeding
@@ -58,7 +58,7 @@ So, when a presynaptic spike occurs, it is accounted in the depression rule
 with the nearest preceding postsynaptic one; and when a postsynaptic spike
 occurs, it is accounted in the facilitation rule with all preceding
 presynaptic spikes that were not earlier than the previous postsynaptic
-spike. For a clear illustration of this scheme see fig. 7B in [2]_.
+spike. For a clear illustration of this scheme see fig. 7B in :footcite:p:`Morrison2008`.
 
 The pairs exactly coinciding (so that ``presynaptic_spike == postsynaptic_spike
 + dendritic_delay``), leading to zero ``delta_t``, are discarded. In this case the
@@ -67,7 +67,7 @@ post/presynaptic one (for example, ``pre=={10 ms; 20 ms}`` and ``post=={20 ms}``
 result in a potentiation pair 20-to-10).
 
 The implementation involves two additional variables - presynaptic and
-postsynaptic traces [2]_. The presynaptic trace decays exponentially over
+postsynaptic traces :footcite:p:`Morrison2008`. The presynaptic trace decays exponentially over
 time with the time constant ``tau_plus``, increases by 1 on a pre-spike
 occurrence, and is reset to 0 on a post-spike occurrence. The postsynaptic
 trace (implemented on the postsynaptic neuron side) decays with the time
@@ -102,12 +102,7 @@ SpikeEvent
 References
 ++++++++++
 
-.. [1] Izhikevich E. M., Desai N. S. (2003) Relating STDP to BCM,
-       Neural Comput. 15, 1511--1523
-
-.. [2] Morrison A., Diesmann M., and Gerstner W. (2008) Phenomenological
-       models of synaptic plasticity based on spike timing,
-       Biol. Cybern. 98, 459--478
+.. footbibliography::
 
 See also
 ++++++++
@@ -127,12 +122,12 @@ EndUserDocs */
 void register_stdp_nn_pre_centered_synapse( const std::string& name );
 
 template < typename targetidentifierT >
-class stdp_nn_pre_centered_synapse : public Connection< targetidentifierT >
+class stdp_nn_pre_centered_synapse : public Connection< targetidentifierT, TotalDelay >
 {
 
 public:
   typedef CommonSynapseProperties CommonPropertiesType;
-  typedef Connection< targetidentifierT > ConnectionBase;
+  typedef Connection< targetidentifierT, TotalDelay > ConnectionBase;
 
   static constexpr ConnectionModelProperties properties = ConnectionModelProperties::HAS_DELAY
     | ConnectionModelProperties::IS_PRIMARY | ConnectionModelProperties::SUPPORTS_HPC
@@ -156,7 +151,7 @@ public:
   // ConnectionBase. This avoids explicit name prefixes in all places these
   // functions are used. Since ConnectionBase depends on the template parameter,
   // they are not automatically found in the base class.
-  using ConnectionBase::get_delay;
+  using ConnectionBase::get_delay_ms;
   using ConnectionBase::get_delay_steps;
   using ConnectionBase::get_rport;
   using ConnectionBase::get_target;
@@ -192,13 +187,13 @@ public:
   };
 
   void
-  check_connection( Node& s, Node& t, size_t receptor_type, const CommonPropertiesType& )
+  check_connection( Node& s, Node& t, const size_t receptor_type, const synindex syn_id, const CommonPropertiesType& )
   {
     ConnTestDummyNode dummy_target;
 
-    ConnectionBase::check_connection_( dummy_target, s, t, receptor_type );
+    ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
 
-    t.register_stdp_connection( t_lastspike_ - get_delay(), get_delay() );
+    t.register_stdp_connection( t_lastspike_ - get_delay_ms(), get_delay_ms(), 0 );
   }
 
   void
@@ -254,7 +249,7 @@ stdp_nn_pre_centered_synapse< targetidentifierT >::send( Event& e, size_t t, con
   // use accessor functions (inherited from Connection< >) to obtain delay and
   // target
   Node* target = get_target( t );
-  double dendritic_delay = get_delay();
+  double dendritic_delay = get_delay_ms();
 
   // get spike history in relevant range (t1, t2] from postsynaptic neuron
   std::deque< histentry >::iterator start;
@@ -345,7 +340,7 @@ stdp_nn_pre_centered_synapse< targetidentifierT >::get_status( Dictionary& d ) c
   d[ names::mu_minus ] = mu_minus_;
   d[ names::Wmax ] = Wmax_;
   d[ names::Kplus ] = Kplus_;
-  d[ names::size_of ] = sizeof( *this );
+  d[ names::size_of ] = static_cast< long >( sizeof( *this ) );
 }
 
 template < typename targetidentifierT >

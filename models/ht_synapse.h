@@ -29,7 +29,7 @@
 namespace nest
 {
 
-/* BeginUserDocs: synapse, Hill-Tononi plasticity
+/* BeginUserDocs: synapse, chemical, functional, stp, Hill-Tononi
 
 Short description
 +++++++++++++++++
@@ -39,7 +39,7 @@ Synapse with depression after Hill & Tononi (2005)
 Description
 +++++++++++
 
-This synapse implements the depression model described in [1]_, p 1678.
+This synapse implements the depression model described in :footcite:p:`Hill2005`, p 1678.
 
 Synaptic dynamics are given by
 
@@ -81,9 +81,7 @@ The following parameters can be set in the status dictionary:
 References
 ++++++++++
 
-.. [1] Hill S, Tononi G (2005). Modeling sleep and wakefulness in the
-       thalamocortical system. Journal of Neurophysiology. 93:1671-1698.
-       DOI: https://doi.org/10.1152/jn.00915.2004
+.. footbibliography::
 
 Transmits
 +++++++++
@@ -105,11 +103,11 @@ EndUserDocs */
 void register_ht_synapse( const std::string& name );
 
 template < typename targetidentifierT >
-class ht_synapse : public Connection< targetidentifierT >
+class ht_synapse : public Connection< targetidentifierT, TotalDelay >
 {
 public:
   typedef CommonSynapseProperties CommonPropertiesType;
-  typedef Connection< targetidentifierT > ConnectionBase;
+  typedef Connection< targetidentifierT, TotalDelay > ConnectionBase;
 
   static constexpr ConnectionModelProperties properties = ConnectionModelProperties::HAS_DELAY
     | ConnectionModelProperties::IS_PRIMARY | ConnectionModelProperties::SUPPORTS_HPC
@@ -131,7 +129,7 @@ public:
   // ConnectionBase. This avoids explicit name prefixes in all places these
   // functions are used. Since ConnectionBase depends on the template parameter,
   // they are not automatically found in the base class.
-  using ConnectionBase::get_delay;
+  using ConnectionBase::get_delay_ms;
   using ConnectionBase::get_delay_steps;
   using ConnectionBase::get_rport;
   using ConnectionBase::get_target;
@@ -174,10 +172,10 @@ public:
   };
 
   void
-  check_connection( Node& s, Node& t, size_t receptor_type, const CommonPropertiesType& )
+  check_connection( Node& s, Node& t, const size_t receptor_type, const synindex syn_id, const CommonPropertiesType& )
   {
     ConnTestDummyNode dummy_target;
-    ConnectionBase::check_connection_( dummy_target, s, t, receptor_type );
+    ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
   }
 
   //! allows efficient initialization from ConnectorModel::add_connection()
@@ -250,7 +248,7 @@ ht_synapse< targetidentifierT >::get_status( Dictionary& d ) const
   d[ names::tau_P ] = tau_P_;
   d[ names::delta_P ] = delta_P_;
   d[ names::P ] = p_;
-  d[ names::size_of ] = sizeof( *this );
+  d[ names::size_of ] = static_cast< long >( sizeof( *this ) );
 }
 
 template < typename targetidentifierT >

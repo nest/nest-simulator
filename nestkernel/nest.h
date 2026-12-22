@@ -118,18 +118,6 @@ void connect( NodeCollectionPTR sources,
   const std::vector< Dictionary >& synapse_params );
 
 /**
- * Disconnect nodes.
- *
- * @param connectivity Must be one-to-one or all-to-all.
- * @param synapse_params Can contain only a synapse model to limit disconnection to that model. Must be vector of length
- * 1, but is still passed as vector for compatibility with ConnBuilder constructor.
- */
-void disconnect( NodeCollectionPTR sources,
-  NodeCollectionPTR targets,
-  const Dictionary& connectivity,
-  const std::vector< Dictionary >& synapse_params );
-
-/**
  * Create tripartite connections
  *
  * @note `synapse_specs` is dictionary `{"primary": <syn_spec>, "third_in": <syn_spec>, "third_out": <syn_spec>}`; all
@@ -158,20 +146,43 @@ void connect_tripartite( NodeCollectionPTR sources,
  * and M additional synapse parameters, p_keys has a size of M, and the p_values array
  * has length of M*n.
  */
-void connect_arrays( long* sources,
-  long* targets,
-  double* weights,
-  double* delays,
+void connect_arrays( const long* sources,
+  const long* targets,
+  const double* weights,
+  const double* delays,
+  const double* dendritic_delays,
+  const double* axonal_delays,
   const std::vector< std::string >& p_keys,
-  double* p_values,
+  const double* p_values,
   size_t n,
   const std::string& syn_model );
 
 void connect_sonata( const Dictionary& graph_specs, const long hyperslab_size );
 
-std::deque< ConnectionID > get_connections( const Dictionary& dict );
+/**
+ * Disconnect nodes.
+ *
+ * @param connectivity Must be one-to-one or all-to-all.
+ * @param synapse_params Can contain only a synapse model to limit disconnection to that model. Must be vector of length
+ * 1, but is still passed as vector for compatibility with ConnBuilder constructor.
+ */
+void disconnect( NodeCollectionPTR sources,
+  NodeCollectionPTR targets,
+  const Dictionary& connectivity,
+  const std::vector< Dictionary >& synapse_params );
 
+/**
+ * Disconnect specific connections.
+ *
+ * Disconnect all connections speficied.
+ *
+ * @note It is the caller's responsibility to ensure that the connections are valid.
+ */
 void disconnect( const std::deque< ConnectionID >& conns );
+
+std::vector< std::deque< ConnectionID > > get_connections( const Dictionary& dict );
+
+size_t get_connection_table_version();
 
 void simulate( const double t );
 
@@ -235,7 +246,7 @@ void copy_model( const std::string& oldmodname, const std::string& newmodname, c
 void set_model_defaults( const std::string& model_name, const Dictionary& );
 Dictionary get_model_defaults( const std::string& model_name );
 
-ParameterPTR create_parameter( const boost::any& );
+ParameterPTR create_parameter( const any_type& );
 ParameterPTR create_parameter( const double );
 ParameterPTR create_parameter( const long );
 ParameterPTR create_parameter( const Dictionary& param_dict );

@@ -47,6 +47,9 @@ EventDeliveryManager::EventDeliveryManager()
   : off_grid_spiking_( false )
   , moduli_()
   , slice_moduli_()
+  , num_moduli_( 0 )
+  , offsets_()
+  , slice_moduli_period_( 1 )
   , emitted_spikes_register_()
   , off_grid_emitted_spikes_register_()
   , send_buffer_secondary_events_()
@@ -259,47 +262,35 @@ EventDeliveryManager::init_moduli()
   // with given time stamps, relative to the beginning of the slice in which
   // the spikes are delivered from the queue, ie, the slice after the one
   // in which they were generated. The pertaining offsets are 0..max_delay-1.
-  moduli_.resize( min_delay + max_delay );
-
-  for ( long d = 0; d < min_delay + max_delay; ++d )
+  // The table covers two periods, so that offset + d never needs a wrap-around.
+  num_moduli_ = min_delay + max_delay;
+  moduli_.resize( 2 * num_moduli_ );
+  for ( long i = 0; i < 2 * num_moduli_; ++i )
   {
-    moduli_[ d ] = ( kernel().simulation_manager.get_clock().get_steps() + d ) % ( min_delay + max_delay );
+    moduli_[ i ] = i % num_moduli_;
   }
 
   // Slice-based ring-buffers have one bin per min_delay steps,
   // up to max_delay.  Time is counted as for normal ring buffers.
-  // The slice_moduli_ table maps time steps to these bins
-  const size_t nbuff = static_cast< size_t >( std::ceil( static_cast< double >( min_delay + max_delay ) / min_delay ) );
-  slice_moduli_.resize( min_delay + max_delay );
-  for ( long d = 0; d < min_delay + max_delay; ++d )
+  // The slice_moduli_ table maps time steps to these bins; it is periodic in the clock with period min_delay * nbuff.
+  const long nbuff = static_cast< long >( std::ceil( static_cast< double >( min_delay + max_delay ) / min_delay ) );
+  slice_moduli_period_ = min_delay * nbuff;
+  slice_moduli_.resize( slice_moduli_period_ + num_moduli_ );
+  for ( long i = 0; i < slice_moduli_period_ + num_moduli_; ++i )
   {
-    slice_moduli_[ d ] = ( ( kernel().simulation_manager.get_clock().get_steps() + d ) / min_delay ) % nbuff;
+    slice_moduli_[ i ] = ( i / min_delay ) % nbuff;
   }
+
+  update_moduli();
 }
 
 void
 EventDeliveryManager::update_moduli()
 {
-  long min_delay = kernel().connection_manager.get_min_delay();
-  long max_delay = kernel().connection_manager.get_max_delay();
-  assert( min_delay != 0 );
-  assert( max_delay != 0 );
-
-  /*
-   * Note that for updating the modulos, it is sufficient
-   * to rotate the buffer to the left.
-   */
-  assert( moduli_.size() == ( size_t ) ( min_delay + max_delay ) );
-  std::rotate( moduli_.begin(), moduli_.begin() + min_delay, moduli_.end() );
-
-  // For the slice-based ring buffer, we cannot rotate the table, but
-  // have to re-compute it, since max_delay_ may not be a multiple of
-  // min_delay_.  Reference time is the time at the beginning of the slice.
-  const size_t nbuff = static_cast< size_t >( std::ceil( static_cast< double >( min_delay + max_delay ) / min_delay ) );
-  for ( long d = 0; d < min_delay + max_delay; ++d )
-  {
-    slice_moduli_[ d ] = ( ( kernel().simulation_manager.get_clock().get_steps() + d ) / min_delay ) % nbuff;
-  }
+  assert( num_moduli_ > 0 );
+  const long steps = kernel().simulation_manager.get_clock().get_steps();
+  offsets_.moduli_offset_ = steps % num_moduli_;
+  offsets_.slice_moduli_offset_ = steps % slice_moduli_period_;
 }
 
 void
@@ -377,10 +368,17 @@ EventDeliveryManager::gather_spike_data_( std::vector< SpikeDataT >& send_buffer
   {
     const size_t new_buff_size_per_rank =
       std::max( 2UL, static_cast< size_t >( ( 1 + send_recv_buffer_shrink_spare_ ) * global_max_spikes_per_rank_ ) );
-    kernel().mpi_manager.set_buffer_size_spike_data(
-      kernel().mpi_manager.get_num_processes() * new_buff_size_per_rank );
-    resize_send_recv_buffers_spike_data_();
-    send_recv_buffer_resize_log_.add_entry( global_max_spikes_per_rank_, new_buff_size_per_rank );
+
+    // Once the buffer has reached its minimum size, the shrink condition above remains true in every round with
+    // (almost) no spikes, while the size does not change. Only resize and log if the size actually changes, so that
+    // the resize log does not grow without bound.
+    if ( new_buff_size_per_rank != old_buff_size_per_rank )
+    {
+      kernel().mpi_manager.set_buffer_size_spike_data(
+        kernel().mpi_manager.get_num_processes() * new_buff_size_per_rank );
+      resize_send_recv_buffers_spike_data_();
+      send_recv_buffer_resize_log_.add_entry( global_max_spikes_per_rank_, new_buff_size_per_rank );
+    }
   }
 
   /* The following do-while loop is executed
@@ -658,10 +656,10 @@ EventDeliveryManager::deliver_events_( const size_t tid, const std::vector< Spik
           const SpikeDataT& spike_data = recv_buffer[ rank * spike_buffer_size_per_rank + i * SPIKES_PER_BATCH + j ];
           se_batch[ j ].set_stamp( prepared_timestamps[ spike_data.get_lag() ] );
           se_batch[ j ].set_offset( spike_data.get_offset() );
+          se_batch[ j ].set_flush_event_flag( spike_data.is_flush_event() );
           tid_batch[ j ] = spike_data.get_tid();
           syn_id_batch[ j ] = spike_data.get_syn_id();
           lcid_batch[ j ] = spike_data.get_lcid();
-          se_batch[ j ].set_sender_node_id_info( tid_batch[ j ], syn_id_batch[ j ], lcid_batch[ j ] );
         }
         for ( size_t j = 0; j < SPIKES_PER_BATCH; ++j )
         {
@@ -679,10 +677,10 @@ EventDeliveryManager::deliver_events_( const size_t tid, const std::vector< Spik
           recv_buffer[ rank * spike_buffer_size_per_rank + num_batches * SPIKES_PER_BATCH + j ];
         se_batch[ j ].set_stamp( prepared_timestamps[ spike_data.get_lag() ] );
         se_batch[ j ].set_offset( spike_data.get_offset() );
+        se_batch[ j ].set_flush_event_flag( spike_data.is_flush_event() );
         tid_batch[ j ] = spike_data.get_tid();
         syn_id_batch[ j ] = spike_data.get_syn_id();
         lcid_batch[ j ] = spike_data.get_lcid();
-        se_batch[ j ].set_sender_node_id_info( tid_batch[ j ], syn_id_batch[ j ], lcid_batch[ j ] );
       }
       for ( size_t j = 0; j < num_remaining_entries; ++j )
       {
@@ -702,7 +700,7 @@ EventDeliveryManager::deliver_events_( const size_t tid, const std::vector< Spik
 
           se_batch[ j ].set_stamp( prepared_timestamps[ spike_data.get_lag() ] );
           se_batch[ j ].set_offset( spike_data.get_offset() );
-
+          se_batch[ j ].set_flush_event_flag( spike_data.is_flush_event() );
           syn_id_batch[ j ] = spike_data.get_syn_id();
           // for compressed spikes lcid holds the index in the
           // compressed_spike_data structure
@@ -714,15 +712,6 @@ EventDeliveryManager::deliver_events_( const size_t tid, const std::vector< Spik
           const std::vector< SpikeData >& compressed_spike_data =
             kernel().connection_manager.get_compressed_spike_data( syn_id_batch[ j ], lcid_batch[ j ] );
           lcid_batch[ j ] = compressed_spike_data[ tid ].get_lcid();
-        }
-        for ( size_t j = 0; j < SPIKES_PER_BATCH; ++j )
-        {
-          if ( lcid_batch[ j ] != invalid_lcid )
-          {
-            // non-local sender -> receiver retrieves ID of sender Node from SourceTable based on tid, syn_id, lcid
-            // only if needed, as this is computationally costly
-            se_batch[ j ].set_sender_node_id_info( tid, syn_id_batch[ j ], lcid_batch[ j ] );
-          }
         }
         for ( size_t j = 0; j < SPIKES_PER_BATCH; ++j )
         {
@@ -740,6 +729,7 @@ EventDeliveryManager::deliver_events_( const size_t tid, const std::vector< Spik
           recv_buffer[ rank * spike_buffer_size_per_rank + num_batches * SPIKES_PER_BATCH + j ];
         se_batch[ j ].set_stamp( prepared_timestamps[ spike_data.get_lag() ] );
         se_batch[ j ].set_offset( spike_data.get_offset() );
+        se_batch[ j ].set_flush_event_flag( spike_data.is_flush_event() );
         syn_id_batch[ j ] = spike_data.get_syn_id();
         // for compressed spikes lcid holds the index in the
         // compressed_spike_data structure
@@ -751,15 +741,6 @@ EventDeliveryManager::deliver_events_( const size_t tid, const std::vector< Spik
         const std::vector< SpikeData >& compressed_spike_data =
           kernel().connection_manager.get_compressed_spike_data( syn_id_batch[ j ], lcid_batch[ j ] );
         lcid_batch[ j ] = compressed_spike_data[ tid ].get_lcid();
-      }
-      for ( size_t j = 0; j < num_remaining_entries; ++j )
-      {
-        if ( lcid_batch[ j ] != invalid_lcid )
-        {
-          // non-local sender -> receiver retrieves ID of sender Node from SourceTable based on tid, syn_id, lcid
-          // only if needed, as this is computationally costly
-          se_batch[ j ].set_sender_node_id_info( tid, syn_id_batch[ j ], lcid_batch[ j ] );
-        }
       }
       for ( size_t j = 0; j < num_remaining_entries; ++j )
       {
@@ -1034,7 +1015,7 @@ EventDeliveryManager::collocate_target_data_buffers_compressed_( const size_t ti
 
 
 void
-nest::EventDeliveryManager::set_complete_marker_target_data_( const AssignedRanks& assigned_ranks,
+EventDeliveryManager::set_complete_marker_target_data_( const AssignedRanks& assigned_ranks,
   const TargetSendBufferPosition& send_buffer_position )
 {
   for ( size_t rank = assigned_ranks.begin; rank < assigned_ranks.end; ++rank )
@@ -1045,7 +1026,7 @@ nest::EventDeliveryManager::set_complete_marker_target_data_( const AssignedRank
 }
 
 bool
-nest::EventDeliveryManager::distribute_target_data_buffers_( const size_t tid )
+EventDeliveryManager::distribute_target_data_buffers_( const size_t tid )
 {
   bool are_others_completed = true;
   const unsigned int send_recv_count_target_data_per_rank =
@@ -1083,5 +1064,19 @@ nest::EventDeliveryManager::distribute_target_data_buffers_( const size_t tid )
 
   return are_others_completed;
 }
+
+#ifdef CYCLE_TIMERS
+Stopwatch< StopwatchGranularity::Detailed, StopwatchParallelism::MasterOnly >
+EventDeliveryManager::get_sw_communicate_spike_data() const
+{
+  return sw_communicate_spike_data_;
+}
+
+size_t
+EventDeliveryManager::get_local_spike_counter() const
+{
+  return std::accumulate( local_spike_counter_.begin(), local_spike_counter_.end(), 0 );
+}
+#endif
 
 }  // of namespace nest

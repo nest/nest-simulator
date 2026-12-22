@@ -23,9 +23,6 @@
 #include "weight_recorder.h"
 
 
-// Includes from libnestutil:
-#include <format>
-
 // Includes from nestkernel:
 #include "event_delivery_manager_impl.h"
 #include "kernel_manager.h"
@@ -33,20 +30,23 @@
 #include "nest_impl.h"
 #include "node_collection.h"
 
+
+namespace nest
+{
 void
-nest::register_weight_recorder( const std::string& name )
+register_weight_recorder( const std::string& name )
 {
   register_node_model< weight_recorder >( name );
 }
 
 // record time, node ID, weight and receiver node ID
-nest::weight_recorder::weight_recorder()
+weight_recorder::weight_recorder()
   : RecordingDevice()
   , P_()
 {
 }
 
-nest::weight_recorder::weight_recorder( const weight_recorder& n )
+weight_recorder::weight_recorder( const weight_recorder& n )
   : RecordingDevice( n )
   , P_( n.P_ )
 {
@@ -54,32 +54,32 @@ nest::weight_recorder::weight_recorder( const weight_recorder& n )
 
 // We must initialize senders and targets here with empty NCs because
 // they will be returned by get_status()
-nest::weight_recorder::Parameters_::Parameters_()
+weight_recorder::Parameters_::Parameters_()
   : senders_( new NodeCollectionPrimitive() )
   , targets_( new NodeCollectionPrimitive() )
 {
 }
 
 void
-nest::weight_recorder::Parameters_::get( Dictionary& d ) const
+weight_recorder::Parameters_::get( Dictionary& d ) const
 {
   d[ names::senders ] = senders_;
   d[ names::targets ] = targets_;
 }
 
 void
-nest::weight_recorder::Parameters_::set( const Dictionary& d )
+weight_recorder::Parameters_::set( const Dictionary& d )
 {
   auto update_nc = [ &d ]( NodeCollectionPTR& nc, const std::string& key )
   {
     if ( d.known( key ) )
     {
       const auto value = d.at( key );
-      if ( is_type< NodeCollectionPTR >( value ) )
+      if ( std::holds_alternative< NodeCollectionPTR >( value ) )
       {
         nc = d.get< NodeCollectionPTR >( key );
       }
-      else if ( is_type< std::vector< long > >( value ) )
+      else if ( std::holds_alternative< std::vector< long > >( value ) )
       {
         const std::vector< long >& nodes_long = d.get< std::vector< long > >( key );
         std::vector< size_t > nodes_size_t;
@@ -90,7 +90,7 @@ nest::weight_recorder::Parameters_::set( const Dictionary& d )
       }
       else
       {
-        throw TypeMismatch( "NodeCollection", debug_type( d.at( key ) ) );
+        throw TypeMismatch( "NodeCollection", get_typename( d.at( key ) ) );
       }
     }
   };
@@ -100,25 +100,24 @@ nest::weight_recorder::Parameters_::set( const Dictionary& d )
 }
 
 void
-nest::weight_recorder::pre_run_hook()
+weight_recorder::pre_run_hook()
 {
-  RecordingDevice::pre_run_hook(
-    { nest::names::weights }, { nest::names::targets, nest::names::receptors, nest::names::ports } );
+  RecordingDevice::pre_run_hook( { names::weights }, { names::targets, names::receptors, names::ports } );
 }
 
 void
-nest::weight_recorder::update( Time const&, const long, const long )
+weight_recorder::update( Time const&, const long, const long )
 {
 }
 
-nest::RecordingDevice::Type
-nest::weight_recorder::get_type() const
+RecordingDevice::Type
+weight_recorder::get_type() const
 {
   return RecordingDevice::WEIGHT_RECORDER;
 }
 
 void
-nest::weight_recorder::get_status( Dictionary& d ) const
+weight_recorder::get_status( Dictionary& d ) const
 {
   // get the data from the device
   RecordingDevice::get_status( d );
@@ -144,7 +143,7 @@ nest::weight_recorder::get_status( Dictionary& d ) const
 }
 
 void
-nest::weight_recorder::set_status( const Dictionary& d )
+weight_recorder::set_status( const Dictionary& d )
 {
   Parameters_ ptmp = P_;
   ptmp.set( d );
@@ -155,7 +154,7 @@ nest::weight_recorder::set_status( const Dictionary& d )
 
 
 void
-nest::weight_recorder::handle( WeightRecorderEvent& e )
+weight_recorder::handle( WeightRecorderEvent& e )
 {
   // accept spikes only if recorder was active when spike was emitted
   if ( is_active( e.get_stamp() ) )
@@ -175,3 +174,5 @@ nest::weight_recorder::handle( WeightRecorderEvent& e )
         static_cast< long >( e.get_port() ) } );
   }
 }
+
+}  // namespace nest

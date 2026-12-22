@@ -22,10 +22,9 @@
 # NOTE: This script requires bash version 4 or later.
 #       On macOS, you need to brew install bash for this script to work.
 
-# TODO-PYNEST-NG: What do we do about nest_vars.sh?
-if ! python3 -c "import nest" >/dev/null 2>&1; then
-    echo "ERROR: PyNEST is not available. Please make sure PYTHONPATH is set correctly"
-    echo "       by sourcing the script nest_vars.sh from your NEST installation."
+if ! /usr/bin/env python -c "import nest" >/dev/null 2>&1; then
+    echo "ERROR: PyNEST is not available. Please make sure NEST is installed in"
+    echo "       the current environment, or PYTHONPATH is set correctly."
     exit 1
 fi
 
@@ -56,8 +55,7 @@ fi
 
 # First three skipped because they are not meant to be run by design (*_script.py are from the music example, which is currently skipped)
 # eprop...mnist currently missing some input files
-# csa... are not tested because I could not build libneurosim
-SKIP_LIST="brette_et_al_2007_benchmark.py nest_script.py receiver_script.py eprop_supervised_classification_neuromorphic_mnist.py csa_example.py csa_spatial_example.py"
+SKIP_LIST="brette_et_al_2007_benchmark.py nest_script.py receiver_script.py eprop_supervised_classification_neuromorphic_mnist.py"
 for i in $(seq 0 $(( ${#EXAMPLES[@]}-1))); do
     if [[ "${SKIP_LIST}" =~ $(basename "${EXAMPLES[$i]}") ]]; then
         echo  "Skipping ${EXAMPLES[$i]}"

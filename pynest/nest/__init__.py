@@ -105,7 +105,6 @@ class NestModule(types.ModuleType):
 
         # Lazy loaded modules. They are descriptors, so add them to the type object
         type(self).raster_plot = _lazy_module_property("raster_plot")  # noqa: F821
-        type(self).server = _lazy_module_property("server")  # noqa: F821
         type(self).spatial = _lazy_module_property("spatial")  # noqa: F821
         type(self).visualization = _lazy_module_property("visualization")  # noqa: F821
         type(self).voltage_trace = _lazy_module_property("voltage_trace")  # noqa: F821
@@ -270,7 +269,11 @@ class NestModule(types.ModuleType):
         ),
         readonly=True,
     )
-
+    cycle_time_log = KernelAttribute(
+        "dict",
+        ("Information on the duration and spike counts within each update cycle."),
+        readonly=True,
+    )
     use_wfr = KernelAttribute("bool", "Whether to use waveform relaxation method", default=True)
     wfr_comm_interval = KernelAttribute(
         "float",
@@ -339,6 +342,12 @@ class NestModule(types.ModuleType):
     num_connections = KernelAttribute(
         "int",
         "The number of connections in the network",
+        readonly=True,
+        localonly=True,
+    )
+    num_corrections = KernelAttribute(
+        "int",
+        "The number of retrospective weight corrections performed for synapses with predominantly axonal delays",
         readonly=True,
         localonly=True,
     )

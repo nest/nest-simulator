@@ -34,7 +34,8 @@
 // C++ includes:
 #include <algorithm>  // copy
 #include <cmath>      // lcm
-#include <numeric>    // accumulate
+#include <format>
+#include <numeric>  // accumulate
 
 
 namespace nest
@@ -265,13 +266,6 @@ nc_const_iterator::advance_local_iter_to_new_part_( size_t n )
   }
 }
 
-void
-nc_const_iterator::print_me( std::ostream& out ) const
-{
-  out << "[[" << this << " pc: " << primitive_collection_ << ", cc: " << composite_collection_ << ", px: " << part_idx_
-      << ", ex: " << element_idx_ << "]]";
-}
-
 NodeIDTriple
 nc_const_iterator::operator*() const
 {
@@ -428,6 +422,7 @@ NodeCollectionPrimitive::NodeCollectionPrimitive( size_t first,
   , model_id_( model_id )
   , metadata_( meta )
   , nodes_have_no_proxies_( not kernel().model_manager.get_node_model( model_id_ )->has_proxies() )
+  , nodes_are_local_receivers_( kernel().model_manager.get_node_model( model_id_ )->local_receiver() )
 {
   assert( first_ <= last_ );
   assert_consistent_model_ids_( model_id_ );
@@ -439,6 +434,7 @@ NodeCollectionPrimitive::NodeCollectionPrimitive( size_t first, size_t last, siz
   , model_id_( model_id )
   , metadata_( nullptr )
   , nodes_have_no_proxies_( not kernel().model_manager.get_node_model( model_id_ )->has_proxies() )
+  , nodes_are_local_receivers_( kernel().model_manager.get_node_model( model_id_ )->local_receiver() )
 {
   assert( first_ <= last_ );
 }
@@ -463,7 +459,9 @@ NodeCollectionPrimitive::NodeCollectionPrimitive( size_t first, size_t last )
     }
   }
   model_id_ = first_model_id;
-  nodes_have_no_proxies_ = not kernel().model_manager.get_node_model( model_id_ )->has_proxies();
+  const auto& model = kernel().model_manager.get_node_model( model_id_ );
+  nodes_have_no_proxies_ = not model->has_proxies();
+  nodes_are_local_receivers_ = model->local_receiver();
 }
 
 NodeCollectionPrimitive::NodeCollectionPrimitive()
@@ -472,6 +470,7 @@ NodeCollectionPrimitive::NodeCollectionPrimitive()
   , model_id_( invalid_index )
   , metadata_( nullptr )
   , nodes_have_no_proxies_( false )
+  , nodes_are_local_receivers_( false )
 {
 }
 
@@ -670,7 +669,7 @@ NodeCollectionPrimitive::slice( size_t start, size_t end, size_t stride ) const
   return sliced_nc;
 }
 
-void
+std::ostream&
 NodeCollectionPrimitive::print_me( std::ostream& out ) const
 {
   out << "NodeCollection(";
@@ -680,11 +679,13 @@ NodeCollectionPrimitive::print_me( std::ostream& out ) const
   }
   else
   {
-    std::string metadata = metadata_.get() ? metadata_->get_type() : "None";
+    const std::string metadata = metadata_.get() ? metadata_->get_type() : "None";
     out << "metadata=" << metadata << ", ";
     print_primitive( out );
   }
   out << ")";
+
+  return out;
 }
 
 void
@@ -1088,12 +1089,11 @@ NodeCollectionComposite::specific_local_begin_( size_t period,
     }
 
     FULL_LOGGING_ONLY(
-      kernel().write_to_dump( std::format( "SPLB rk {}, thr {}, phase_first {}, offs {}, stp {}, sto {},"
+      kernel().write_to_dump( std::format( "SPLB rk {}, thr {}, phase_first {}, stp {}, sto {},"
                                            " pix {}, lp {}, le {}, primsz {}, nprts: {}, this: {}",
         kernel().mpi_manager.get_rank(),
         kernel().vp_manager.get_thread_id(),
         phase_first_node,
-        offset,
         first_part,
         first_elem,
         pix,
@@ -1101,7 +1101,7 @@ NodeCollectionComposite::specific_local_begin_( size_t period,
         last_elem_,
         parts_[ pix ].size(),
         parts_.size(),
-        this ) ); )
+        static_cast< const void* >( this ) ) ); )
 
     if ( elem_idx != invalid_index and elem_idx < parts_[ pix ].size()
       and ( pix < last_part_ or elem_idx <= last_elem_ ) )
@@ -1340,12 +1340,26 @@ NodeCollectionComposite::has_proxies() const
     parts_.begin(), parts_.end(), []( const NodeCollectionPrimitive& prim ) { return prim.has_proxies(); } );
 }
 
-void
+bool
+NodeCollectionComposite::all_connect_as_neurons() const
+{
+  return std::all_of(
+    parts_.begin(), parts_.end(), []( const NodeCollectionPrimitive& prim ) { return prim.all_connect_as_neurons(); } );
+}
+
+bool
+NodeCollectionComposite::all_connect_as_devices() const
+{
+  return std::all_of(
+    parts_.begin(), parts_.end(), []( const NodeCollectionPrimitive& prim ) { return prim.all_connect_as_devices(); } );
+}
+
+std::ostream&
 NodeCollectionComposite::print_me( std::ostream& out ) const
 {
   std::string metadata = parts_[ 0 ].get_metadata().get() ? parts_[ 0 ].get_metadata()->get_type() : "None";
-  std::string nc = "NodeCollection(";
-  std::string space( nc.size(), ' ' );
+  std::string nc_str = "NodeCollection(";
+  std::string space( nc_str.size(), ' ' );
 
   if ( is_sliced_ )
   {
@@ -1359,7 +1373,7 @@ NodeCollectionComposite::print_me( std::ostream& out ) const
 
     std::vector< std::string > string_vector;
 
-    out << nc << "metadata=" << metadata << ",";
+    out << nc_str << "metadata=" << metadata << ",";
 
     const auto end_it = end();
     for ( nc_const_iterator it = begin(); it < end_it; ++it )
@@ -1418,7 +1432,7 @@ NodeCollectionComposite::print_me( std::ostream& out ) const
   else
   {
     // Unsliced Composite NodeCollection
-    out << nc << "metadata=" << metadata << ",";
+    out << nc_str << "metadata=" << metadata << ",";
     for ( auto it = parts_.begin(); it < parts_.end(); ++it )
     {
       if ( it == parts_.end() - 1 )
@@ -1435,6 +1449,8 @@ NodeCollectionComposite::print_me( std::ostream& out ) const
     }
   }
   out << ")";
+
+  return out;
 }
 
 }  // namespace nest

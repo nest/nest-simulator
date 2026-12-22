@@ -25,9 +25,9 @@
 // nestkernel
 #include "nest_impl.h"
 
+
 namespace nest
 {
-
 void
 register_eprop_synapse( const std::string& name )
 {
@@ -118,7 +118,6 @@ Connector< eprop_synapse< TargetIdentifierIndex > >::disable_connection( const s
   C_[ lcid ].disable();
 }
 
-
 template <>
 Connector< eprop_synapse< TargetIdentifierPtrRport > >::~Connector()
 {
@@ -141,6 +140,5 @@ Connector< eprop_synapse< TargetIdentifierIndex > >::~Connector()
   }
   C_.clear();
 }
-
 
 }  // namespace nest

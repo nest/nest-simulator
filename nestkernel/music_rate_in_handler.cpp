@@ -24,9 +24,11 @@
 
 #ifdef HAVE_MUSIC
 
+// C++ includes:
+#include <format>
+
 // Includes from libnestutil:
 #include "logging.h"
-#include <format>
 
 // Includes from nestkernel:
 #include "event.h"
@@ -61,7 +63,7 @@ MusicRateInHandler::~MusicRateInHandler()
 }
 
 void
-MusicRateInHandler::register_channel( int channel, nest::Node* mp )
+MusicRateInHandler::register_channel( int channel, Node* mp )
 {
   if ( static_cast< size_t >( channel ) >= channelmap_.size() )
   {

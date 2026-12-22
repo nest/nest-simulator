@@ -31,8 +31,10 @@ namespace nest
 
 // member functions for ArchivingNode
 
-nest::ArchivingNode::ArchivingNode()
-  : n_incoming_( 0 )
+ArchivingNode::ArchivingNode()
+  : AxonalDelayArchivingNode()
+  , IgnoreAndSpikeMechanism()
+  , n_incoming_( 0 )
   , Kminus_( 0.0 )
   , Kminus_triplet_( 0.0 )
   , tau_minus_( 20.0 )
@@ -45,8 +47,9 @@ nest::ArchivingNode::ArchivingNode()
 {
 }
 
-nest::ArchivingNode::ArchivingNode( const ArchivingNode& n )
-  : StructuralPlasticityNode( n )
+ArchivingNode::ArchivingNode( const ArchivingNode& n )
+  : AxonalDelayArchivingNode( n )
+  , IgnoreAndSpikeMechanism( n )
   , n_incoming_( n.n_incoming_ )
   , Kminus_( n.Kminus_ )
   , Kminus_triplet_( n.Kminus_triplet_ )
@@ -61,8 +64,12 @@ nest::ArchivingNode::ArchivingNode( const ArchivingNode& n )
 }
 
 void
-ArchivingNode::register_stdp_connection( double t_first_read, double delay )
+ArchivingNode::register_stdp_connection( const double t_first_read,
+  const double dendritic_delay,
+  const double axonal_delay )
 {
+  register_axonal_delay_connection( dendritic_delay, axonal_delay );
+
   // Mark all entries in the deque, which we will not read in future as read by
   // this input, so that we safely increment the incoming number of
   // connections afterwards without leaving spikes in the history.
@@ -77,11 +84,11 @@ ArchivingNode::register_stdp_connection( double t_first_read, double delay )
 
   n_incoming_++;
 
-  max_delay_ = std::max( delay, max_delay_ );
+  max_delay_ = std::max( dendritic_delay + axonal_delay, max_delay_ );
 }
 
 double
-nest::ArchivingNode::get_K_value( double t )
+ArchivingNode::get_K_value( double t )
 {
   // case when the neuron has not yet spiked
   if ( history_.empty() )
@@ -90,8 +97,7 @@ nest::ArchivingNode::get_K_value( double t )
     return trace_;
   }
 
-  // search for the latest post spike in the history buffer that came strictly
-  // before `t`
+  // search for the latest post spike in the history buffer that came strictly before `t`
   int i = history_.size() - 1;
   while ( i >= 0 )
   {
@@ -110,10 +116,7 @@ nest::ArchivingNode::get_K_value( double t )
 }
 
 void
-nest::ArchivingNode::get_K_values( double t,
-  double& K_value,
-  double& nearest_neighbor_K_value,
-  double& K_triplet_value )
+ArchivingNode::get_K_values( double t, double& K_value, double& nearest_neighbor_K_value, double& K_triplet_value )
 {
   // case when the neuron has not yet spiked
   if ( history_.empty() )
@@ -148,7 +151,7 @@ nest::ArchivingNode::get_K_values( double t,
 }
 
 void
-nest::ArchivingNode::get_history( double t1,
+ArchivingNode::get_history( double t1,
   double t2,
   std::deque< histentry >::iterator* start,
   std::deque< histentry >::iterator* finish )
@@ -176,9 +179,17 @@ nest::ArchivingNode::get_history( double t1,
 }
 
 void
-nest::ArchivingNode::set_spiketime( Time const& t_sp, double offset )
+ArchivingNode::set_spiketime( Time const& t_sp, double offset, size_t multiplicity )
 {
-  StructuralPlasticityNode::set_spiketime( t_sp, offset );
+  if ( multiplicity == 0 )
+  {
+    return;
+  }
+
+  for ( size_t i = 0; i < multiplicity; ++i )
+  {
+    StructuralPlasticityNode::set_spiketime( t_sp, offset );
+  }
 
   const double t_sp_ms = t_sp.get_ms() - offset;
 
@@ -204,11 +215,17 @@ nest::ArchivingNode::set_spiketime( Time const& t_sp, double offset )
         break;
       }
     }
-    // update spiking history
-    Kminus_ = Kminus_ * std::exp( ( last_spike_ - t_sp_ms ) * tau_minus_inv_ ) + 1.0;
-    Kminus_triplet_ = Kminus_triplet_ * std::exp( ( last_spike_ - t_sp_ms ) * tau_minus_triplet_inv_ ) + 1.0;
-    last_spike_ = t_sp_ms;
-    history_.push_back( histentry( last_spike_, Kminus_, Kminus_triplet_, 0 ) );
+    // Record simultaneous spikes separately.
+    for ( size_t i = 0; i < multiplicity; ++i )
+    {
+      Kminus_ = Kminus_ * std::exp( ( last_spike_ - t_sp_ms ) * tau_minus_inv_ ) + 1.0;
+      Kminus_triplet_ = Kminus_triplet_ * std::exp( ( last_spike_ - t_sp_ms ) * tau_minus_triplet_inv_ ) + 1.0;
+      last_spike_ = t_sp_ms;
+      history_.push_back( histentry( last_spike_, Kminus_, Kminus_triplet_, 0 ) );
+
+      // Each corrected connection has already processed this spike, so count one history read per connection.
+      history_.back().access_counter_ += correct_synapses_stdp_ax_delay_( t_sp );
+    }
   }
   else
   {
@@ -217,22 +234,23 @@ nest::ArchivingNode::set_spiketime( Time const& t_sp, double offset )
 }
 
 void
-nest::ArchivingNode::get_status( Dictionary& d ) const
+ArchivingNode::get_status( Dictionary& d ) const
 {
   d[ names::t_spike ] = get_spiketime_ms();
   d[ names::tau_minus ] = tau_minus_;
   d[ names::tau_minus_triplet ] = tau_minus_triplet_;
   d[ names::post_trace ] = trace_;
 #ifdef DEBUG_ARCHIVER
-  d[ names::archiver_length ] = history_.size();
+  d[ names::archiver_length ] = static_cast< long >( history_.size() );
 #endif
 
   // add status dict items from the parent class
   StructuralPlasticityNode::get_status( d );
+  IgnoreAndSpikeMechanism::get_status( d );
 }
 
 void
-nest::ArchivingNode::set_status( const Dictionary& d )
+ArchivingNode::set_status( const Dictionary& d )
 {
   // We need to preserve values in case invalid values are set
   double new_tau_minus = tau_minus_;
@@ -260,16 +278,17 @@ nest::ArchivingNode::set_status( const Dictionary& d )
   {
     clear_history();
   }
+
+  IgnoreAndSpikeMechanism::set_status( d, this );
 }
 
 void
-nest::ArchivingNode::clear_history()
+ArchivingNode::clear_history()
 {
   last_spike_ = -1.0;
   Kminus_ = 0.0;
   Kminus_triplet_ = 0.0;
   history_.clear();
 }
-
 
 }  // of namespace nest

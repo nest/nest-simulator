@@ -30,7 +30,7 @@
 namespace nest
 {
 
-/* BeginUserDocs: synapse, spike-timing-dependent plasticity
+/* BeginUserDocs: synapse, chemical, functional, stdp
 
 Short description
 +++++++++++++++++
@@ -41,19 +41,19 @@ Description
 +++++++++++
 
 ``stdp_triplet_synapse`` is a connection with spike time dependent
-plasticity accounting for spike triplet effects (as defined in [1]_).
+plasticity accounting for spike triplet effects (as defined in :footcite:p:`Pfister2006`).
 
 Notes:
 
-- Presynaptic traces ``r_1`` and ``r_2`` of [1]_ are stored in the connection as
+- Presynaptic traces ``r_1`` and ``r_2`` of :footcite:p:`Pfister2006` are stored in the connection as
   ``Kplus`` and ``Kplus_triplet`` and decay with time-constants ``tau_plus`` and
   ``tau_plus_triplet``, respectively.
-- Postsynaptic traces ``o_1`` and ``o_2`` of [1]_ are acquired from the postsynaptic
+- Postsynaptic traces ``o_1`` and ``o_2`` of :footcite:p:`Pfister2006` are acquired from the postsynaptic
   neuron states ``Kminus_`` and ``triplet_Kminus_`` which decay on time-constants
   ``tau_minus`` and ``tau_minus_triplet``, respectively. These two time-constants
   can be set as properties of the postsynaptic neuron.
-- This version implements the 'all-to-all' spike interaction of [1]_. The
-  'nearest-spike' interaction of [1]_ can currently not be implemented
+- This version implements the 'all-to-all' spike interaction of :footcite:p:`Pfister2006`. The
+  'nearest-spike' interaction of :footcite:p:`Pfister2006` can currently not be implemented
   without changing the postsynaptic archiving-node (clip the traces to a
   maximum of 1).
 
@@ -69,25 +69,25 @@ Parameters
 
 =================  ======  ===========================================
  tau_plus          real    Time constant of short presynaptic trace
-                           (tau_plus of [1]_)
+                           (tau_plus of :footcite:p:`Pfister2006`)
  tau_plus_triplet  real    Time constant of long presynaptic trace
-                           (tau_x of [1]_)
+                           (tau_x of :footcite:p:`Pfister2006`)
  Aplus             real    Weight of pair potentiation rule
-                           (A_plus_2 of [1]_)
+                           (A_plus_2 of :footcite:p:`Pfister2006`)
  Aplus_triplet     real    Weight of triplet potentiation rule
-                           (A_plus_3 of [1]_)
+                           (A_plus_3 of :footcite:p:`Pfister2006`)
  Aminus            real    Weight of pair depression rule
-                           (A_minus_2 of [1]_)
+                           (A_minus_2 of :footcite:p:`Pfister2006`)
  Aminus_triplet    real    Weight of triplet depression rule
-                           (A_minus_3 of [1]_)
+                           (A_minus_3 of :footcite:p:`Pfister2006`)
  Wmax              real    Maximum allowed weight
 =================  ======  ===========================================
 
 =============== ======  ===========================================
 **States**
 -------------------------------------------------------------------
- Kplus          real    Pre-synaptic trace (r_1 of [1]_)
- Kplus_triplet  real    Triplet pre-synaptic trace (r_2 of [1]_)
+ Kplus          real    Pre-synaptic trace (r_1 of :footcite:p:`Pfister2006`)
+ Kplus_triplet  real    Triplet pre-synaptic trace (r_2 of :footcite:p:`Pfister2006`)
 =============== ======  ===========================================
 
 Transmits
@@ -98,9 +98,7 @@ SpikeEvent
 References
 ++++++++++
 
-.. [1] Pfister JP, Gerstner W (2006). Triplets of spikes in a model
-       of spike timing-dependent plasticity.  The Journal of Neuroscience
-       26(38):9673-9682. DOI: https://doi.org/10.1523/JNEUROSCI.1425-06.2006
+.. footbibliography::
 
 See also
 ++++++++
@@ -122,12 +120,12 @@ EndUserDocs */
 void register_stdp_triplet_synapse( const std::string& name );
 
 template < typename targetidentifierT >
-class stdp_triplet_synapse : public Connection< targetidentifierT >
+class stdp_triplet_synapse : public Connection< targetidentifierT, TotalDelay >
 {
 
 public:
   typedef CommonSynapseProperties CommonPropertiesType;
-  typedef Connection< targetidentifierT > ConnectionBase;
+  typedef Connection< targetidentifierT, TotalDelay > ConnectionBase;
 
   static constexpr ConnectionModelProperties properties = ConnectionModelProperties::HAS_DELAY
     | ConnectionModelProperties::IS_PRIMARY | ConnectionModelProperties::SUPPORTS_HPC
@@ -157,7 +155,7 @@ public:
   // ConnectionBase. This avoids explicit name prefixes in all places
   // these functions are used. Since ConnectionBase depends on the template
   // parameter, they are not automatically found in the base class.
-  using ConnectionBase::get_delay;
+  using ConnectionBase::get_delay_ms;
   using ConnectionBase::get_delay_steps;
   using ConnectionBase::get_rport;
   using ConnectionBase::get_target;
@@ -206,13 +204,13 @@ public:
    * \param receptor_type The ID of the requested receptor type
    */
   void
-  check_connection( Node& s, Node& t, size_t receptor_type, const CommonPropertiesType& )
+  check_connection( Node& s, Node& t, const size_t receptor_type, const synindex syn_id, const CommonPropertiesType& )
   {
     ConnTestDummyNode dummy_target;
 
-    ConnectionBase::check_connection_( dummy_target, s, t, receptor_type );
+    ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
 
-    t.register_stdp_connection( t_lastspike_ - get_delay(), get_delay() );
+    t.register_stdp_connection( t_lastspike_ - get_delay_ms(), get_delay_ms(), 0 );
   }
 
   void
@@ -264,7 +262,7 @@ inline bool
 stdp_triplet_synapse< targetidentifierT >::send( Event& e, size_t t, const CommonSynapseProperties& )
 {
   double t_spike = e.get_stamp().get_ms();
-  double dendritic_delay = get_delay();
+  double dendritic_delay = get_delay_ms();
   Node* target = get_target( t );
 
   // get spike history in relevant range (t1, t2] from postsynaptic neuron
@@ -312,7 +310,7 @@ stdp_triplet_synapse< targetidentifierT >::send( Event& e, size_t t, const Commo
   return true;
 }
 
-// Defaults come from reference [1]_ data fitting and table 3.
+// Defaults come from Pfister & Gerstner (2006) data fitting and table 3.
 template < typename targetidentifierT >
 stdp_triplet_synapse< targetidentifierT >::stdp_triplet_synapse()
   : ConnectionBase()

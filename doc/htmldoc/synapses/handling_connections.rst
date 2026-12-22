@@ -4,7 +4,7 @@ Working with connections
 =========================
 
 Here, we describe how to inspect and modify already created connections.
-:ref:`connectivity_concepts` describes how to create new connections (for using an external library see :ref:`connection_generator`) and :ref:`synapse_spec` how to parameterize synapses as they are created.
+:ref:`connectivity_concepts` describes how to create new connections and :ref:`synapse_spec` how to parameterize synapses as they are created.
 
 Just like a NodeCollection is a container for node IDs, a SynapseCollection is a
 container for connections. In NEST 3, when you call :py:func:`.GetConnections` a
@@ -22,6 +22,16 @@ as NodeCollections.
 -  :ref:`Set connection parameters <conn_set>`
 -  :ref:`Setting and getting attributes directly <conn_direct_attributes>`
 -  :ref:`Iterator of sources and targets <conn_s_t_iterator>`
+
+.. note::
+
+  A ``SynapseCollection`` depends tightly on NEST's internal representation of connections. This representation
+  changes when you call :py:func:`.Simulate` or :py:func:`.Run` after connecting or disconnecting neurons. This
+  invalidates existing ``SynapseCollections``, even on the first call to :py:func:`.Simulate` in a script.
+  Therefore, if you want to inspect or modify connections after :py:func:`.Simulate`, you must call
+  :py:func:`.GetConnections` *after* calling :py:func:`.Simulate`. You do not need to call it between repeated calls
+  to :py:func:`.Simulate` if you do not connect or disconnect between the calls.
+NEST throws an error if you try to use an invalid ``SynapseCollection``.
 
 .. note::
 

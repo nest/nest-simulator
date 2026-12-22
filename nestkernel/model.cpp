@@ -80,6 +80,9 @@ Model::create_update_block( const size_t t, const std::vector< Node* >& nodes )
   assert( t < blocks_.size() );
   if ( auto block = make_update_block_( nodes ) )
   {
+    // the contract of a block: each of its neurons returns it, so that the simulation loop updates them through it
+    assert( std::all_of(
+      nodes.begin(), nodes.end(), [ &block ]( const Node* n ) { return n->get_update_block() == block.get(); } ) );
     blocks_[ t ].push_back( std::move( block ) );
   }
 }

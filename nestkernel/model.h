@@ -106,7 +106,8 @@ public:
    *
    * nodes are the neurons of one Create() call on thread t. If the model forms a block (make_update_block_()), the
    * block makes Node::get_update_block() of each of its neurons return the block, so that the simulation loop updates
-   * them through it (see UpdateBlock), and the model keeps the block until its neurons are destroyed.
+   * them through it (see UpdateBlock), and the model keeps the block until its neurons are destroyed. An assertion
+   * checks this contract.
    *
    * Only thread t calls this function, inside the parallel region of NodeManager::add_neurons_(), and it writes only
    * blocks_[ t ], which set_threads_() has sized before.

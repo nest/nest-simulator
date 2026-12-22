@@ -41,6 +41,10 @@ def test_single_multi_and_full_consistency():
     assert isinstance(full_status, dict)
     assert "shrink_factor_buffer_spike_data" not in full_status
 
+    # Process memory can change between queries. Unsupported platforms report -1.
+    for size in (full_status.pop("memory_size"), nest.GetKernelStatus("memory_size")):
+        assert isinstance(size, int) and (size == -1 or size > 0)
+
     for key, expected in full_status.items():
         single = nest.GetKernelStatus(key)
         assert _values_equal(single, expected), f"Mismatch for key {key}"

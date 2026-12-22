@@ -596,7 +596,8 @@ NodeManager::prepare_nodes()
   assert( kernel::manager< KernelManager >.is_initialized() );
 
   // Each thread rebuilds its list as it calls the nodes' pre-run hooks.
-  axonal_delay_nodes_vec_.assign( kernel::manager< VPManager >.get_num_threads(), std::vector< AxonalDelayArchivingNode* >() );
+  axonal_delay_nodes_vec_.assign(
+    kernel::manager< VPManager >.get_num_threads(), std::vector< AxonalDelayArchivingNode* >() );
   has_axonal_delay_nodes_ = false;
 
   // We initialize the buffers of each node and calibrate it.

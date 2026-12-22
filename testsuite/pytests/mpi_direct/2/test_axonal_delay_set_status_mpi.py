@@ -61,14 +61,14 @@ def test_set_status_axonal_delay_after_get_connections_mpi():
         },
     )
 
-    # GetConnections() communicates initial delay extrema; conns.set() then modifies max_delay on only one rank.
-    # Querying conns.get() before Simulate() also verifies that rank-local GetKernelStatus() does not deadlock.
+    # Only the target rank changes its local maximum delay. Prepare() must synchronize it across ranks.
     conns = nest.GetConnections(pre, post)
     conns.set({"axonal_delay": 3.0, "dendritic_delay": 1.0})
     if len(conns) == 1:
         assert conns.get("axonal_delay") == 3.0
 
     nest.Simulate(20.0)
+    conns = nest.GetConnections(pre, post)
 
     assert nest.max_delay == 4.0
 

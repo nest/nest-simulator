@@ -355,28 +355,18 @@ struct AxonalDendriticDelay
     {
       throw BadDelay( delay_ms, std::string( label ) + " must be finite." );
     }
+    const long max_steps = static_cast< long >( generate_max_value( num_bits ) );
+    // Bound the input before converting to long, then check the rounded step count.
+    if ( delay_ms >= Time::delay_steps_to_ms( max_steps + 1 ) )
+    {
+      throw BadDelay( delay_ms, std::string( label ) + " exceeds maximum representable value." );
+    }
     const long steps = Time::delay_ms_to_steps( delay_ms );
-    if ( steps > static_cast< long >( generate_max_value( num_bits ) ) )
+    if ( steps > max_steps )
     {
       throw BadDelay( delay_ms, std::string( label ) + " exceeds maximum representable value." );
     }
     return steps;
-  }
-
-  static void
-  parse_delay_updates( const Dictionary& d, long& dendritic_steps, long& axonal_steps )
-  {
-    double dendritic_delay = 0.0;
-    if ( d.update_value( names::dendritic_delay, dendritic_delay ) )
-    {
-      dendritic_steps = parse_delay_steps_( dendritic_delay, NUM_BITS_DENDRITIC_DELAY, "Dendritic delay" );
-    }
-
-    double axonal_delay = 0.0;
-    if ( d.update_value( names::axonal_delay, axonal_delay ) )
-    {
-      axonal_steps = parse_delay_steps_( axonal_delay, NUM_BITS_AXONAL_DELAY, "Axonal delay" );
-    }
   }
 
   void
@@ -388,16 +378,30 @@ struct AxonalDendriticDelay
         + "' is not allowed for synapse types which use both dendritic and axonal delays, because of ambiguity." );
     }
 
-    // Validate and compute delay updates before mutating fields for strong exception safety.
-    long new_dendritic_steps = dendritic_delay_;
-    long new_axonal_steps = axonal_delay_;
-    parse_delay_updates( d, new_dendritic_steps, new_axonal_steps );
+    long dendritic_steps = get_dendritic_delay_steps();
+    long axonal_steps = get_axonal_delay_steps();
+    double dendritic_delay = 0.0;
+    if ( d.update_value( names::dendritic_delay, dendritic_delay ) )
+    {
+      dendritic_steps = parse_delay_steps_( dendritic_delay, NUM_BITS_DENDRITIC_DELAY, "Dendritic delay" );
+    }
+
+    if ( dendritic_steps < 1 )
+    {
+      throw BadProperty( "Dendritic delay has to be at least one time step (resolution)." );
+    }
+
+    double axonal_delay = 0.0;
+    if ( d.update_value( names::axonal_delay, axonal_delay ) )
+    {
+      axonal_steps = parse_delay_steps_( axonal_delay, NUM_BITS_AXONAL_DELAY, "Axonal delay" );
+    }
 
     kernel().connection_manager.get_delay_checker().assert_valid_delay_ms(
-      Time::delay_steps_to_ms( new_dendritic_steps + new_axonal_steps ) );
+      Time::delay_steps_to_ms( dendritic_steps + axonal_steps ) );
 
-    dendritic_delay_ = new_dendritic_steps;
-    axonal_delay_ = new_axonal_steps;
+    set_dendritic_delay_steps( dendritic_steps );
+    set_axonal_delay_steps( axonal_steps );
   }
 };
 

@@ -63,6 +63,9 @@ class PpPscDeltaSTDPTestCase(unittest.TestCase):
 
         for i in range(nsteps):
             nest.Simulate(Dt)
+            if i == 0:
+                conn1 = nest.GetConnections(nrn_pre, nrn_post1)
+                conn2 = nest.GetConnections(nrn_pre, nrn_post2)
             w1[i + 1] = conn1.weight
             w2[i + 1] = conn2.weight
 

@@ -51,6 +51,7 @@ AxonalDelayArchivingNode::pre_run_hook_()
     {
       correction_entries_stdp_ax_delay_.resize( num_time_slots );
     }
+    kernel().node_manager.register_axonal_delay_node( *this );
   }
 }
 
@@ -86,37 +87,36 @@ AxonalDelayArchivingNode::add_correction_entry_stdp_ax_delay( SpikeEvent& spike_
   assert( static_cast< size_t >( idx ) < correction_entries_stdp_ax_delay_.size() );
 
   const size_t lcid = spike_event.get_sender_spike_data().get_lcid();
+  const synindex syn_id = spike_event.get_sender_spike_data().get_syn_id();
 
   // The slot of a spike is stamp + axonal - dendritic - 1 relative to the slice origin, a pure function
   // of its own emission time, so the slot of the previous spike on this connection is this spike's slot
   // minus the interval between the two.  A negative result means that slot has already been cleared:
-  // slots are only cleared by clear_expired_correction_entries_stdp_ax_delay_() from update(), which runs after
+  // slots are only cleared during the update phase (see retire_correction_entries_stdp_ax_delay()), which follows
   // delivery, so every slot from the current origin onwards is still live.
   const long offset_to_previous = Time::delay_ms_to_steps( spike_event.get_stamp().get_ms() - t_last_pre_spike );
   const long previous_lag = lag - offset_to_previous;
   if ( previous_lag >= 0 )
   {
     const size_t previous_idx = kernel().event_delivery_manager.get_modulo( previous_lag );
-    for ( auto& entry : correction_entries_stdp_ax_delay_[ previous_idx ] )
+    // Simultaneous spikes share a slot. Only the last spike on this connection can be the predecessor.
+    auto& previous_slot = correction_entries_stdp_ax_delay_[ previous_idx ];
+    for ( auto entry = previous_slot.rbegin(); entry != previous_slot.rend(); ++entry )
     {
-      if ( entry.get_lcid() == lcid )
+      if ( entry->is_from_connection( syn_id, lcid ) )
       {
-        entry.set_next_offset( offset_to_previous );
+        entry->set_next_offset( offset_to_previous );
         break;
       }
     }
   }
 
-  correction_entries_stdp_ax_delay_[ idx ].emplace_back( lcid,
-    spike_event.get_sender_spike_data().get_syn_id(),
-    t_last_pre_spike,
-    weight_revert,
-    new_weight,
-    K_plus_revert );
+  correction_entries_stdp_ax_delay_[ idx ].emplace_back(
+    lcid, syn_id, t_last_pre_spike, weight_revert, new_weight, K_plus_revert );
 }
 
 void
-AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay_( const size_t lag )
+AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay( const long from, const long to )
 {
   assert( has_predominant_stdp_ax_delay_ );
 
@@ -124,22 +124,27 @@ AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay_( const size_t
     == static_cast< size_t >(
       kernel().connection_manager.get_min_delay() + kernel().connection_manager.get_max_delay() ) );
 
-  const size_t idx = kernel().event_delivery_manager.get_modulo( lag );
-  assert( static_cast< size_t >( idx ) < correction_entries_stdp_ax_delay_.size() );
+  for ( long lag = from; lag < to; ++lag )
+  {
+    retire_correction_slot_stdp_ax_delay_( lag );
+  }
+}
 
-  // iterate over all pre-synaptic spikes which are no longer critical
+void
+AxonalDelayArchivingNode::retire_correction_slot_stdp_ax_delay_( const long lag )
+{
+  const size_t idx = kernel().event_delivery_manager.get_modulo( lag );
+  assert( idx < correction_entries_stdp_ax_delay_.size() );
+
   for ( auto& corr_entry : correction_entries_stdp_ax_delay_[ idx ] )
   {
-    // This entry is final, so the next spike on the same connection has to revert to the weight it
-    // ends up with.  The offset to the next entry is an interval, so it stays valid however often the buffer
-    // rotated between the two spikes being delivered.
-    if ( corr_entry.has_next() )
+    // Simultaneous spikes expire together. Only the last one passes its final weight to a later slot.
+    if ( corr_entry.get_next_offset() > 0 )
     {
-      const size_t next_idx =
-        kernel().event_delivery_manager.get_modulo( static_cast< long >( lag ) + corr_entry.get_next_offset() );
+      const size_t next_idx = kernel().event_delivery_manager.get_modulo( lag + corr_entry.get_next_offset() );
       for ( auto& next_entry : correction_entries_stdp_ax_delay_[ next_idx ] )
       {
-        if ( next_entry.get_lcid() == corr_entry.get_lcid() )
+        if ( next_entry.is_from_connection( corr_entry.get_syn_id(), corr_entry.get_lcid() ) )
         {
           next_entry.set_weight_revert( corr_entry.get_new_weight() );
           break;
@@ -151,25 +156,10 @@ AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay_( const size_t
   correction_entries_stdp_ax_delay_[ idx ].clear();
 }
 
-void
-AxonalDelayArchivingNode::update_weight_revert( const size_t lcid, const double weight_revert )
-{
-  for ( auto& correction_entries_for_timestep : correction_entries_stdp_ax_delay_ )
-  {
-    for ( auto& corr_entry : correction_entries_for_timestep )
-    {
-      if ( corr_entry.get_lcid() == lcid )
-      {
-        corr_entry.set_weight_revert( weight_revert );
-      }
-    }
-  }
-}
-
 size_t
 AxonalDelayArchivingNode::correct_synapses_stdp_ax_delay_( const Time& t_spike )
 {
-  size_t num_corrections = 0;
+  size_t num_corrected_connections = 0;
 
   if ( has_predominant_stdp_ax_delay_ )
   {
@@ -179,7 +169,11 @@ AxonalDelayArchivingNode::correct_synapses_stdp_ax_delay_( const Time& t_spike )
     assert( correction_entries_stdp_ax_delay_.size()
       == static_cast< size_t >( kernel().connection_manager.get_min_delay() + maxdelay_steps ) );
 
-    for ( long lag = t_spike_rel.get_steps() - 1; lag < maxdelay_steps + 1; ++lag )
+    // Later entries need the final weights from earlier slots. The current slot can still be corrected by this spike.
+    const long spike_lag = t_spike_rel.get_steps() - 1;
+    retire_correction_entries_stdp_ax_delay( kernel().simulation_manager.get_from_step(), spike_lag );
+
+    for ( long lag = spike_lag; lag < maxdelay_steps + 1; ++lag )
     {
       const long idx = kernel().event_delivery_manager.get_modulo( lag );
       assert( static_cast< size_t >( idx ) < correction_entries_stdp_ax_delay_.size() );
@@ -187,13 +181,18 @@ AxonalDelayArchivingNode::correct_synapses_stdp_ax_delay_( const Time& t_spike )
       for ( auto& corr_entry : correction_entries_stdp_ax_delay_[ idx ] )
       {
         kernel().connection_manager.correct_weight_stdp_ax_delay(
-          get_thread(), corr_entry, ( ori + Time::step( lag + 1 ) ).get_ms(), t_spike.get_ms() );
+          get_thread(), corr_entry, ori + Time::step( lag + 1 ), t_spike.get_ms() );
+
+        // Count one history read per connection, even if several of its spikes are still in flight.
+        if ( not corr_entry.has_next() )
+        {
+          ++num_corrected_connections;
+        }
       }
-      num_corrections += correction_entries_stdp_ax_delay_[ idx ].size();
     }
   }
 
-  return num_corrections;
+  return num_corrected_connections;
 }
 
 }  // of namespace nest

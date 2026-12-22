@@ -187,7 +187,7 @@ public:
    */
   void correct_weight_stdp_ax_delay( const size_t tid,
     CorrectionEntrySTDPAxDelay& entry,
-    const double t_spike_critical_interval_end,
+    const Time& t_spike_critical_interval_end,
     const double t_post_spike,
     const CommonSynapseProperties& );
 
@@ -470,7 +470,7 @@ template < typename targetidentifierT, typename DelayTypeT >
 inline void
 Connection< targetidentifierT, DelayTypeT >::correct_weight_stdp_ax_delay( const size_t,
   CorrectionEntrySTDPAxDelay&,
-  const double,
+  const Time&,
   const double,
   const CommonSynapseProperties& )
 {

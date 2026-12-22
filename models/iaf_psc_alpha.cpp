@@ -26,7 +26,6 @@
 #include <limits>
 
 // Includes from libnestutil:
-#include "axonal_delay_archiving_node_impl.h"
 #include "dict_util.h"
 #include "exceptions.h"
 #include "iaf_propagator.h"
@@ -369,8 +368,6 @@ iaf_psc_alpha::update( Time const& origin, const long from, const long to )
 
     // log state data
     B_.logger_.record_data( origin.get_steps() + lag );
-
-    clear_expired_correction_entries_stdp_ax_delay_( lag );
   }
 }
 

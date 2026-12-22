@@ -23,228 +23,85 @@ import nest
 import pytest
 
 
-def test_total_delay_user_interface_connect_success():
-    """
-    Make sure that one can only set the total delay and not just the axonal or dendritic delay for synapses which only
-    support a total transmission delay in the Connect call.
-    """
-    nest.ResetKernel()
-
-    neuron = nest.Create("iaf_psc_alpha")
-
-    conn = nest.Connect(
-        neuron, neuron, syn_spec={"synapse_model": "stdp_pl_synapse_hom", "delay": 1.0}, return_synapsecollection=True
-    )
-    assert nest.GetStatus(conn)[0]["delay"] == 1.0
-
-
-def test_total_delay_user_interface_set_status_success():
-    """
-    Make sure that one can only set the total delay and not just the axonal or dendritic delay for synapses which only
-    support a total transmission delay when using SetStatus.
-    """
-    nest.ResetKernel()
-
-    neuron = nest.Create("iaf_psc_alpha")
-
-    conn = nest.Connect(
-        neuron, neuron, syn_spec={"synapse_model": "stdp_pl_synapse_hom"}, return_synapsecollection=True
-    )
-    nest.SetStatus(conn, {"delay": 1.0})
-    assert nest.GetStatus(conn)[0]["delay"] == 1.0
-
-
-def test_total_delay_user_interface_set_defaults_success():
-    """
-    Make sure that one can only set the total delay and not just the axonal or dendritic delay for synapses which only
-    support a total transmission delay when using SetDefaults.
-    """
-    nest.ResetKernel()
-
-    nest.SetDefaults("stdp_pl_synapse_hom", {"delay": 1.0})
-    assert nest.GetDefaults("stdp_pl_synapse_hom")["delay"] == 1.0
-
-
-@pytest.mark.parametrize("ax_delay, dend_delay", [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
-def test_split_delay_user_interface_connect_success(ax_delay, dend_delay):
-    """
-    Make sure that one can only set the axonal or dendritic delay for synapses which support split axonal and dendritic
-    delays and setting the total transmission delay via the "delay" parameter name must fail because of ambiguity.
-    """
-    nest.ResetKernel()
-
-    neuron = nest.Create("iaf_psc_alpha")
-
-    conn = nest.Connect(
-        neuron,
-        neuron,
-        syn_spec={
-            "synapse_model": "stdp_pl_synapse_hom_ax_delay",
-            "axonal_delay": ax_delay,
-            "dendritic_delay": dend_delay,
-        },
-        return_synapsecollection=True,
-    )
-    assert nest.GetStatus(conn)[0]["axonal_delay"] == ax_delay
-    assert nest.GetStatus(conn)[0]["dendritic_delay"] == dend_delay
-
-
-@pytest.mark.parametrize("ax_delay, dend_delay", [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
-def test_split_delay_user_interface_set_status_success(ax_delay, dend_delay):
-    """
-    Make sure that one can only set the axonal or dendritic delay for synapses which support split axonal and dendritic
-    delays and setting the total transmission delay via the "delay" parameter name must fail because of ambiguity.
-    """
-    nest.ResetKernel()
-
-    neuron = nest.Create("iaf_psc_alpha")
-
-    conn = nest.Connect(
-        neuron, neuron, syn_spec={"synapse_model": "stdp_pl_synapse_hom_ax_delay"}, return_synapsecollection=True
-    )
-    nest.SetStatus(conn, {"axonal_delay": ax_delay, "dendritic_delay": dend_delay})
-    assert nest.GetStatus(conn)[0]["axonal_delay"] == ax_delay
-    assert nest.GetStatus(conn)[0]["dendritic_delay"] == dend_delay
-
-
-@pytest.mark.parametrize("ax_delay, dend_delay", [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
-def test_split_delay_user_interface_set_defaults_success(ax_delay, dend_delay):
-    """
-    Make sure that one can set the axonal or dendritic delay for synapses which support split axonal and dendritic
-    delays and setting the total transmission delay via the "delay" parameter name must fail because of ambiguity.
-    """
-    nest.ResetKernel()
-
-    nest.SetDefaults("stdp_pl_synapse_hom_ax_delay", {"axonal_delay": ax_delay, "dendritic_delay": dend_delay})
-    assert nest.GetDefaults("stdp_pl_synapse_hom_ax_delay")["axonal_delay"] == ax_delay
-    assert nest.GetDefaults("stdp_pl_synapse_hom_ax_delay")["dendritic_delay"] == dend_delay
-
-
-def test_total_delay_user_interface_connect_failure():
-    """
-    Make sure that one can only set the total delay and not just the axonal or dendritic delay for synapses which only
-    support a total transmission delay in the Connect call.
-    """
-    nest.ResetKernel()
-
-    neuron = nest.Create("iaf_psc_alpha")
-
-    with pytest.raises(nest.NESTError):
-        nest.Connect(neuron, neuron, syn_spec={"synapse_model": "stdp_pl_synapse_hom", "axonal_delay": 1.0})
-    with pytest.raises(nest.NESTError):
-        nest.Connect(neuron, neuron, syn_spec={"synapse_model": "stdp_pl_synapse_hom", "dendritic_delay": 1.0})
-
-
-def test_total_delay_user_interface_set_status_failure():
-    """
-    Make sure that one can only set the total delay and not just the axonal or dendritic delay for synapses which only
-    support a total transmission delay when using SetStatus.
-    """
-    nest.ResetKernel()
-
-    neuron = nest.Create("iaf_psc_alpha")
-
-    conn = nest.Connect(
-        neuron, neuron, syn_spec={"synapse_model": "stdp_pl_synapse_hom"}, return_synapsecollection=True
-    )
-    with pytest.raises(nest.NESTError):
-        nest.SetStatus(conn, {"dendritic_delay": 1.0})
-    with pytest.raises(nest.NESTError):
-        nest.SetStatus(conn, {"axonal_delay": 1.0})
-
-
-def test_total_delay_user_interface_set_defaults_failure():
-    """
-    Make sure that one can only set the total delay and not just the axonal or dendritic delay for synapses which only
-    support a total transmission delay when using SetDefaults.
-    """
-    nest.ResetKernel()
-
-    with pytest.raises(nest.NESTError):
-        nest.SetDefaults("stdp_pl_synapse_hom", {"axonal_delay": 1.0})
-    with pytest.raises(nest.NESTError):
-        nest.SetDefaults("stdp_pl_synapse_hom", {"dendritic_delay": 1.0})
-
-
-def test_split_delay_user_interface_connect_failure():
-    """
-    Make sure that setting the total transmission delay via the "delay" parameter name in Connect fails because of
-    ambiguity.
-    """
-    nest.ResetKernel()
-
-    neuron = nest.Create("iaf_psc_alpha")
-
-    with pytest.raises(nest.NESTError):
-        nest.Connect(neuron, neuron, syn_spec={"synapse_model": "stdp_pl_synapse_hom_ax_delay", "delay": 1.0})
-
-
-def test_split_delay_user_interface_set_status_failure():
-    """
-    Make sure that setting the total transmission delay via the "delay" parameter name in SetStatus fails because of
-    ambiguity.
-    """
-    nest.ResetKernel()
-
-    neuron = nest.Create("iaf_psc_alpha")
-
-    conn = nest.Connect(
-        neuron, neuron, syn_spec={"synapse_model": "stdp_pl_synapse_hom_ax_delay"}, return_synapsecollection=True
-    )
-    with pytest.raises(nest.NESTError):
-        nest.SetStatus(conn, {"delay": 1.0})
-
-
-def test_split_delay_user_interface_set_defaults_failure():
-    """
-    Make sure that setting the total transmission delay via the "delay" parameter name in SetDefaults fails because of
-    ambiguity.
-    """
-    nest.ResetKernel()
-
-    with pytest.raises(nest.NESTError):
-        nest.SetDefaults("stdp_pl_synapse_hom_ax_delay", {"delay": 1.0})
-
-
-def test_split_delay_user_interface_connect_zero_delay_failure():
-    """
-    Make sure that either the dendritic or axonal delay is non-zero.
-    """
-    nest.ResetKernel()
-
-    neuron = nest.Create("iaf_psc_alpha")
-
-    with pytest.raises(nest.NESTError):
-        nest.Connect(
+def _apply_delay_spec(synapse_model, via, delay_spec):
+    """Apply delay_spec via Connect, SetStatus, or SetDefaults and return the resulting status/defaults dict."""
+    if via == "Connect":
+        neuron = nest.Create("iaf_psc_alpha")
+        conn = nest.Connect(
             neuron,
             neuron,
-            syn_spec={"synapse_model": "stdp_pl_synapse_hom_ax_delay", "dendritic_delay": 0.0, "axonal_delay": 0.0},
+            syn_spec={"synapse_model": synapse_model} | delay_spec,
+            return_synapsecollection=True,
         )
+        return nest.GetStatus(conn)[0]
+    if via == "SetStatus":
+        neuron = nest.Create("iaf_psc_alpha")
+        conn = nest.Connect(neuron, neuron, syn_spec={"synapse_model": synapse_model}, return_synapsecollection=True)
+        nest.SetStatus(conn, delay_spec)
+        return nest.GetStatus(conn)[0]
+    if via == "SetDefaults":
+        nest.SetDefaults(synapse_model, delay_spec)
+        return nest.GetDefaults(synapse_model)
+    raise ValueError(f"Unknown API mode: {via}")
 
 
-def test_split_delay_user_interface_set_status_zero_delay_failure():
-    """
-    Make sure that either the dendritic or axonal delay is non-zero.
-    """
+@pytest.mark.parametrize("via", ["Connect", "SetStatus", "SetDefaults"])
+def test_total_delay_user_interface(via):
+    """Total-delay synapses accept ``delay`` and reject ``axonal_delay`` / ``dendritic_delay``."""
     nest.ResetKernel()
+    status = _apply_delay_spec("stdp_pl_synapse_hom", via, {"delay": 1.0})
+    assert status["delay"] == 1.0
 
-    neuron = nest.Create("iaf_psc_alpha")
-
-    conn = nest.Connect(
-        neuron, neuron, syn_spec={"synapse_model": "stdp_pl_synapse_hom_ax_delay"}, return_synapsecollection=True
-    )
-    with pytest.raises(nest.NESTError):
-        nest.SetStatus(conn, {"dendritic_delay": 0.0, "axonal_delay": 0.0})
+    for bad_key in ("axonal_delay", "dendritic_delay"):
+        nest.ResetKernel()
+        with pytest.raises(nest.NESTError):
+            _apply_delay_spec("stdp_pl_synapse_hom", via, {bad_key: 1.0})
 
 
-def test_split_delay_user_interface_set_defaults_zero_delay_failure():
-    """
-    Make sure that either the dendritic or axonal delay is non-zero.
-    """
+@pytest.mark.parametrize("via", ["Connect", "SetStatus", "SetDefaults"])
+@pytest.mark.parametrize(
+    "ax_delay, dend_delay, expected_ax, expected_dend",
+    [
+        (1.0, 0.1, 1.0, 0.1),
+        (0.0, 1.0, 0.0, 1.0),
+        (1.0, 1.0, 1.0, 1.0),
+        (1.0, None, 1.0, 1.0),
+        (None, 0.5, 0.0, 0.5),
+    ],
+)
+def test_split_delay_user_interface_success(via, ax_delay, dend_delay, expected_ax, expected_dend):
+    """Split-delay synapses accept ``axonal_delay`` and ``dendritic_delay`` individually or together."""
     nest.ResetKernel()
+    delay_spec = {}
+    if ax_delay is not None:
+        delay_spec["axonal_delay"] = ax_delay
+    if dend_delay is not None:
+        delay_spec["dendritic_delay"] = dend_delay
 
+    status = _apply_delay_spec("stdp_pl_synapse_hom_ax_delay", via, delay_spec)
+    assert status["axonal_delay"] == expected_ax
+    assert status["dendritic_delay"] == expected_dend
+
+
+@pytest.mark.parametrize("via", ["Connect", "SetStatus", "SetDefaults"])
+def test_split_delay_user_interface_total_delay_failure(via):
+    """Setting ``delay`` on split-delay synapses raises because the split is ambiguous."""
+    nest.ResetKernel()
     with pytest.raises(nest.NESTError):
-        nest.SetDefaults("stdp_pl_synapse_hom_ax_delay", {"dendritic_delay": 0.0, "axonal_delay": 0.0})
+        _apply_delay_spec("stdp_pl_synapse_hom_ax_delay", via, {"delay": 1.0})
+
+
+@pytest.mark.parametrize("via", ["Connect", "SetStatus", "SetDefaults"])
+@pytest.mark.parametrize("dend_delay, ax_delay", [(0.0, 0.0), (0.0, 1.0), (0.04, 1.0)])
+def test_split_delay_user_interface_invalid_dendritic_delay_failure(via, dend_delay, ax_delay):
+    """Setting ``dendritic_delay < resolution`` is rejected."""
+    nest.ResetKernel()
+    with pytest.raises(nest.NESTError):
+        _apply_delay_spec(
+            "stdp_pl_synapse_hom_ax_delay",
+            via,
+            {"dendritic_delay": dend_delay, "axonal_delay": ax_delay},
+        )
 
 
 def test_split_delay_set_status_unsupported_target_rejected():
@@ -297,7 +154,7 @@ def test_split_delay_set_status_exception_safety():
         return_synapsecollection=True,
     )
 
-    with pytest.raises(Exception):
+    with pytest.raises(nest.NESTErrors.TypeMismatch):
         nest.SetStatus(conn, {"axonal_delay": 5.0, "weight": "bad"})
 
     status = nest.GetStatus(conn)[0]
@@ -321,6 +178,8 @@ def test_split_delay_set_status_exception_safety():
         {"axonal_delay": float("nan")},
         {"dendritic_delay": float("inf")},
         {"axonal_delay": float("inf")},
+        {"dendritic_delay": 1e300},
+        {"axonal_delay": 1e300},
         {"dendritic_delay": 2000.0},
         {"axonal_delay": 27000.0},
     ],
@@ -383,7 +242,7 @@ def test_split_delay_set_status_rejected_after_simulate(init_ax, init_dend):
     nest.SetKernelStatus({"min_delay": 0.5, "max_delay": 3.0})
 
     neuron = nest.Create("iaf_psc_alpha")
-    conn = nest.Connect(
+    nest.Connect(
         neuron,
         neuron,
         syn_spec={
@@ -391,14 +250,14 @@ def test_split_delay_set_status_rejected_after_simulate(init_ax, init_dend):
             "axonal_delay": init_ax,
             "dendritic_delay": init_dend,
         },
-        return_synapsecollection=True,
     )
 
     nest.Simulate(1.0)
+    conn = nest.GetConnections(neuron, neuron)
 
-    with pytest.raises(nest.NESTError):
+    with pytest.raises(nest.NESTError, match="cannot be changed after Prepare"):
         nest.SetStatus(conn, {"axonal_delay": 2.0})
-    with pytest.raises(nest.NESTError):
+    with pytest.raises(nest.NESTError, match="cannot be changed after Prepare"):
         nest.SetStatus(conn, {"dendritic_delay": 1.0})
 
     assert nest.GetStatus(conn)[0]["axonal_delay"] == init_ax
@@ -418,7 +277,7 @@ def test_split_delay_set_status_prepare_cleanup_lifecycle():
     nest.ResetKernel()
 
     neuron = nest.Create("iaf_psc_alpha")
-    conn = nest.Connect(
+    nest.Connect(
         neuron,
         neuron,
         syn_spec={
@@ -427,19 +286,19 @@ def test_split_delay_set_status_prepare_cleanup_lifecycle():
             "axonal_delay": 0.0,
             "weight": 1.0,
         },
-        return_synapsecollection=True,
     )
 
     nest.Prepare()
-    with pytest.raises(nest.NESTError):
+    conn = nest.GetConnections(neuron, neuron)
+    with pytest.raises(nest.NESTError, match="cannot be changed after Prepare"):
         nest.SetStatus(conn, {"axonal_delay": 2.0})
-    with pytest.raises(nest.NESTError):
+    with pytest.raises(nest.NESTError, match="cannot be changed after Prepare"):
         nest.SetStatus(conn, {"dendritic_delay": 2.0})
     nest.Cleanup()
 
-    with pytest.raises(nest.NESTError):
+    with pytest.raises(nest.NESTError, match="cannot be changed after Prepare"):
         nest.SetStatus(conn, {"axonal_delay": 2.0})
-    with pytest.raises(nest.NESTError):
+    with pytest.raises(nest.NESTError, match="cannot be changed after Prepare"):
         nest.SetStatus(conn, {"dendritic_delay": 1.0})
 
     status = nest.GetStatus(conn)[0]

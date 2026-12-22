@@ -373,9 +373,12 @@ class TestSynapseCollection(unittest.TestCase):
         self.assertEqual(len(conns), 2)
 
         nest.ResetKernel()
-        self.assertEqual(conns.get(), {})
-        conns.set(weight=10.0)
-        self.assertEqual(conns.get("weight"), ())
+        with self.assertRaises(nest.NESTError):
+            conns.get()
+        with self.assertRaises(nest.NESTError):
+            conns.set(weight=10.0)
+        with self.assertRaises(nest.NESTError):
+            conns.get("weight")
 
     def test_string(self):
         """

@@ -330,7 +330,7 @@ public:
    */
   void correct_weight_stdp_ax_delay( size_t tid,
     CorrectionEntrySTDPAxDelay& entry,
-    double t_spike_critical_interval_end,
+    const Time& t_spike_critical_interval_end,
     double t_post_spike );
 
   /**
@@ -404,6 +404,12 @@ public:
    * Implies that connections will be sorted by source.
    */
   bool use_compressed_spikes() const;
+
+  //! Returns the current version of the connection tables.
+  size_t get_connection_table_version() const;
+
+  //! Increments the version of the connection tables to invalidate existing SynapseCollections.
+  void increment_connection_table_version();
 
   /**
    * Sorts connections in the presynaptic infrastructure by increasing
@@ -715,7 +721,7 @@ private:
    * True once update_delay_extrema_() has communicated the extrema after the last change of connections.
    *
    * connections_have_changed_ stays true until the connection infrastructure is rebuilt in the next Simulate(). The
-   * extrema are communicated by the first call after a change, GetConnections() or Prepare(), and kept by later
+   * extrema are communicated by the first call after a change, GetKernelStatus() or Prepare(), and kept by later
    * calls, so that GetKernelStatus() on a subset of ranks does not enter a collective. Prepare() communicates anew,
    * to include delays changed by SetStatus() on synapses.
    */
@@ -730,6 +736,9 @@ private:
    *  https://github.com/nest/nest-simulator/pull/1338
    */
   bool use_compressed_spikes_;
+
+  //! Monotonic version counter bumped whenever connection table indices may change or on kernel reset.
+  size_t connection_table_version_;
 
   //! Whether primary connections (spikes) exist.
   bool has_primary_connections_;
@@ -949,6 +958,18 @@ ConnectionManager::use_compressed_spikes() const
   return use_compressed_spikes_;
 }
 
+inline size_t
+ConnectionManager::get_connection_table_version() const
+{
+  return connection_table_version_;
+}
+
+inline void
+ConnectionManager::increment_connection_table_version()
+{
+  ++connection_table_version_;
+}
+
 inline double
 ConnectionManager::get_stdp_eps() const
 {
@@ -980,7 +1001,7 @@ ConnectionManager::send( const size_t tid,
 inline void
 ConnectionManager::correct_weight_stdp_ax_delay( const size_t tid,
   CorrectionEntrySTDPAxDelay& entry,
-  const double t_spike_critical_interval_end,
+  const Time& t_spike_critical_interval_end,
   const double t_post_spike )
 {
   ++num_corrections_[ tid ];

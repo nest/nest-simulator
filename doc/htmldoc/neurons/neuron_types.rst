@@ -387,6 +387,7 @@ What the sign controls differs between the two model classes:
    * :doc:`/models/iaf_psc_alpha`
    * :doc:`/models/iaf_psc_alpha_ps`
    * :doc:`/models/iaf_psc_exp`
+   * :doc:`/models/iaf_psc_exp_hpc`
    * :doc:`/models/iaf_psc_exp_htum`
    * :doc:`/models/iaf_psc_exp_ps`
    * :doc:`/models/iaf_psc_exp_ps_lossless`

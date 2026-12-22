@@ -356,7 +356,7 @@ public:
    */
   void correct_weight_stdp_ax_delay( size_t tid,
     CorrectionEntrySTDPAxDelay& entry,
-    double t_spike_critical_interval_end,
+    const Time& t_spike_critical_interval_end,
     double t_post_spike );
 
   /**
@@ -1113,7 +1113,7 @@ ConnectionManager::send( const size_t tid,
 inline void
 ConnectionManager::correct_weight_stdp_ax_delay( const size_t tid,
   CorrectionEntrySTDPAxDelay& entry,
-  const double t_spike_critical_interval_end,
+  const Time& t_spike_critical_interval_end,
   const double t_post_spike )
 {
   ++num_corrections_[ tid ];

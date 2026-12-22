@@ -227,25 +227,16 @@ ArchivingNode::set_spiketime( Time const& t_sp, double offset, size_t multiplici
         break;
       }
     }
-    // update spiking history
+    // Record simultaneous spikes separately.
     for ( size_t i = 0; i < multiplicity; ++i )
     {
       Kminus_ = Kminus_ * std::exp( ( last_spike_ - t_sp_ms ) * tau_minus_inv_ ) + 1.0;
       Kminus_triplet_ = Kminus_triplet_ * std::exp( ( last_spike_ - t_sp_ms ) * tau_minus_triplet_inv_ ) + 1.0;
       last_spike_ = t_sp_ms;
       history_.push_back( histentry( last_spike_, Kminus_, Kminus_triplet_, 0 ) );
-    }
 
-    // Corrections reach synapses which have not read this spike from the history, so they have to be
-    // accounted for in the same way a regular read is.
-    const size_t num_corrections = correct_synapses_stdp_ax_delay_( t_sp );
-    if ( num_corrections > 0 )
-    {
-      assert( history_.size() >= multiplicity );
-      for ( size_t i = 0; i < multiplicity; ++i )
-      {
-        history_[ history_.size() - 1 - i ].access_counter_ += num_corrections;
-      }
+      // Each corrected connection has already processed this spike, so count one history read per connection.
+      history_.back().access_counter_ += correct_synapses_stdp_ax_delay_( t_sp );
     }
   }
   else

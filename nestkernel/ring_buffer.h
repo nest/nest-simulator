@@ -35,6 +35,12 @@
 namespace nest
 {
 
+namespace detail
+{
+// Keep ConnectionManager out of this header while checking offsets in debug builds.
+long ring_buffer_min_delay();
+}
+
 /**
  *  Buffer Layout.
  *
@@ -140,8 +146,6 @@ public:
   }
 
 private:
-  //! Cached min delay in steps (for assertions, avoids including connection_manager.h)
-  long min_delay_;
 
   //! Buffered data
   std::vector< double > buffer_;
@@ -196,8 +200,6 @@ public:
   }
 
 private:
-  //! Cached min delay in steps (see RingBuffer::min_delay_)
-  long min_delay_;
 
   //! Buffered data
   std::vector< double > buffer_;
@@ -252,8 +254,6 @@ public:
   }
 
 private:
-  //! Cached min delay in steps (see RingBuffer::min_delay_)
-  long min_delay_;
 
   //! Buffered data
   std::vector< std::list< double > > buffer_;
@@ -312,7 +312,7 @@ inline double
 RingBuffer::get_value( const long offs )
 {
   assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
-  assert( offs < min_delay_ );
+  assert( offs < detail::ring_buffer_min_delay() );
 
   // offs == 0 is beginning of slice, but we have to
   // take modulo into account when indexing
@@ -326,7 +326,7 @@ inline double
 RingBuffer::get_value_wfr_update( const long offs )
 {
   assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
-  assert( offs < min_delay_ );
+  assert( offs < detail::ring_buffer_min_delay() );
 
   // offs == 0 is beginning of slice, but we have to
   // take modulo into account when indexing
@@ -355,7 +355,7 @@ inline double
 MultRBuffer::get_value( const long offs )
 {
   assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
-  assert( offs < min_delay_ );
+  assert( offs < detail::ring_buffer_min_delay() );
 
   // offs == 0 is beginning of slice, but we have to
   // take modulo into account when indexing
@@ -383,7 +383,7 @@ inline std::list< double >&
 ListRingBuffer::get_list( const long offs )
 {
   assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
-  assert( offs < min_delay_ );
+  assert( offs < detail::ring_buffer_min_delay() );
 
   // offs == 0 is beginning of slice, but we have to
   // take modulo into account when indexing

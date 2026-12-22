@@ -24,7 +24,9 @@ When using ``stdp_pl_synapse_hom_ax_delay``:
 - If these parameters are not explicitly provided, then the default values are used:
 
   ``dendritic_delay: 1.0``  and ``axonal_delay: 0.0``.
-- If only axonal delay is provided and no dendritic delay, the dendritic delay is assumed to be 0 and vice-versa.
+- Each of the two parameters can be set on its own; if only one is given, the other keeps its default or previous
+  value.
+- ``dendritic_delay`` must be at least one simulation step (``>= resolution``).
 
 .. warning::
 

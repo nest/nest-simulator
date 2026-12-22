@@ -211,7 +211,7 @@ private:
 
 /**
  * Managers (including KernelManager) are accessed via `kernel::manager< XManager >`, e.g.,
- * `kernel::manager< VPManager >.get_thread_id()`. This header only forward-declares the manager classes, so callers
+ * `kernel::manager< VPManager >.get_thread_id()`. Callers
  * must include the specific manager header they use.
  *
  * Plain inline variable templates (`template < typename ManagerT > inline ManagerT manager;`) have unspecified dynamic

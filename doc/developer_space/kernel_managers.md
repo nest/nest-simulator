@@ -12,13 +12,14 @@ Every manager, including the `KernelManager` itself, is accessed through the
 variable template `kernel::manager`:
 
 \code{.cpp}
+#include "kernel_manager.h"
 #include "vp_manager.h"
 
 const size_t tid = kernel::manager< VPManager >.get_thread_id();
 \endcode
 
-`kernel_manager.h` only forward-declares the manager classes. A file that uses
-a manager must therefore include that manager's header, as described in the
+`kernel_manager.h` defines the accessor template. A file that uses
+a manager must also include that manager's header, as described in the
 \ref devdoc_include_guidelines "Include Guidelines".
 
 Access is as cheap as accessing a global variable. The compiler knows the

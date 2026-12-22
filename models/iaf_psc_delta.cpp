@@ -32,7 +32,6 @@
 // Includes from libnestutil:
 #include "dict_util.h"
 // Includes from nestkernel:
-#include "axonal_delay_archiving_node_impl.h"
 #include "event_delivery_manager.h"
 #include "exceptions.h"
 #include "genericmodel_impl.h"
@@ -331,8 +330,6 @@ iaf_psc_delta::update( Time const& origin, const long from, const long to )
 
     // voltage logging
     B_.logger_.record_data( origin.get_steps() + lag );
-
-    clear_expired_correction_entries_stdp_ax_delay_( lag );
   }
 }
 

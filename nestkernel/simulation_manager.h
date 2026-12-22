@@ -27,6 +27,7 @@
 #include <sys/time.h>
 
 // C++ includes:
+#include <memory>
 #include <vector>
 
 // Includes from libnestutil:
@@ -37,6 +38,7 @@
 #include "cycle_time_log.h"
 #include "nest_time.h"
 #include "nest_types.h"
+#include "tree_barrier.h"
 
 
 namespace nest
@@ -240,6 +242,25 @@ private:
                                     //!< than update_time_limit_ (seconds, default inf)
   double min_update_time_;          //!< shortest update time seen so far (seconds)
   double max_update_time_;          //!< longest update time seen so far (seconds)
+
+  //! Switch, fan-in and state of the spinning tree barrier of the update loop.
+  struct TreeBarrierControl_
+  {
+    bool use_ = false;     //!< Use the tree barrier instead of the OpenMP barriers in the update loop
+    size_t fan_in_ = 8;    //!< Fan-in of the tree barrier (threads per group)
+    bool single_ = false;  //!< One barrier per cycle, with the collocation and the master section as its steps
+    TreeBarrier barrier_;
+  };
+
+  /**
+   * Tree barrier of the update loop, held through a single pointer on purpose.
+   *
+   * The speed of large simulations depends on the layout of SimulationManager and of the managers that follow it in
+   * KernelManager. On the multi-area model (8 nodes, barrier switched off) adding the members of the tree barrier
+   * directly, or 64 unused bytes, made the simulation 0.8 to 2.3 % slower, whereas 8 additional bytes made no
+   * difference. All members of the tree barrier therefore live on the heap.
+   */
+  std::unique_ptr< TreeBarrierControl_ > tree_barrier_;
 
   // private stop watches for benchmarking purposes
   Stopwatch< StopwatchGranularity::Normal, StopwatchParallelism::MasterOnly > sw_simulate_;

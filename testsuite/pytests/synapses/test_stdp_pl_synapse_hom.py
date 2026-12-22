@@ -40,6 +40,27 @@ if DEBUG_PLOTS:
 RESOLUTION = 0.1  # [ms]
 
 
+def _delay_cases():
+    """Exercise all minimum delays and vary the maximum where corrections can occur."""
+    delays = (
+        (1.0, 0.0),
+        (0.5, 0.5),
+        (RESOLUTION, 0.9),
+        (2.0, 0.0),
+        (1.0, 1.0),
+        (RESOLUTION, 1.9),
+        (RESOLUTION, 0.0),
+        (RESOLUTION, 2 * RESOLUTION),
+    )
+    for dend, ax in delays:
+        total = dend + ax
+        for lower in sorted({min(limit, total) for limit in (1.0, 0.4, RESOLUTION)}):
+            yield dend, ax, lower, max(1.0, total)
+            # Without retrospective corrections, exercise the larger buffer only at the finest step.
+            if ax > dend or lower == RESOLUTION:
+                yield dend, ax, lower, 3.0
+
+
 class TestSTDPPlSynapse:
     """
     Compare the STDP power-law synaptic plasticity model against a self-contained Python reference.
@@ -284,7 +305,12 @@ class TestSTDPPlSynapse:
         t_hist = wr.events["times"]
         weight = wr.events["weights"]
 
-        return pre_spikes, post_spikes, t_hist, weight
+        traces = pre_spikes, post_spikes, t_hist, weight
+        if nest.num_processes > 1:
+            # Each neuron and the single plastic connection record on their owning rank.
+            mpi = pytest.importorskip("mpi4py.MPI")
+            traces = tuple(np.concatenate(parts) for parts in zip(*mpi.COMM_WORLD.allgather(traces)))
+        return traces
 
     def reproduce_weight_drift(self, pre_spikes, post_spikes, initial_weight, fname_snip=""):
         """Independent, self-contained model of STDP with power-law"""
@@ -500,29 +526,14 @@ class TestSTDPPlSynapse:
         fig.savefig("./tmp/nest_stdp_pl_synapse_hom_test" + fname_snip + ".png", dpi=300)
         plt.close(fig)
 
-    @pytest.mark.parametrize(
-        ["dend_delay", "ax_delay"],
-        (
-            (1.0, 0.0),
-            (0.5, 0.5),
-            (RESOLUTION, 0.9),
-            (2.0, 0.0),
-            (1.0, 1.0),
-            (RESOLUTION, 1.9),
-            (RESOLUTION, 0.0),
-            (RESOLUTION, 2 * RESOLUTION),
-        ),
-    )
-    @pytest.mark.parametrize("model", ("iaf_psc_alpha",))
-    @pytest.mark.parametrize("min_delay", (1.0, 0.4, RESOLUTION))
-    @pytest.mark.parametrize("max_delay", (1.0, 3.0))
-    def test_stdp_synapse(self, dend_delay, ax_delay, model, min_delay, max_delay):
+    @pytest.mark.parametrize("dend_delay, ax_delay, min_delay, max_delay", list(_delay_cases()))
+    def test_stdp_synapse(self, dend_delay, ax_delay, min_delay, max_delay):
         self.init_params()
         self.synapse_parameters["dendritic_delay"] = self.dendritic_delay = dend_delay
         self.synapse_parameters["axonal_delay"] = self.axonal_delay = ax_delay
-        self.nest_neuron_model = model
-        self.min_delay = min(min_delay, max_delay, self.dendritic_delay + self.axonal_delay)
-        self.max_delay = max(min_delay, max_delay, self.dendritic_delay + self.axonal_delay)
+        self.nest_neuron_model = "iaf_psc_alpha"
+        self.min_delay = min_delay
+        self.max_delay = max_delay
 
         fname_snip = "_[nest_neuron_mdl=" + self.nest_neuron_model + "]"
         fname_snip += "_[dend_delay=" + str(self.dendritic_delay) + "]"

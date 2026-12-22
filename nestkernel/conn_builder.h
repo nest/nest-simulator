@@ -40,8 +40,8 @@
 #include <vector>
 
 // Includes from nestkernel:
-#include "exceptions.h"
 #include "dictionary.h"
+#include "exceptions.h"
 #include "node_collection.h"
 #include "parameter.h"
 #include "random_generators.h"

@@ -34,24 +34,24 @@
 #include <vector>
 
 #include "axonal_delay_archiving_node.h"
+#include "block_vector.h"
 #include "common_synapse_properties.h"
+#include "connection_id.h"
 #include "connection_manager.h"
+#include "connector_base.h"
 #include "connector_model.h"
+#include "dictionary.h"
 #include "event.h"
 #include "kernel_manager.h"
 #include "model_manager.h"
-#include "block_vector.h"
-#include "connection_id.h"
-#include "connector_base.h"
-#include "dictionary.h"
 #include "nest_names.h"
 #include "nest_types.h"
 #include "node_collection.h"
 #include "sort.h"
+#include "source_table.h"
 #include "spikecounter.h"
 #include "vp_manager.h"
 #include "weight_recorder.h"
-#include "source_table.h"
 
 namespace nest
 {

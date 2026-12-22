@@ -135,7 +135,11 @@ LoggingManager::publish_log( const VerbosityLevel s,
 
 
 void
-log_message( VerbosityLevel s, const std::string& fctn, const std::string& msg, const std::string& file, std::size_t line )
+log_message( VerbosityLevel s,
+  const std::string& fctn,
+  const std::string& msg,
+  const std::string& file,
+  std::size_t line )
 {
   kernel::manager< LoggingManager >.publish_log( s, fctn, msg, file, line );
 }

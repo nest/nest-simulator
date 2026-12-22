@@ -33,6 +33,7 @@
 
 #include "connection_manager.h"
 #include "delay_checker.h"
+#include "delay_types.h"
 #include "dictionary.h"
 #include "exceptions.h"
 #include "kernel_manager.h"
@@ -41,7 +42,6 @@
 #include "nest_timeconverter.h"
 #include "node.h"
 #include "secondary_event.h"
-#include "delay_types.h"
 
 namespace nest
 {

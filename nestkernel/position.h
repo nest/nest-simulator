@@ -24,6 +24,7 @@
 #define POSITION_H
 
 // C++ includes:
+#include "nest_format.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -33,9 +34,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-
-// Includes from libnestutil:
-#include "compose.hpp"
 
 // Includes from nestkernel:
 #include "exceptions.h"
@@ -445,7 +443,7 @@ inline Position< D, T >::Position( const std::vector< T >& y )
 {
   if ( y.size() != D )
   {
-    throw BadProperty( String::compose( "Expected a %1-dimensional position.", D ) );
+    throw BadProperty( nest::format( "Expected a {}-dimensional position.", D ) );
   }
   std::copy( y.begin(), y.end(), x_.begin() );
 }
@@ -475,7 +473,7 @@ Position< D, T >::operator=( const std::vector< T >& y )
 {
   if ( y.size() != D )
   {
-    throw BadProperty( String::compose( "Expected a %1-dimensional position.", D ) );
+    throw BadProperty( nest::format( "Expected a {}-dimensional position.", D ) );
   }
   std::copy( y.begin(), y.end(), x_.begin() );
 

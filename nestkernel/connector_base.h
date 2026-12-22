@@ -31,7 +31,6 @@
 #include <vector>
 
 // Includes from libnestutil:
-#include "compose.hpp"
 #include "sort.h"
 #include "vector_util.h"
 

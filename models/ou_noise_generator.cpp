@@ -23,10 +23,10 @@
 #include "ou_noise_generator.h"
 
 // C++ includes:
+#include "nest_format.h"
 #include <numeric>
 
 // Includes from libnestutil:
-#include "compose.hpp"
 #include "dict_util.h"
 #include "logging.h"
 #include "numerics.h"
@@ -383,7 +383,7 @@ nest::ou_noise_generator::calibrate_time( const TimeConverter& tc )
   {
     const double old = P_.dt_.get_ms();
     P_.dt_ = P_.get_default_dt();
-    std::string msg = String::compose( "Default for dt changed from %1 to %2 ms", old, P_.dt_.get_ms() );
+    std::string msg = nest::format( "Default for dt changed from {} to {} ms", old, P_.dt_.get_ms() );
     LOG( VerbosityLevel::INFO, get_name(), msg );
   }
 }

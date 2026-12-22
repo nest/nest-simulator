@@ -27,8 +27,10 @@
 // External includes:
 #include <music.hh>
 
+// C++ includes:
+#include "nest_format.h"
+
 // Includes from libnestutil:
-#include "compose.hpp"
 #include "logging.h"
 
 // Includes from nestkernel:
@@ -155,8 +157,8 @@ music_message_in_proxy::pre_run_hook()
     V_.MP_->map( &B_.message_handler_, acceptable_latency );
     S_.published_ = true;
 
-    std::string msg = String::compose(
-      "Mapping MUSIC input port '%1' with width=%2 and acceptable latency=%3 "
+    std::string msg = nest::format(
+      "Mapping MUSIC input port '{}' with width={} and acceptable latency={} "
       "ms.",
       P_.port_name_,
       S_.port_width_,

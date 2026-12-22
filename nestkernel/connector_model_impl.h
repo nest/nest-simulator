@@ -23,13 +23,16 @@
 #ifndef CONNECTOR_MODEL_IMPL_H
 #define CONNECTOR_MODEL_IMPL_H
 
+
 #include "connector_model.h"
 
 // Generated includes:
 #include "config.h"
 
+// C++ includes:
+#include "nest_format.h"
+
 // Includes from libnestutil:
-#include "compose.hpp"
 #include "enum_bitfield.h"
 
 // Includes from nestkernel:
@@ -136,7 +139,7 @@ GenericConnectorModel< ConnectionT >::check_synapse_params( const Dictionary& sy
     if ( dummy.known( key ) )
     {
       throw NotImplemented(
-        String::compose( "Synapse parameter \"%1\" can only be set via SetDefaults() or CopyModel().", key ) );
+        nest::format( "Synapse parameter \"{}\" can only be set via SetDefaults() or CopyModel().", key ) );
     }
   }
 
@@ -177,7 +180,7 @@ GenericConnectorModel< ConnectionT >::used_default_delay()
     catch ( BadDelay& e )
     {
       throw BadDelay( default_connection_.get_delay_ms(),
-        String::compose( "Default delay of '%1' must be between min_delay %2 and max_delay %3.",
+        nest::format( "Default delay of '{}' must be between min_delay {} and max_delay {}.",
           get_name(),
           Time::delay_steps_to_ms( kernel().connection_manager.get_min_delay() ),
           Time::delay_steps_to_ms( kernel().connection_manager.get_max_delay() ) ) );

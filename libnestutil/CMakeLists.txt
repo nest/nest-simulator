@@ -27,6 +27,7 @@ set(nestutil_sources
     iterator_pair.h
     logging_event.h logging_event.cpp
     logging.h
+    nest_format.h
     nest_types.h
     numerics.h numerics.cpp
     regula_falsi.h

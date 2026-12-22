@@ -23,11 +23,11 @@
 #include "correlomatrix_detector.h"
 
 // C++ includes:
+#include "nest_format.h"
 #include <cmath>       // for less
 #include <functional>  // for bind2nd
 
 // Includes from libnestutil:
-#include "compose.hpp"
 #include "dict_util.h"
 #include "logging.h"
 
@@ -393,7 +393,7 @@ correlomatrix_detector::calibrate_time( const TimeConverter& tc )
   {
     const double old = P_.delta_tau_.get_ms();
     P_.delta_tau_ = P_.get_default_delta_tau();
-    std::string msg = String::compose( "Default for delta_tau changed from %1 to %2 ms", old, P_.delta_tau_.get_ms() );
+    std::string msg = nest::format( "Default for delta_tau changed from {} to {} ms", old, P_.delta_tau_.get_ms() );
     LOG( VerbosityLevel::INFO, get_name(), msg );
   }
 

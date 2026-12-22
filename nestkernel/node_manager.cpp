@@ -28,7 +28,6 @@
 #include <set>
 
 // Includes from libnestutil:
-#include "compose.hpp"
 #include "logging.h"
 
 // Includes from nestkernel:

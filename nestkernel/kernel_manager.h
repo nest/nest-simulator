@@ -42,7 +42,6 @@
 #include "sp_manager.h"
 #include "vp_manager.h"
 
-#include "compose.hpp"
 #include <fstream>
 
 /**

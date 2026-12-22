@@ -31,11 +31,11 @@
 #include <sys/types.h>
 
 // C++ includes:
+#include "nest_format.h"
 #include <cstdlib>
 #include <ranges>
 
 // Includes from libnestutil:
-#include "compose.hpp"
 #include "logging.h"
 
 // Includes from nestkernel:
@@ -177,13 +177,13 @@ IOManager::set_data_path_prefix_( const Dictionary& dict )
       switch ( errno )
       {
       case ENOTDIR:
-        msg = String::compose( "'%1' is not a directory.", tmp );
+        msg = nest::format( "'{}' is not a directory.", tmp );
         break;
       case ENOENT:
-        msg = String::compose( "Directory '%1' does not exist.", tmp );
+        msg = nest::format( "Directory '{}' does not exist.", tmp );
         break;
       default:
-        msg = String::compose( "Errno %1 received when trying to open '%2'", errno, tmp );
+        msg = nest::format( "Errno {} received when trying to open '{}'", errno, tmp );
         break;
       }
 

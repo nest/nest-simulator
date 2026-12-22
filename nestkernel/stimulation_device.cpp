@@ -21,9 +21,11 @@
  */
 
 
-// Includes from nestkernel:
-#include "stimulation_device.h"
+// C++ includes:
+#include "nest_format.h"
+
 #include "kernel_manager.h"
+#include "stimulation_device.h"
 
 
 namespace nest
@@ -114,7 +116,7 @@ StimulationDevice::Parameters_::set( const Dictionary& d )
 
     if ( not kernel().io_manager.is_valid_stimulation_backend( stimulus_source ) )
     {
-      std::string msg = String::compose( "Unknown input backend '%1'", stimulus_source );
+      std::string msg = nest::format( "Unknown input backend '{}'", stimulus_source );
       throw BadProperty( msg );
     }
     stimulus_source_ = stimulus_source;

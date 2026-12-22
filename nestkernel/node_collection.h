@@ -24,6 +24,7 @@
 #define NODE_COLLECTION_H
 
 // C++ includes:
+#include "nest_format.h"
 #include <memory>
 #include <ostream>
 #include <stdexcept>  // out_of_range
@@ -35,9 +36,6 @@
 // Includes from nestkernel:
 #include "exceptions.h"
 
-
-// Includes from thirdparty:
-#include "compose.hpp"
 
 namespace nest
 {
@@ -1274,7 +1272,7 @@ NodeCollectionPrimitive::operator[]( const size_t idx ) const
   // throw exception if outside of NodeCollection
   if ( first_ + idx > last_ )
   {
-    throw std::out_of_range( String::compose( "pos %1 points outside of the NodeCollection", idx ) );
+    throw std::out_of_range( nest::format( "pos {} points outside of the NodeCollection", idx ) );
   }
   return first_ + idx;
 }

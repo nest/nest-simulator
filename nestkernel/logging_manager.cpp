@@ -29,9 +29,6 @@
 // Includes from libnestutil:
 #include "logging_event.h"
 
-// Includes from thirdparty:
-#include "compose.hpp"
-
 
 namespace nest
 {

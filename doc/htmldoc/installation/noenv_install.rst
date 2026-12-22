@@ -43,6 +43,9 @@ further adjust settings for your system.
     python3-pandas \
     pandoc
 
+If your C++ standard library lacks ``std::format`` (for example, GCC 11 on Ubuntu 22.04),
+install ``libfmt-dev`` before building NEST.
+
 * Optional packages
 
 .. code-block:: bash

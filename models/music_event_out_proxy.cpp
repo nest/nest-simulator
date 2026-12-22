@@ -25,10 +25,10 @@
 #ifdef HAVE_MUSIC
 
 // C++ includes:
+#include "nest_format.h"
 #include <numeric>
 
 // Includes from libnestutil:
-#include "compose.hpp"
 #include "logging.h"
 
 // Includes from nestkernel:
@@ -172,7 +172,7 @@ music_event_out_proxy::pre_run_hook()
 
     S_.published_ = true;
 
-    std::string msg = String::compose( "Mapping MUSIC output port '%1' with width=%2.", P_.port_name_, S_.port_width_ );
+    std::string msg = nest::format( "Mapping MUSIC output port '{}' with width={}.", P_.port_name_, S_.port_width_ );
     LOG( VerbosityLevel::INFO, "MusicEventHandler::publish_port()", msg.c_str() );
   }
 }

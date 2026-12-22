@@ -24,15 +24,15 @@
 
 #ifdef HAVE_LIBLTDL
 
+// C++ includes:
+#include "nest_format.h"
+
 // Includes from libnestutil:
 #include "logging.h"
 
 // Includes from nestkernel:
 #include "kernel_manager.h"
 #include "nest_extension_interface.h"
-
-// Includes from thirdparty:
-#include "compose.hpp"
 
 
 namespace nest
@@ -52,7 +52,7 @@ ModuleManager::ModuleManager()
   {
     LOG( VerbosityLevel::ERROR,
       "ModuleManager::ModuleManager",
-      String::compose( "Could not add dynamic module search directory '%1'.", module_dir ) );
+      nest::format( "Could not add dynamic module search directory '{}'.", module_dir ) );
   }
 }
 

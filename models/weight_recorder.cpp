@@ -23,9 +23,6 @@
 #include "weight_recorder.h"
 
 
-// Includes from libnestutil:
-#include "compose.hpp"
-
 // Includes from nestkernel:
 #include "event_delivery_manager_impl.h"
 #include "kernel_manager.h"

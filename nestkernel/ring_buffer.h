@@ -29,12 +29,17 @@
 #include <vector>
 
 // Includes from nestkernel:
+#include "event_delivery_manager.h"
 #include "kernel_manager.h"
-#include "nest_time.h"
-#include "nest_types.h"
 
 namespace nest
 {
+
+namespace detail
+{
+// Keep ConnectionManager out of this header while checking offsets in debug builds.
+long ring_buffer_min_delay();
+}
 
 /**
  *  Buffer Layout.
@@ -154,54 +159,6 @@ private:
   size_t get_index_( const long d ) const;
 };
 
-inline void
-RingBuffer::add_value( const long offs, const double v )
-{
-  buffer_[ get_index_( offs ) ] += v;
-}
-
-inline void
-RingBuffer::set_value( const long offs, const double v )
-{
-  buffer_[ get_index_( offs ) ] = v;
-}
-
-inline double
-RingBuffer::get_value( const long offs )
-{
-  assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
-  assert( offs < kernel().connection_manager.get_min_delay() );
-
-  // offs == 0 is beginning of slice, but we have to
-  // take modulo into account when indexing
-  long idx = get_index_( offs );
-  double val = buffer_[ idx ];
-  buffer_[ idx ] = 0.0;  // clear buffer after reading
-  return val;
-}
-
-inline double
-RingBuffer::get_value_wfr_update( const long offs )
-{
-  assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
-  assert( offs < kernel().connection_manager.get_min_delay() );
-
-  // offs == 0 is beginning of slice, but we have to
-  // take modulo into account when indexing
-  long idx = get_index_( offs );
-  double val = buffer_[ idx ];
-  return val;
-}
-
-inline size_t
-RingBuffer::get_index_( const long d ) const
-{
-  const long idx = kernel().event_delivery_manager.get_modulo( d );
-  assert( 0 <= idx );
-  assert( static_cast< size_t >( idx ) < buffer_.size() );
-  return idx;
-}
-
 
 class MultRBuffer
 {
@@ -254,35 +211,6 @@ private:
    */
   size_t get_index_( const long d ) const;
 };
-
-inline void
-MultRBuffer::add_value( const long offs, const double v )
-{
-  assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
-  buffer_[ get_index_( offs ) ] *= v;
-}
-
-inline double
-MultRBuffer::get_value( const long offs )
-{
-  assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
-  assert( offs < kernel().connection_manager.get_min_delay() );
-
-  // offs == 0 is beginning of slice, but we have to
-  // take modulo into account when indexing
-  long idx = get_index_( offs );
-  double val = buffer_[ idx ];
-  buffer_[ idx ] = 0.0;  // clear buffer after reading
-  return val;
-}
-
-inline size_t
-MultRBuffer::get_index_( const long d ) const
-{
-  const long idx = kernel().event_delivery_manager.get_modulo( d );
-  assert( 0 <= idx and static_cast< size_t >( idx ) < buffer_.size() );
-  return idx;
-}
 
 
 class ListRingBuffer
@@ -337,33 +265,6 @@ private:
   size_t get_index_( const long d ) const;
 };
 
-inline void
-ListRingBuffer::append_value( const long offs, const double v )
-{
-  buffer_[ get_index_( offs ) ].push_back( v );
-}
-
-inline std::list< double >&
-ListRingBuffer::get_list( const long offs )
-{
-  assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
-  assert( offs < kernel().connection_manager.get_min_delay() );
-
-  // offs == 0 is beginning of slice, but we have to
-  // take modulo into account when indexing
-  long idx = get_index_( offs );
-  return buffer_[ idx ];
-}
-
-inline size_t
-ListRingBuffer::get_index_( const long d ) const
-{
-  const long idx = kernel().event_delivery_manager.get_modulo( d );
-  assert( 0 <= idx );
-  assert( static_cast< size_t >( idx ) < buffer_.size() );
-  return idx;
-}
-
 
 template < unsigned int num_channels >
 class MultiChannelInputBuffer
@@ -392,37 +293,110 @@ private:
   std::vector< std::array< double, num_channels > > buffer_;
 };
 
-template < unsigned int num_channels >
 inline void
-MultiChannelInputBuffer< num_channels >::reset_values_all_channels( const size_t slot )
+RingBuffer::add_value( const long offs, const double v )
 {
-  assert( slot < buffer_.size() );
-  buffer_[ slot ].fill( 0.0 );
+  buffer_[ get_index_( offs ) ] += v;
 }
 
-template < unsigned int num_channels >
 inline void
-MultiChannelInputBuffer< num_channels >::add_value( const size_t slot, const size_t channel, const double value )
+RingBuffer::set_value( const long offs, const double v )
 {
-  buffer_[ slot ][ channel ] += value;
+  buffer_[ get_index_( offs ) ] = v;
 }
 
-template < unsigned int num_channels >
-inline const std::array< double, num_channels >&
-MultiChannelInputBuffer< num_channels >::get_values_all_channels( const size_t slot ) const
+inline double
+RingBuffer::get_value( const long offs )
 {
-  assert( slot < buffer_.size() );
-  return buffer_[ slot ];
+  assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
+  assert( offs < detail::ring_buffer_min_delay() );
+
+  // offs == 0 is beginning of slice, but we have to
+  // take modulo into account when indexing
+  long idx = get_index_( offs );
+  double val = buffer_[ idx ];
+  buffer_[ idx ] = 0.0;  // clear buffer after reading
+  return val;
 }
 
-template < unsigned int num_channels >
+inline double
+RingBuffer::get_value_wfr_update( const long offs )
+{
+  assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
+  assert( offs < detail::ring_buffer_min_delay() );
+
+  // offs == 0 is beginning of slice, but we have to
+  // take modulo into account when indexing
+  long idx = get_index_( offs );
+  double val = buffer_[ idx ];
+  return val;
+}
+
 inline size_t
-MultiChannelInputBuffer< num_channels >::size() const
+RingBuffer::get_index_( const long d ) const
 {
-  return buffer_.size();
+  const long idx = kernel::manager< EventDeliveryManager >.get_modulo( d );
+  assert( 0 <= idx );
+  assert( static_cast< size_t >( idx ) < buffer_.size() );
+  return idx;
+}
+
+inline void
+MultRBuffer::add_value( const long offs, const double v )
+{
+  assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
+  buffer_[ get_index_( offs ) ] *= v;
+}
+
+inline double
+MultRBuffer::get_value( const long offs )
+{
+  assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
+  assert( offs < detail::ring_buffer_min_delay() );
+
+  // offs == 0 is beginning of slice, but we have to
+  // take modulo into account when indexing
+  long idx = get_index_( offs );
+  double val = buffer_[ idx ];
+  buffer_[ idx ] = 0.0;  // clear buffer after reading
+  return val;
+}
+
+inline size_t
+MultRBuffer::get_index_( const long d ) const
+{
+  const long idx = kernel::manager< EventDeliveryManager >.get_modulo( d );
+  assert( 0 <= idx and static_cast< size_t >( idx ) < buffer_.size() );
+  return idx;
+}
+
+inline void
+ListRingBuffer::append_value( const long offs, const double v )
+{
+  buffer_[ get_index_( offs ) ].push_back( v );
+}
+
+inline std::list< double >&
+ListRingBuffer::get_list( const long offs )
+{
+  assert( 0 <= offs and static_cast< size_t >( offs ) < buffer_.size() );
+  assert( offs < detail::ring_buffer_min_delay() );
+
+  // offs == 0 is beginning of slice, but we have to
+  // take modulo into account when indexing
+  long idx = get_index_( offs );
+  return buffer_[ idx ];
+}
+
+inline size_t
+ListRingBuffer::get_index_( const long d ) const
+{
+  const long idx = kernel::manager< EventDeliveryManager >.get_modulo( d );
+  assert( 0 <= idx );
+  assert( static_cast< size_t >( idx ) < buffer_.size() );
+  return idx;
 }
 
 }  // namespace nest
-
 
 #endif /* #ifndef RING_BUFFER_H */

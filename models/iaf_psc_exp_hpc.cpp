@@ -35,6 +35,7 @@
 #include "nest_impl.h"
 #include "ring_buffer_impl.h"
 #include "simulation_manager.h"
+#include "universal_data_logger_impl.h"
 
 
 namespace nest

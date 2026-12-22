@@ -652,6 +652,14 @@ def test_varying_resolution_and_min_delay(resolution, drive_delay, axonal_delay,
     )
 
 
+def _assert_local_weights_match(w_set, w_dir):
+    """Both simulations must place the synapse on the same MPI rank."""
+    if w_dir is None:
+        assert w_set is None
+    else:
+        assert w_set == pytest.approx(w_dir, rel=1e-12, abs=1e-12)
+
+
 def _run_set_status_equivalence(
     init_axonal,
     init_dendritic,
@@ -756,32 +764,30 @@ def test_set_status_delay_change_matches_direct_connect(
         num_threads=num_threads,
     )
 
-    assert w_set == pytest.approx(w_dir, rel=1e-12, abs=1e-12)
+    _assert_local_weights_match(w_set, w_dir)
     assert vm_set == pytest.approx(vm_dir, rel=1e-9, abs=1e-9)
     assert sp_set == pytest.approx(sp_dir, rel=1e-12, abs=1e-12)
 
 
-@pytest.mark.parametrize("neuron_model", SUPPORTED_NEURONS)
-def test_set_status_delay_change_all_supported_neurons(neuron_model):
+@pytest.mark.parametrize("neuron_model, rport", [(model, 0) for model in SUPPORTED_NEURONS] + [("parrot_neuron", 1)])
+def test_set_status_delay_change_all_supported_neurons(neuron_model, rport):
     """Changing non-predominant to predominant via SetStatus() works for all supported target neuron models."""
-    cases = [1, 0] if neuron_model == "parrot_neuron" else [0]
-    for rport in cases:
-        (w_set, vm_set, sp_set, corr_set), (w_dir, vm_dir, sp_dir, corr_dir) = _run_set_status_equivalence(
-            0.0,
-            1.0,
-            {"axonal_delay": 2.0, "dendritic_delay": 0.5},
-            2.0,
-            0.5,
-            neuron_model=neuron_model,
-            receptor_type=rport,
-        )
-        assert w_set == pytest.approx(w_dir, rel=1e-12, abs=1e-12)
-        assert corr_set == corr_dir
-        if w_set is not None:
-            assert corr_set > 0
-        assert sp_set == pytest.approx(sp_dir, rel=1e-12, abs=1e-12)
-        if vm_set is not None:
-            assert vm_set == pytest.approx(vm_dir, rel=1e-9, abs=1e-9)
+    (w_set, vm_set, sp_set, corr_set), (w_dir, vm_dir, sp_dir, corr_dir) = _run_set_status_equivalence(
+        0.0,
+        1.0,
+        {"axonal_delay": 2.0, "dendritic_delay": 0.5},
+        2.0,
+        0.5,
+        neuron_model=neuron_model,
+        receptor_type=rport,
+    )
+    _assert_local_weights_match(w_set, w_dir)
+    assert corr_set == corr_dir
+    if w_set is not None:
+        assert corr_set > 0
+    assert sp_set == pytest.approx(sp_dir, rel=1e-12, abs=1e-12)
+    if vm_set is not None:
+        assert vm_set == pytest.approx(vm_dir, rel=1e-9, abs=1e-9)
 
 
 def test_set_status_delay_change_spike_train_injector():
@@ -794,7 +800,7 @@ def test_set_status_delay_change_spike_train_injector():
         0.5,
         use_spike_train_injector=True,
     )
-    assert w_set == pytest.approx(w_dir, rel=1e-12, abs=1e-12)
+    _assert_local_weights_match(w_set, w_dir)
     assert vm_set == pytest.approx(vm_dir, rel=1e-9, abs=1e-9)
     assert corr_set == corr_dir
     if w_set is not None:
@@ -832,7 +838,7 @@ def test_set_status_resets_t_lastspike():
 
     w_set = run_early_post(True)
     w_dir = run_early_post(False)
-    assert w_set == pytest.approx(w_dir, rel=1e-12, abs=1e-12)
+    _assert_local_weights_match(w_set, w_dir)
     # Verify the early post spike at t=2.0 actually facilitated the synapse (t_lastspike_ was reset to -3.0).
     if w_set is not None:
         assert w_set > INITIAL_WEIGHT

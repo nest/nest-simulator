@@ -1195,7 +1195,8 @@ SimulationManager::update_()
         // Frozen nodes still receive spikes, so include them here.
         if ( kernel::manager< NodeManager >.has_axonal_delay_nodes() )
         {
-          for ( AxonalDelayArchivingNode* node : kernel::manager< NodeManager >.get_axonal_delay_nodes_on_thread( tid ) )
+          for ( AxonalDelayArchivingNode* node :
+            kernel::manager< NodeManager >.get_axonal_delay_nodes_on_thread( tid ) )
           {
             node->retire_correction_entries_stdp_ax_delay( from_step_, to_step_ );
           }

@@ -95,6 +95,7 @@ BOOST_AUTO_TEST_CASE( adjacent_blocks_stay_separate )
   std::vector< UpdateBlock* > ub;
   const auto starts = unit_starts( { &a, &a, &b, &b }, ub );
   BOOST_REQUIRE( starts == std::vector< int >( { 0, 2 } ) );
+  BOOST_REQUIRE( ub == std::vector< UpdateBlock* >( { &a, &b } ) );
 }
 
 BOOST_AUTO_TEST_CASE( empty_thread )

@@ -632,7 +632,7 @@ NodeManager::get_update_units( const size_t t )
 {
   if ( update_units_num_nodes_[ t ] != local_nodes_[ t ].size() )
   {
-    form_update_units_( t );  // nodes were added after prepare_nodes()
+    form_update_units_( t );  // nodes were added after prepare_nodes(); nodes are never removed before ResetKernel()
   }
   return update_units_[ t ];
 }

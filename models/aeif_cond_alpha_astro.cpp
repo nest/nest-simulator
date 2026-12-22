@@ -23,13 +23,15 @@
 #include "aeif_cond_alpha_astro.h"
 
 #include <assert.h>
-#include <gsl/gsl_errno.h>
 
 #include "connection_manager.h"
 #include "secondary_event_impl.h"
 #include "simulation_manager.h"
 
 #ifdef HAVE_GSL
+
+// Includes from GSL:
+#include <gsl/gsl_errno.h>
 
 // C++ includes:
 #include <cmath>

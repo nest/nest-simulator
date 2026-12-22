@@ -95,6 +95,8 @@ public:
     const double dendritic_delay,
     const double axonal_delay ) override;
 
+  void update_stdp_connection_delay( const double dendritic_delay, const double axonal_delay ) override;
+
   void get_status( Dictionary& d ) const override;
   void set_status( const Dictionary& d ) override;
 

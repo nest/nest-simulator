@@ -484,6 +484,16 @@ public:
   virtual void register_stdp_connection( double, double, double );
 
   /**
+   * Update delay metadata for an already-registered incoming STDP connection.
+   *
+   * @param dendritic_delay New dendritic delay of the connection in ms
+   * @param axonal_delay New axonal delay of the connection in ms
+   *
+   * @throws IllegalConnection
+   */
+  virtual void update_stdp_connection_delay( const double dendritic_delay, const double axonal_delay );
+
+  /**
    * Whether this model can be the target of a synapse with predominantly axonal delay.
    *
    * Only models deriving from AxonalDelayArchivingNode, which describes what that entails, may override this to return

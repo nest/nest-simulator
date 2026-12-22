@@ -87,9 +87,10 @@ public:
   virtual void get_synapse_status( const size_t tid, const size_t lcid, Dictionary& dict ) const = 0;
 
   /**
-   * Set status of the connection at position lcid according to the dictionary dict.
+   * Set status of the connection at position lcid on thread tid according to the dictionary dict.
    */
-  virtual void set_synapse_status( const size_t tid, const Dictionary& dict, ConnectorModel& cm ) = 0;
+  virtual void
+  set_synapse_status( const size_t tid, const size_t lcid, const Dictionary& dict, ConnectorModel& cm ) = 0;
 
   /**
    * Add ConnectionID with given source_node_id and lcid to conns. If target_node_id is given, only add connection if
@@ -248,6 +249,14 @@ private:
    * predominant axonal delay flag. Implemented in connector_base_impl.h.
    */
   void register_axonal_delay_correction_required_( const ConnectionT& c );
+  void register_axonal_delay_correction_required_( const size_t tid, const ConnectionT& c );
+
+  /**
+   * Validate and apply a status update for a connection supporting split axonal/dendritic delays.
+   * Implemented in connector_base_impl.h.
+   */
+  void
+  set_axonal_delay_synapse_status_( const size_t tid, const size_t lcid, const Dictionary& dict, ConnectorModel& cm );
 
 public:
   explicit Connector( const synindex syn_id )
@@ -286,14 +295,18 @@ public:
   }
 
   void
-  set_synapse_status( const size_t lcid, const Dictionary& dict, ConnectorModel& cm ) override
+  set_synapse_status( const size_t tid, const size_t lcid, const Dictionary& dict, ConnectorModel& cm ) override
   {
     assert( lcid < C_.size() );
 
-    C_[ lcid ].set_status( dict, static_cast< GenericConnectorModel< ConnectionT >& >( cm ) );
-
-    // the delays may have changed
-    register_axonal_delay_correction_required_( C_[ lcid ] );
+    if constexpr ( ConnectionT::requires_axonal_delay_correction )
+    {
+      set_axonal_delay_synapse_status_( tid, lcid, dict, cm );
+    }
+    else
+    {
+      C_[ lcid ].set_status( dict, static_cast< GenericConnectorModel< ConnectionT >& >( cm ) );
+    }
   }
 
   void

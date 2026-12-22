@@ -23,6 +23,10 @@
 #ifndef DELAY_TYPES_H
 #define DELAY_TYPES_H
 
+// C++ includes:
+#include <cmath>
+#include <string>
+
 // Includes from nestkernel:
 #include "kernel_manager.h"
 #include "nest_time.h"
@@ -344,6 +348,27 @@ struct AxonalDendriticDelay
     d[ names::delay ] = Time::delay_steps_to_ms( axonal_delay_ + dendritic_delay_ );
   }
 
+  static long
+  parse_delay_steps_( const double delay_ms, const uint8_t num_bits, const char* label )
+  {
+    if ( not std::isfinite( delay_ms ) )
+    {
+      throw BadDelay( delay_ms, std::string( label ) + " must be finite." );
+    }
+    const long max_steps = static_cast< long >( generate_max_value( num_bits ) );
+    // Bound the input before converting to long, then check the rounded step count.
+    if ( delay_ms >= Time::delay_steps_to_ms( max_steps + 1 ) )
+    {
+      throw BadDelay( delay_ms, std::string( label ) + " exceeds maximum representable value." );
+    }
+    const long steps = Time::delay_ms_to_steps( delay_ms );
+    if ( steps > max_steps )
+    {
+      throw BadDelay( delay_ms, std::string( label ) + " exceeds maximum representable value." );
+    }
+    return steps;
+  }
+
   void
   set_status( const Dictionary& d, ConnectorModel& )
   {
@@ -353,30 +378,30 @@ struct AxonalDendriticDelay
         + "' is not allowed for synapse types which use both dendritic and axonal delays, because of ambiguity." );
     }
 
-    // Update delay values
-    long dendritic_delay_steps = get_dendritic_delay_steps();
-    double dendritic_delay;
+    long dendritic_steps = get_dendritic_delay_steps();
+    long axonal_steps = get_axonal_delay_steps();
+    double dendritic_delay = 0.0;
     if ( d.update_value( names::dendritic_delay, dendritic_delay ) )
     {
-      dendritic_delay_steps = Time::delay_ms_to_steps( dendritic_delay );
+      dendritic_steps = parse_delay_steps_( dendritic_delay, NUM_BITS_DENDRITIC_DELAY, "Dendritic delay" );
     }
-    if ( dendritic_delay_steps < 1 )
+
+    if ( dendritic_steps < 1 )
     {
       throw BadProperty( "Dendritic delay has to be at least one time step (resolution)." );
     }
 
-    long axonal_delay_steps = get_axonal_delay_steps();
-    double axonal_delay;
+    double axonal_delay = 0.0;
     if ( d.update_value( names::axonal_delay, axonal_delay ) )
     {
-      axonal_delay_steps = Time::delay_ms_to_steps( axonal_delay );
+      axonal_steps = parse_delay_steps_( axonal_delay, NUM_BITS_AXONAL_DELAY, "Axonal delay" );
     }
 
     kernel().connection_manager.get_delay_checker().assert_valid_delay_ms(
-      Time::delay_steps_to_ms( axonal_delay_steps + dendritic_delay_steps ) );
+      Time::delay_steps_to_ms( dendritic_steps + axonal_steps ) );
 
-    set_dendritic_delay_steps( dendritic_delay_steps );
-    set_axonal_delay_steps( axonal_delay_steps );
+    set_dendritic_delay_steps( dendritic_steps );
+    set_axonal_delay_steps( axonal_steps );
   }
 };
 

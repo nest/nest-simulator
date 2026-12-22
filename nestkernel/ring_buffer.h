@@ -146,7 +146,6 @@ public:
   }
 
 private:
-
   //! Buffered data
   std::vector< double > buffer_;
 
@@ -200,7 +199,6 @@ public:
   }
 
 private:
-
   //! Buffered data
   std::vector< double > buffer_;
 
@@ -254,7 +252,6 @@ public:
   }
 
 private:
-
   //! Buffered data
   std::vector< std::list< double > > buffer_;
 

@@ -937,13 +937,14 @@ SimulationManager::update_()
   {
     const size_t tid = kernel().vp_manager.get_thread_id();
 
-    // The units of the update of this thread: blocks of neurons and single nodes, formed in prepare_nodes().
-    const auto& update_units = kernel().node_manager.get_update_units( tid );
-
     // We update in a parallel region. Therefore, we need to catch
     // exceptions here and then handle them after the parallel region.
     try
     {
+      // The units of the update of this thread: blocks of neurons and single nodes, formed in prepare_nodes(). The
+      // call is inside the try, because it forms the units again if nodes were created after prepare_nodes().
+      const auto& update_units = kernel().node_manager.get_update_units( tid );
+
       do
       {
         if ( print_time_ )

@@ -24,17 +24,26 @@
 #define IO_MANAGER_H
 
 // C++ includes:
+#include <map>
 #include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 // Includes from libnestutil:
+#include "dictionary.h"
+#include "exceptions.h"
 #include "manager_interface.h"
 
-#include "recording_backend.h"
-#include "stimulation_backend.h"
 
+// NOTE: Use forward declarations to avoid circular dependencies
 namespace nest
 {
+class RecordingBackend;
+class StimulationBackend;
+class RecordingDevice;
+class StimulationDevice;
+class Event;
 
 /**
  * Manager to handle everything related to input and output.
@@ -97,6 +106,12 @@ public:
    */
   void post_step_hook();
 
+  //! Call StimulationBackend::pre_step_hook() where used. Called by every thread.
+  void pre_step_hook( size_t tid );
+
+  //! True if a stimulation backend uses pre_step_hook(); set in prepare().
+  bool has_stimulation_step_hooks() const;
+
   /**
    * Finalize all registered recording backends after a call to
    * SimulationManager::simulate() or SimulationManager::cleanup() by
@@ -112,6 +127,9 @@ public:
 
   bool is_valid_recording_backend( const std::string& ) const;
   bool is_valid_stimulation_backend( const std::string& ) const;
+
+  //! Throws UnknownComponent if there is no backend with this name.
+  StimulationBackend& get_stimulation_backend( const std::string& );
 
   /**
    * Send device data to a given recording backend.
@@ -155,9 +173,10 @@ private:
   template < typename BackendT >
   void remove_backends_( std::map< std::string, BackendT* >& backends, const std::set< std::string >& keep );
 
-  std::string data_path_;    //!< Path for all files written by devices
-  std::string data_prefix_;  //!< Prefix for all files written by devices
-  bool overwrite_files_;     //!< If true, overwrite existing data files.
+  std::string data_path_;        //!< Path for all files written by devices
+  std::string data_prefix_;      //!< Prefix for all files written by devices
+  bool overwrite_files_;         //!< If true, overwrite existing data files.
+  bool stimulation_step_hooks_;  //!< A stimulation backend uses pre_step_hook().
 
   /**
    * A mapping from names to registered recording backends.
@@ -179,22 +198,34 @@ private:
   std::set< std::string > builtin_stimulation_backends_;
 };
 
-inline const std::string&
-IOManager::get_data_path() const
+template < class RecordingBackendT >
+void
+IOManager::register_recording_backend( const std::string& name )
 {
-  return data_path_;
+  if ( recording_backends_.find( name ) != recording_backends_.end() )
+  {
+    throw BackendAlreadyRegistered( name );
+  }
+
+  RecordingBackendT* recording_backend = new RecordingBackendT();
+  recording_backend->initialize();
+  recording_backend->pre_run_hook();
+  recording_backends_.insert( std::make_pair( name, recording_backend ) );
 }
 
-inline const std::string&
-IOManager::get_data_prefix() const
+template < class StimulationBackendT >
+void
+IOManager::register_stimulation_backend( const std::string& name )
 {
-  return data_prefix_;
-}
+  if ( stimulation_backends_.find( name ) != stimulation_backends_.end() )
+  {
+    throw BackendAlreadyRegistered( name );
+  }
 
-inline bool
-IOManager::overwrite_files() const
-{
-  return overwrite_files_;
+  StimulationBackendT* stimulation_backend = new StimulationBackendT();
+  stimulation_backend->initialize();
+  stimulation_backend->pre_run_hook();
+  stimulation_backends_.insert( std::make_pair( name, stimulation_backend ) );
 }
 
 }  // namespace nest

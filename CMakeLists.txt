@@ -58,6 +58,7 @@ option( with-openmp "Build with OpenMP multi-threading [default=ON]." ON )
 # e.g. cmake -DGSL_ROOT=/opt/gsl or -DBoost_ROOT=/opt/boost.
 option( with-music "Build with MUSIC [default=OFF]. Requires -Dwith-mpi=ON." OFF )
 option( with-sionlib "Build with SIONlib [default=OFF]. Requires -Dwith-mpi=ON." OFF )
+option( with-openeb "Build with OpenEB (Prophesee Metavision SDK) for the event_stream backend [default=OFF]." OFF )
 option( with-boost "Build with Boost [default=ON]." ON )
 option( with-hdf5 "Build with HDF5 [default=OFF]." OFF )
 option( with-ltdl "Build with ltdl for dynamic loading of user modules [default=ON]." ON )
@@ -83,6 +84,8 @@ option( with-intel-compiler-strict-math "Pass -fp-model strict when compiling wi
 set( with-libraries OFF CACHE STRING "Link additional libraries [default=OFF]. Give full path. Separate multiple libraries by ';'." )
 set( with-includes OFF CACHE STRING "Add additional include paths [default=OFF]. Give full path without '-I'. Separate multiple include paths by ';'." )
 set( with-defines OFF CACHE STRING "Additional defines, e.g. '-DXYZ=1' [default=OFF]. Separate multiple defines by ';'." )
+option( with-lto "Control link-time optimization (LTO) [default=OFF]." OFF )
+set( with-pgo OFF CACHE STRING "Control profile-guided optimization (PGO) [default=OFF]. Set to GENERATE to build with profiling instrumentation and set to USE to use the profiling results in the final optimized build."  )
 
 # documentation build configuration
 option( with-userdoc "Build user documentation [default=OFF]." OFF )
@@ -155,12 +158,15 @@ nest_process_with_threaded_timers()
 nest_process_with_mpi_sync_timer()
 nest_process_with_music()
 nest_process_with_sionlib()
+nest_process_with_openeb()
 nest_process_with_boost()
 nest_process_with_hdf5()
 nest_process_with_target_bits_split()
 nest_process_userdoc()
 nest_process_devdoc()
 nest_process_full_logging()
+nest_process_pgo()
+nest_process_lto()
 
 nest_process_models()
 

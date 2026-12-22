@@ -25,6 +25,7 @@
 // Includes from nestkernel:
 #include "common_synapse_properties.h"
 #include "connector_model.h"
+#include "exceptions.h"
 #include "nest_impl.h"
 
 

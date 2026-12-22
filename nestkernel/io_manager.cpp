@@ -22,31 +22,33 @@
 
 #include "io_manager.h"
 
-// Generated includes:
-#include "config.h"
-
 // C includes:
 #include <dirent.h>
 #include <errno.h>
-#include <sys/types.h>
-
 // C++ includes:
 #include <cstdlib>
 #include <ranges>
 
+// Generated includes:
+#include "config.h"
 // Includes from libnestutil:
 #include "compose.hpp"
-#include "logging.h"
-
-// Includes from nestkernel:
-#include "io_manager_impl.h"
 #include "kernel_manager.h"
+#include "logging.h"
+#include "logging_manager.h"
+#include "nest_names.h"
+#include "recording_backend.h"
 #include "recording_backend_ascii.h"
 #include "recording_backend_memory.h"
 #include "recording_backend_screen.h"
+#include "stimulation_backend.h"
+#include "stimulation_backend_event_stream.h"
+
 #ifdef HAVE_MPI
 #include "recording_backend_mpi.h"
 #include "stimulation_backend_mpi.h"
+#else
+#include "stimulation_backend.h"
 #endif
 #ifdef HAVE_SIONLIB
 #include "recording_backend_sionlib.h"
@@ -59,6 +61,7 @@ namespace nest
 
 IOManager::IOManager()
   : overwrite_files_( false )
+  , stimulation_step_hooks_( false )
 {
 }
 
@@ -88,6 +91,7 @@ IOManager::initialize( const bool adjust_number_of_threads_or_rng_only )
     register_recording_backend< RecordingBackendASCII >( "ascii" );
     register_recording_backend< RecordingBackendMemory >( "memory" );
     register_recording_backend< RecordingBackendScreen >( "screen" );
+    register_stimulation_backend< StimulationBackendEventStream >( "event_stream" );
 #ifdef HAVE_MPI
     register_recording_backend< RecordingBackendMPI >( "mpi" );
     register_stimulation_backend< StimulationBackendMPI >( "mpi" );
@@ -285,15 +289,35 @@ IOManager::post_step_hook()
 }
 
 void
+IOManager::pre_step_hook( const size_t tid )
+{
+  for ( auto& it : stimulation_backends_ )
+  {
+    if ( it.second->uses_step_hook() )
+    {
+      it.second->pre_step_hook( tid );
+    }
+  }
+}
+
+bool
+IOManager::has_stimulation_step_hooks() const
+{
+  return stimulation_step_hooks_;
+}
+
+void
 IOManager::prepare()
 {
   for ( auto& it : recording_backends_ )
   {
     it.second->prepare();
   }
+  stimulation_step_hooks_ = false;
   for ( auto& it : stimulation_backends_ )
   {
     it.second->prepare();
+    stimulation_step_hooks_ = stimulation_step_hooks_ or it.second->uses_step_hook();
   }
 }
 
@@ -320,6 +344,17 @@ bool
 IOManager::is_valid_stimulation_backend( const std::string& backend_name ) const
 {
   return stimulation_backends_.find( backend_name ) != stimulation_backends_.end();
+}
+
+StimulationBackend&
+IOManager::get_stimulation_backend( const std::string& backend_name )
+{
+  const auto it = stimulation_backends_.find( backend_name );
+  if ( it == stimulation_backends_.end() )
+  {
+    throw UnknownComponent( backend_name );
+  }
+  return *it->second;
 }
 
 void
@@ -406,6 +441,24 @@ IOManager::get_recording_backend_device_status( const std::string& backend_name,
   Dictionary& d )
 {
   recording_backends_[ backend_name ]->get_device_status( device, d );
+}
+
+const std::string&
+IOManager::get_data_path() const
+{
+  return data_path_;
+}
+
+const std::string&
+IOManager::get_data_prefix() const
+{
+  return data_prefix_;
+}
+
+bool
+IOManager::overwrite_files() const
+{
+  return overwrite_files_;
 }
 
 }  // namespace nest

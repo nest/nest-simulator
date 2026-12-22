@@ -43,3 +43,13 @@ refer to the documentation of the device for details. Below is a list
 of available stimulation backends:
 
 - :doc:`../models/stimulation_backend_mpi`
+- :doc:`../models/stimulation_backend_event_stream`
+
+Event-based cameras
+-------------------
+
+The ``event_stream`` backend feeds event-camera input into ``event_stream_injector`` nodes. Before each
+update step, the events of that step go to the nodes of their pixels; a live camera holds the
+simulation back until it has delivered them. NEST reads cameras and recordings itself through OpenEB
+(``-Dwith-openeb``); events can also be pushed from Python between runs as NumPy arrays. See
+:doc:`../models/event_stream_injector` and the examples in ``pynest/examples/event_camera``.

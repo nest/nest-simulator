@@ -22,8 +22,17 @@
 
 #include "axonal_delay_archiving_node.h"
 
+// C++ includes:
+#include <cassert>
+
 // Includes from nestkernel:
+#include "connection_manager.h"
+#include "event.h"
+#include "event_delivery_manager.h"
 #include "kernel_manager.h"
+#include "node_manager.h"
+#include "simulation_manager.h"
+#include "spike_data.h"
 
 namespace nest
 {
@@ -46,12 +55,12 @@ AxonalDelayArchivingNode::pre_run_hook_()
   if ( has_predominant_stdp_ax_delay_ )
   {
     const size_t num_time_slots =
-      kernel().connection_manager.get_min_delay() + kernel().connection_manager.get_max_delay();
+      kernel::manager< ConnectionManager >.get_min_delay() + kernel::manager< ConnectionManager >.get_max_delay();
     if ( correction_entries_stdp_ax_delay_.size() != num_time_slots )
     {
       correction_entries_stdp_ax_delay_.resize( num_time_slots );
     }
-    kernel().node_manager.register_axonal_delay_node( *this );
+    kernel::manager< NodeManager >.register_axonal_delay_node( *this );
   }
 }
 
@@ -74,10 +83,10 @@ AxonalDelayArchivingNode::add_correction_entry_stdp_ax_delay( SpikeEvent& spike_
 {
   assert( correction_entries_stdp_ax_delay_.size()
     == static_cast< size_t >(
-      kernel().connection_manager.get_min_delay() + kernel().connection_manager.get_max_delay() ) );
+      kernel::manager< ConnectionManager >.get_min_delay() + kernel::manager< ConnectionManager >.get_max_delay() ) );
 
   const long lag = static_cast< long >( time_while_critical - 1 );
-  const long idx = kernel().event_delivery_manager.get_modulo( lag );
+  const long idx = kernel::manager< EventDeliveryManager >.get_modulo( lag );
   assert( static_cast< size_t >( idx ) < correction_entries_stdp_ax_delay_.size() );
 
   const size_t lcid = spike_event.get_sender_spike_data().get_lcid();
@@ -92,7 +101,7 @@ AxonalDelayArchivingNode::add_correction_entry_stdp_ax_delay( SpikeEvent& spike_
   const long previous_lag = lag - offset_to_previous;
   if ( previous_lag >= 0 )
   {
-    const size_t previous_idx = kernel().event_delivery_manager.get_modulo( previous_lag );
+    const size_t previous_idx = kernel::manager< EventDeliveryManager >.get_modulo( previous_lag );
     // Simultaneous spikes share a slot. Only the last spike on this connection can be the predecessor.
     auto& previous_slot = correction_entries_stdp_ax_delay_[ previous_idx ];
     for ( auto entry = previous_slot.rbegin(); entry != previous_slot.rend(); ++entry )
@@ -116,7 +125,7 @@ AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay( const long fr
 
   assert( correction_entries_stdp_ax_delay_.size()
     == static_cast< size_t >(
-      kernel().connection_manager.get_min_delay() + kernel().connection_manager.get_max_delay() ) );
+      kernel::manager< ConnectionManager >.get_min_delay() + kernel::manager< ConnectionManager >.get_max_delay() ) );
 
   for ( long lag = from; lag < to; ++lag )
   {
@@ -127,7 +136,7 @@ AxonalDelayArchivingNode::retire_correction_entries_stdp_ax_delay( const long fr
 void
 AxonalDelayArchivingNode::retire_correction_slot_stdp_ax_delay_( const long lag )
 {
-  const size_t idx = kernel().event_delivery_manager.get_modulo( lag );
+  const size_t idx = kernel::manager< EventDeliveryManager >.get_modulo( lag );
   assert( idx < correction_entries_stdp_ax_delay_.size() );
 
   for ( auto& corr_entry : correction_entries_stdp_ax_delay_[ idx ] )
@@ -135,7 +144,7 @@ AxonalDelayArchivingNode::retire_correction_slot_stdp_ax_delay_( const long lag 
     // Simultaneous spikes expire together. Only the last one passes its final weight to a later slot.
     if ( corr_entry.get_next_offset() > 0 )
     {
-      const size_t next_idx = kernel().event_delivery_manager.get_modulo( lag + corr_entry.get_next_offset() );
+      const size_t next_idx = kernel::manager< EventDeliveryManager >.get_modulo( lag + corr_entry.get_next_offset() );
       for ( auto& next_entry : correction_entries_stdp_ax_delay_[ next_idx ] )
       {
         if ( next_entry.is_from_connection( corr_entry.get_syn_id(), corr_entry.get_lcid() ) )
@@ -157,24 +166,24 @@ AxonalDelayArchivingNode::correct_synapses_stdp_ax_delay_( const Time& t_spike )
 
   if ( has_predominant_stdp_ax_delay_ )
   {
-    const Time& ori = kernel().simulation_manager.get_slice_origin();
+    const Time& ori = kernel::manager< SimulationManager >.get_slice_origin();
     const Time& t_spike_rel = t_spike - ori;
-    const long maxdelay_steps = kernel().connection_manager.get_max_delay();
+    const long maxdelay_steps = kernel::manager< ConnectionManager >.get_max_delay();
     assert( correction_entries_stdp_ax_delay_.size()
-      == static_cast< size_t >( kernel().connection_manager.get_min_delay() + maxdelay_steps ) );
+      == static_cast< size_t >( kernel::manager< ConnectionManager >.get_min_delay() + maxdelay_steps ) );
 
     // Later entries need the final weights from earlier slots. The current slot can still be corrected by this spike.
     const long spike_lag = t_spike_rel.get_steps() - 1;
-    retire_correction_entries_stdp_ax_delay( kernel().simulation_manager.get_from_step(), spike_lag );
+    retire_correction_entries_stdp_ax_delay( kernel::manager< SimulationManager >.get_from_step(), spike_lag );
 
     for ( long lag = spike_lag; lag < maxdelay_steps + 1; ++lag )
     {
-      const long idx = kernel().event_delivery_manager.get_modulo( lag );
+      const long idx = kernel::manager< EventDeliveryManager >.get_modulo( lag );
       assert( static_cast< size_t >( idx ) < correction_entries_stdp_ax_delay_.size() );
 
       for ( auto& corr_entry : correction_entries_stdp_ax_delay_[ idx ] )
       {
-        kernel().connection_manager.correct_weight_stdp_ax_delay(
+        kernel::manager< ConnectionManager >.correct_weight_stdp_ax_delay(
           get_thread(), corr_entry, ori + Time::step( lag + 1 ), t_spike.get_ms() );
 
         // Count one history read per connection, even if several of its spikes are still in flight.

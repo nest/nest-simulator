@@ -22,6 +22,7 @@ set ( nestkernel_sources
       recordables_map.h
       flush_event_mechanism.h flush_event_mechanism.cpp
       ignore_and_spike_mechanism.h ignore_and_spike_mechanism.cpp
+      axonal_delay_archiving_node.h axonal_delay_archiving_node.cpp
       archiving_node.h archiving_node.cpp
       buffer_resize_log.h buffer_resize_log.cpp
       clopath_archiving_node.h clopath_archiving_node.cpp
@@ -33,7 +34,7 @@ set ( nestkernel_sources
       connection.h connection_impl.h
       connection_label.h connection_label_impl.h
       common_properties_hom_w.h common_properties_hom_w.cpp
-      syn_id_delay.h
+      delay_types.h
       connector_base.h connector_base.cpp connector_base_impl.h
       connector_model.h connector_model.cpp connector_model_impl.h
       connection_id.h connection_id.cpp

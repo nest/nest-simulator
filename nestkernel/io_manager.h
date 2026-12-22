@@ -25,6 +25,7 @@
 
 // C++ includes:
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -159,6 +160,10 @@ public:
 private:
   void set_data_path_prefix_( const Dictionary& );
 
+  //! Delete and remove all backends except those named in keep.
+  template < typename BackendT >
+  void remove_backends_( std::map< std::string, BackendT* >& backends, const std::set< std::string >& keep );
+
   std::string data_path_;    //!< Path for all files written by devices
   std::string data_prefix_;  //!< Prefix for all files written by devices
   bool overwrite_files_;     //!< If true, overwrite existing data files.
@@ -172,6 +177,15 @@ private:
    * A mapping from names to registered stimulation backends
    */
   std::map< std::string, StimulationBackend* > stimulation_backends_;
+
+  /**
+   * Names of the built-in recording and stimulation backends.
+   *
+   * When only the number of threads changes, the built-in backends keep their state, whereas the backends of
+   * extension modules are removed, because ModuleManager::reinitialize_dynamic_modules() registers them again (#4013).
+   */
+  std::set< std::string > builtin_recording_backends_;
+  std::set< std::string > builtin_stimulation_backends_;
 };
 
 template < class RecordingBackendT >
@@ -184,6 +198,7 @@ IOManager::register_recording_backend( const std::string& name )
   }
 
   RecordingBackendT* recording_backend = new RecordingBackendT();
+  recording_backend->initialize();
   recording_backend->pre_run_hook();
   recording_backends_.insert( std::make_pair( name, recording_backend ) );
 }
@@ -198,6 +213,7 @@ IOManager::register_stimulation_backend( const std::string& name )
   }
 
   StimulationBackendT* stimulation_backend = new StimulationBackendT();
+  stimulation_backend->initialize();
   stimulation_backend->pre_run_hook();
   stimulation_backends_.insert( std::make_pair( name, stimulation_backend ) );
 }

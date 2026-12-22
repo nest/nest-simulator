@@ -29,7 +29,6 @@
 // Generated includes:
 #include "block_vector.h"
 #include "config.h"
-#include "sort.h"
 
 #ifdef HAVE_BOOST
 #include <boost/sort/spreadsort/spreadsort.hpp>

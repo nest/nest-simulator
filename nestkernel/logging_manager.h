@@ -23,10 +23,9 @@
 #ifndef LOGGING_MANAGER_H
 #define LOGGING_MANAGER_H
 
-#include <string>
-
-#include <cstddef>
 // C++ includes:
+#include <cstddef>
+#include <string>
 #include <vector>
 
 #include "logging.h"

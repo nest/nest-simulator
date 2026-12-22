@@ -166,8 +166,8 @@ NEST. Please note that the availability of some of them depends on the
 compile-time configuration for NEST. See the backend documentation for
 details.
 
-.. toctree::
-   :maxdepth: 1
-   :glob:
-
-   /models/recording_backend_*
+* :doc:`/models/recording_backend_ascii`
+* :doc:`/models/recording_backend_memory`
+* :doc:`/models/recording_backend_mpi`
+* :doc:`/models/recording_backend_screen`
+* :doc:`/models/recording_backend_sionlib`

@@ -167,9 +167,9 @@ SPManager::set_status( const Dictionary& d )
     SPBuilder* conn_builder = new SPBuilder( sources, targets, /* third_out */ nullptr, conn_spec, { syn_spec } );
     conn_builder->set_name( key );
 
-    // check that the user defined the min and max delay properly, if the
-    // default delay is not used.
+    // check that the user defined the min and max delay properly, if the default delay is not used.
     if ( not conn_builder->get_default_delay()
+      and not( conn_builder->get_default_axonal_delay() or conn_builder->get_default_dendritic_delay() )
       and not kernel::manager< ConnectionManager >.get_user_set_delay_extrema() )
     {
       throw BadProperty(
@@ -183,6 +183,7 @@ SPManager::set_status( const Dictionary& d )
 long
 SPManager::builder_min_delay() const
 {
+  // TODO: Consider axonal delays here
   long min_delay = Time::pos_inf().get_steps();
   long builder_delay = Time::pos_inf().get_steps();
 
@@ -197,6 +198,7 @@ SPManager::builder_min_delay() const
 long
 SPManager::builder_max_delay() const
 {
+  // TODO: Consider axonal delays here
   long max_delay = Time::neg_inf().get_steps();
   long builder_delay = Time::neg_inf().get_steps();
 
@@ -254,18 +256,6 @@ SPManager::disconnect( NodeCollectionPTR sources,
   const Dictionary& conn_spec,
   const std::vector< Dictionary >& syn_specs )
 {
-  // probably not strictly necessarye here, but does nothing if all is up to date
-  kernel::manager< NodeManager >.update_thread_local_node_data();
-
-  if ( kernel::manager< ConnectionManager >.connections_have_changed() )
-  {
-#pragma omp parallel
-    {
-      const size_t tid = kernel::manager< VPManager >.get_thread_id();
-      kernel::manager< SimulationManager >.update_connection_infrastructure( tid );
-    }
-  }
-
   BipartiteConnBuilder* cb = nullptr;
   conn_spec.init_access_flags();
 
@@ -411,7 +401,9 @@ SPManager::update_structural_plasticity( SPBuilder* sp_builder )
     synapses_created = create_synapses(
       pre_vacant_id_global, pre_vacant_n_global, post_vacant_id_global, post_vacant_n_global, sp_builder );
   }
-  if ( synapses_created or post_deleted_id.size() > 0 or pre_deleted_id.size() > 0 )
+  // Global data only: update_() rebuilds the connection infrastructure, which involves MPI collectives, on the
+  // basis of this flag, so all ranks must set it alike.
+  if ( synapses_created or post_deleted_id_global.size() > 0 or pre_deleted_id_global.size() > 0 )
   {
     kernel::manager< ConnectionManager >.set_connections_have_changed();
   }

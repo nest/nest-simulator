@@ -23,9 +23,6 @@
 #ifndef LOGGING_H
 #define LOGGING_H
 
-/**
- *
- */
 #include <cstddef>
 #include <string>
 
@@ -56,7 +53,7 @@ typedef void ( *deliver_logging_event_ptr )( const LoggingEvent& e );
 
 //! Pass a message to the LoggingManager; use the LOG macro instead of calling this directly.
 void
-log_message( VerbosityLevel s, const std::string& fctn, const std::string& msg, const std::string& file, size_t line );
+log_message( VerbosityLevel s, const std::string& fctn, const std::string& msg, const std::string& file, std::size_t line );
 }
 
 #endif

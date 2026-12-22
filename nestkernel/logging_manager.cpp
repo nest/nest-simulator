@@ -29,8 +29,10 @@
 // Includes from libnestutil:
 #include "compose.hpp"
 #include "dictionary.h"
-#include "kernel_manager.h"
 #include "logging_event.h"
+
+// Includes from nestkernel:
+#include "kernel_manager.h"
 #include "nest_names.h"
 
 
@@ -133,7 +135,7 @@ LoggingManager::publish_log( const VerbosityLevel s,
 
 
 void
-log_message( VerbosityLevel s, const std::string& fctn, const std::string& msg, const std::string& file, size_t line )
+log_message( VerbosityLevel s, const std::string& fctn, const std::string& msg, const std::string& file, std::size_t line )
 {
   kernel::manager< LoggingManager >.publish_log( s, fctn, msg, file, line );
 }

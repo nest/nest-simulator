@@ -33,18 +33,24 @@
 #include <string>
 #include <vector>
 
-#include "block_vector.h"
+#include "axonal_delay_archiving_node.h"
 #include "common_synapse_properties.h"
-#include "connection_id.h"
 #include "connection_manager.h"
-#include "connector_base.h"
-#include "dictionary.h"
+#include "connector_model.h"
 #include "event.h"
 #include "kernel_manager.h"
+#include "model_manager.h"
+#include "block_vector.h"
+#include "connection_id.h"
+#include "connector_base.h"
+#include "dictionary.h"
 #include "nest_names.h"
 #include "nest_types.h"
 #include "node_collection.h"
 #include "sort.h"
+#include "spikecounter.h"
+#include "vp_manager.h"
+#include "weight_recorder.h"
 #include "source_table.h"
 
 namespace nest
@@ -58,6 +64,7 @@ class GenericConnectorModel;
 template < typename ConnectionT >
 Connector< ConnectionT >::Connector( const synindex syn_id )
   : syn_id_( syn_id )
+  , axonal_delay_correction_required_( false )
 {
 }
 
@@ -101,12 +108,16 @@ Connector< ConnectionT >::set_synapse_status( const size_t lcid, const Dictionar
   assert( lcid < C_.size() );
 
   C_[ lcid ].set_status( dict, static_cast< GenericConnectorModel< ConnectionT >& >( cm ) );
+
+  // the delays may have changed
+  register_axonal_delay_correction_required_( C_[ lcid ] );
 }
 
 template < typename ConnectionT >
 void
 Connector< ConnectionT >::push_back( const ConnectionT& c )
 {
+  register_axonal_delay_correction_required_( c );
   C_.push_back( c );
 }
 
@@ -114,6 +125,7 @@ template < typename ConnectionT >
 void
 Connector< ConnectionT >::push_back( ConnectionT&& c )
 {
+  register_axonal_delay_correction_required_( c );
   C_.push_back( std::move( c ) );
 }
 
@@ -257,6 +269,9 @@ Connector< ConnectionT >::send( const size_t tid,
   typename ConnectionT::CommonPropertiesType const& cp =
     static_cast< GenericConnectorModel< ConnectionT >* >( cm[ syn_id_ ] )->get_common_properties();
 
+  // All connections share the sender. Set its ID once per spike for discrete-state neurons.
+  e.set_sender_node_id_info( tid, syn_id_, lcid );
+
   size_t lcid_offset = 0;
 
   while ( true )
@@ -267,6 +282,14 @@ Connector< ConnectionT >::send( const size_t tid,
     e.set_port( lcid + lcid_offset );
     if ( not conn.is_disabled() )
     {
+      if constexpr ( ConnectionT::requires_axonal_delay_correction )
+      {
+        if ( axonal_delay_correction_required_ )
+        {
+          // Axonal delay correction needs the precise local connection id of each connection.
+          e.set_sender_node_id_info( tid, syn_id_, lcid + lcid_offset );
+        }
+      }
       // Some synapses, e.g., bernoulli_synapse, may not send an event after all
       const bool event_sent = conn.send( e, tid, cp );
       if ( event_sent )
@@ -286,6 +309,21 @@ Connector< ConnectionT >::send( const size_t tid,
 
 template < typename ConnectionT >
 void
+Connector< ConnectionT >::register_axonal_delay_correction_required_( const ConnectionT& c )
+{
+  if constexpr ( ConnectionT::requires_axonal_delay_correction )
+  {
+    if ( c.get_axonal_delay_steps() >= c.get_dendritic_delay_steps() )
+    {
+      axonal_delay_correction_required_ = true;
+      kernel::manager< ConnectionManager >.register_predominant_axonal_delay(
+        kernel::manager< VPManager >.get_thread_id() );
+    }
+  }
+}
+
+template < typename ConnectionT >
+void
 Connector< ConnectionT >::send_weight_event( const size_t tid,
   const unsigned int lcid,
   Event& e,
@@ -300,6 +338,19 @@ Connector< ConnectionT >::send_weight_event( const size_t tid,
     prepare_weight_recorder_event( wr_e, tid, syn_id_, lcid, e, cp );
     wr_e();
   }
+}
+
+template < typename ConnectionT >
+void
+Connector< ConnectionT >::correct_weight_stdp_ax_delay( const size_t tid,
+  CorrectionEntrySTDPAxDelay& entry,
+  const Time& t_spike_critical_interval_end,
+  const double t_post_spike )
+{
+  typename ConnectionT::CommonPropertiesType const& cp = static_cast< GenericConnectorModel< ConnectionT >* >(
+    kernel::manager< ModelManager >.get_connection_models( tid )[ entry.get_syn_id() ] )
+                                                           ->get_common_properties();
+  C_[ entry.get_lcid() ].correct_weight_stdp_ax_delay( tid, entry, t_spike_critical_interval_end, t_post_spike, cp );
 }
 
 template < typename ConnectionT >

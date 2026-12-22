@@ -38,7 +38,7 @@ namespace nest
 {
 class Node;
 
-/* BeginUserDocs: neuron, binary
+/* BeginUserDocs: neuron, discrete state
 
 Short description
 +++++++++++++++++

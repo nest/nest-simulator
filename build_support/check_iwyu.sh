@@ -118,6 +118,9 @@ if [ -n "$changed_rev" ]; then
     for d in "${check_dirs[@]}"; do
         pathspecs+=("$d/*.h" "$d/*.cpp")
     done
+    # Process substitution would hide a failed git diff (e.g. an unknown revision).
+    git -C "$NEST_SOURCE" diff --name-only --diff-filter=d "$changed_rev" -- "${pathspecs[@]}" \
+        > "$IWYU_DB/changed-files" || exit 2
     while IFS= read -r f; do
         case "$f" in
             *.cpp)
@@ -133,7 +136,7 @@ if [ -n "$changed_rev" ]; then
         else
             echo "note: no translation unit found to check $f"
         fi
-    done < <(git -C "$NEST_SOURCE" diff --name-only --diff-filter=d "$changed_rev" -- "${pathspecs[@]}")
+    done < "$IWYU_DB/changed-files"
 
     if [ ${#selected[@]} -eq 0 ]; then
         echo "IWYU: no C++ files changed relative to $changed_rev in ${check_dirs[*]}; nothing to check."
@@ -220,6 +223,11 @@ iwyu_to_warnings() {
     2>&1 | grep -v "no private include name for @headername mapping" |
     sed -e 's|#include <stddef.h>|#include <cstddef>|' > "$IWYU_RAW" || true
 iwyu_to_warnings < "$IWYU_RAW" > "$IWYU_LOG"
+if ! grep -Eq ' has correct #includes/fwd-decls\)$| should (add|remove) these lines:|: (fatal )?error: ' "$IWYU_RAW" ||
+    grep -q '^Traceback (most recent call last):' "$IWYU_RAW"; then
+    echo "error: IWYU failed or produced no analysis. See $IWYU_LOG" >&2
+    exit 2
+fi
 
 # Report paths relative to the source directory.
 sed -i -e "s|$IWYU_DB/||g" -e "s|$NEST_SOURCE/||g" "$IWYU_LOG"
@@ -283,19 +291,28 @@ if [ "$fix" -eq 1 ] && [ "$n_findings" -gt 0 ]; then
         exit 2
     fi
     CLANG_FORMAT="${CLANG_FORMAT:-clang-format}"
-    required="$(sed -n 's/^ *CLANG_REQUIRE_VERSION: *//p' "$NEST_SOURCE/.github/workflows/nestbuildmatrix.yml" | head -n 1)"
+    required="$(sed -n 's/^ *CLANG_REQUIRE_VERSION: *//p' "$NEST_SOURCE/.github/workflows/nestbuildmatrix.yml" | tr -d '\r' | head -n 1)"
     if ! "$CLANG_FORMAT" --version 2>/dev/null | grep -q "version ${required:-unknown}"; then
         echo "warning: NEST requires clang-format $required; $("$CLANG_FORMAT" --version 2>/dev/null | head -n 1 || echo "$CLANG_FORMAT not found")" >&2
     fi
     # Header stubs live in the build directory; only change NEST's own files.
     only_re="^$NEST_SOURCE/($(IFS='|'; echo "${check_dirs[*]}"))/"
-    python3 "$FIX_INCLUDES" --nosafe_headers --nocomments --only_re="$only_re"         < "$IWYU_RAW" > "$BUILD_DIR/fix_includes.log" 2>&1 || true
-    mapfile -t fixed < <(git -C "$NEST_SOURCE" diff --name-only -- "${check_dirs[@]}")
+    # The working tree may already contain unrelated changes. Only format
+    # sources whose contents changed during this invocation of fix_includes.
+    source_checksums() {
+        (cd "$NEST_SOURCE" && find "${check_dirs[@]}" -type f \( -name '*.h' -o -name '*.cpp' \) -exec cksum {} +)
+    }
+    source_checksums > "$IWYU_DB/before"
+    python3 "$FIX_INCLUDES" --nosafe_headers --nocomments --only_re="$only_re" \
+        < "$IWYU_RAW" > "$BUILD_DIR/fix_includes.log" 2>&1 || exit 2
+    source_checksums > "$IWYU_DB/after"
+    mapfile -t fixed < <(awk 'NR == FNR { seen[$0] = 1; next } !($0 in seen) { sub(/^[0-9]+ [0-9]+ /, ""); print }' \
+        "$IWYU_DB/before" "$IWYU_DB/after")
     if [ ${#fixed[@]} -gt 0 ]; then
         (cd "$NEST_SOURCE" && "$CLANG_FORMAT" -i "${fixed[@]}")
     fi
     echo
-    echo "Applied IWYU's advice (log: $BUILD_DIR/fix_includes.log); ${#fixed[@]} file(s) in ${check_dirs[*]} now differ from the index."
+    echo "Applied IWYU's advice to ${#fixed[@]} file(s) (log: $BUILD_DIR/fix_includes.log)."
     echo "Run the check again until it reports no findings, then build NEST with and without the optional libraries."
 fi
 [ "$n_findings" -eq 0 ]

@@ -143,10 +143,8 @@ EventDeliveryManager::finalize( const bool )
 
 
 void
-EventDeliveryManager::set_status( const Dictionary& dict )
+EventDeliveryManager::set_spike_buffer_shrink_limit_( const Dictionary& dict )
 {
-  dict.update_value( names::off_grid_spiking, off_grid_spiking_ );
-
   double bsl = send_recv_buffer_shrink_limit_;
   if ( dict.update_value( names::spike_buffer_shrink_limit, bsl ) )
   {
@@ -156,7 +154,11 @@ EventDeliveryManager::set_status( const Dictionary& dict )
     }
     send_recv_buffer_shrink_limit_ = bsl;
   }
+}
 
+void
+EventDeliveryManager::set_spike_buffer_shrink_spare_( const Dictionary& dict )
+{
   double bss = send_recv_buffer_shrink_spare_;
   if ( dict.update_value( names::spike_buffer_shrink_spare, bss ) )
   {
@@ -166,7 +168,11 @@ EventDeliveryManager::set_status( const Dictionary& dict )
     }
     send_recv_buffer_shrink_spare_ = bss;
   }
+}
 
+void
+EventDeliveryManager::set_spike_buffer_grow_extra_( const Dictionary& dict )
+{
   double bge = send_recv_buffer_grow_extra_;
   if ( dict.update_value( names::spike_buffer_grow_extra, bge ) )
   {
@@ -178,24 +184,18 @@ EventDeliveryManager::set_status( const Dictionary& dict )
   }
 }
 
-void
-EventDeliveryManager::get_status( Dictionary& dict )
+long
+EventDeliveryManager::get_local_spike_counter_() const
 {
-  dict[ names::off_grid_spiking ] = off_grid_spiking_;
-  dict[ names::local_spike_counter ] = std::accumulate( local_spike_counter_.begin(), local_spike_counter_.end(), 0 );
-  dict[ names::spike_buffer_shrink_limit ] = send_recv_buffer_shrink_limit_;
-  dict[ names::spike_buffer_shrink_spare ] = send_recv_buffer_shrink_spare_;
-  dict[ names::spike_buffer_grow_extra ] = send_recv_buffer_grow_extra_;
+  return static_cast< long >( std::accumulate( local_spike_counter_.begin(), local_spike_counter_.end(), 0UL ) );
+}
 
+Dictionary
+EventDeliveryManager::get_spike_buffer_resize_log_() const
+{
   Dictionary log_events;
   send_recv_buffer_resize_log_.to_dict( log_events );
-  dict[ names::spike_buffer_resize_log ] = log_events;
-
-  sw_collocate_spike_data_.get_status( dict, names::time_collocate_spike_data, names::time_collocate_spike_data_cpu );
-  sw_communicate_spike_data_.get_status(
-    dict, names::time_communicate_spike_data, names::time_communicate_spike_data_cpu );
-  sw_communicate_target_data_.get_status(
-    dict, names::time_communicate_target_data, names::time_communicate_target_data_cpu );
+  return log_events;
 }
 
 void

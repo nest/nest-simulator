@@ -47,8 +47,6 @@ public:
 
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const Dictionary& ) override;
-  void get_status( Dictionary& ) override;
 
   /**
    * Assign a range of node IDs for the given model
@@ -85,16 +83,6 @@ private:
   size_t first_node_id_;
   size_t last_node_id_;
 };
-
-inline void
-ModelRangeManager::set_status( const Dictionary& )
-{
-}
-
-inline void
-ModelRangeManager::get_status( Dictionary& )
-{
-}
 
 inline bool
 ModelRangeManager::is_in_range( size_t node_id ) const

@@ -132,7 +132,7 @@ public:
   std::string
   get_element_type() const override
   {
-    return names::other;
+    return std::string( names::other );
   }
 
   /**

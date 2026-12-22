@@ -23,6 +23,8 @@
 #ifndef DICT_UTIL_H
 #define DICT_UTIL_H
 
+#include <string_view>
+
 // Includes from nestkernel:
 #include "kernel_manager.h"
 #include "vp_manager_impl.h"
@@ -39,7 +41,7 @@ namespace nest
  */
 template < typename T >
 bool
-update_value_param( Dictionary const& d, const std::string& key, T& value, nest::Node* node )
+update_value_param( Dictionary const& d, const std::string_view key, T& value, nest::Node* node )
 {
   assert( node != nullptr );
   const auto it = d.find( key );

@@ -107,31 +107,36 @@ ModelManager::get_num_connection_models() const
   return connection_models_.at( kernel().vp_manager.get_thread_id() ).size();
 }
 
-void
-ModelManager::set_status( const Dictionary& )
-{
-}
-
-void
-ModelManager::get_status( Dictionary& dict )
+std::vector< std::string >
+ModelManager::get_node_models_() const
 {
   std::vector< std::string > node_models;
+  node_models.reserve( modeldict_.size() );
   for ( auto const& element : modeldict_ )
   {
     node_models.push_back( element.first );
   }
-  dict[ names::node_models ] = node_models;
+  return node_models;
+}
 
+std::vector< std::string >
+ModelManager::get_synapse_models_() const
+{
   std::vector< std::string > synapse_models;
+  synapse_models.reserve( synapsedict_.size() );
   for ( auto const& element : synapsedict_ )
   {
     synapse_models.push_back( element.first );
   }
-  dict[ names::synapse_models ] = synapse_models;
+  return synapse_models;
+}
 
+long
+ModelManager::get_max_num_syn_models_() const
+{
   // syn_ids start at 0. But because the maximal value is used as invalid_synindex,
   // we only have MAX_SYN_ID possible models.
-  dict[ names::max_num_syn_models ] = static_cast< long >( MAX_SYN_ID );
+  return static_cast< long >( MAX_SYN_ID );
 }
 
 void

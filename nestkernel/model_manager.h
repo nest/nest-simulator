@@ -25,13 +25,16 @@
 
 // C++ includes:
 #include <string>
+#include <vector>
 
 // Includes from nestkernel:
 #include "connector_model.h"
 #include "genericmodel.h"
+#include "kernel_status.h"
 #include "manager_interface.h"
 #include "model.h"
 #include "nest.h"
+#include "nest_names.h"
 #include "nest_time.h"
 #include "nest_timeconverter.h"
 #include "nest_types.h"
@@ -49,8 +52,14 @@ public:
 
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const Dictionary& ) override;
-  void get_status( Dictionary& ) override;
+
+  static constexpr auto
+  status_entries()
+  {
+    return concat( status_entry< &ModelManager::get_node_models_ >( names::node_models ),
+      status_entry< &ModelManager::get_synapse_models_ >( names::synapse_models ),
+      status_entry< &ModelManager::get_max_num_syn_models_ >( names::max_num_syn_models ) );
+  }
 
   /**
    * Resize the structures for the Connector objects if necessary.
@@ -272,6 +281,10 @@ private:
   Model* proxynode_model_;
 
   Node* create_proxynode_( size_t t, int model_id );
+
+  std::vector< std::string > get_node_models_() const;
+  std::vector< std::string > get_synapse_models_() const;
+  long get_max_num_syn_models_() const;
 
   //! Placeholders for remote nodes, one per thread
   std::vector< std::vector< Node* > > proxy_nodes_;

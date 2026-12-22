@@ -32,6 +32,8 @@
  *       growth rule per file.
  */
 
+#include <string_view>
+
 // Includes from nestkernel:
 #include "exceptions.h"
 #include "nest_types.h"
@@ -57,7 +59,7 @@ public:
   virtual double
   update( double t, double t_minus, double Ca_minus, double z, double tau_Ca, double growth_rate ) const = 0;
   virtual bool
-  is( std::string n )
+  is( const std::string_view n )
   {
     return n == name_;
   }
@@ -68,7 +70,7 @@ public:
   }
 
 protected:
-  GrowthCurve( const std::string name )
+  GrowthCurve( const std::string_view name )
     : name_( name )
   {
   }

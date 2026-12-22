@@ -34,6 +34,8 @@
 #include "manager_interface.h"
 
 // Includes from nestkernel:
+#include "kernel_status.h"
+#include "nest_names.h"
 #include "nest_types.h"
 #include "random_generators.h"
 
@@ -57,8 +59,14 @@ public:
    */
   void initialize( const bool ) override;
   void finalize( const bool ) override;
-  void set_status( const Dictionary& ) override;
-  void get_status( Dictionary& ) override;
+
+  static constexpr auto
+  status_entries()
+  {
+    return concat( status_entry< &RandomManager::get_rng_types_ >( names::rng_types ),
+      status_pair< &RandomManager::base_seed_, &RandomManager::current_rng_type_, &RandomManager::set_rng_params_ >(
+        names::rng_seed, names::rng_type ) );
+  }
 
   /**
    * Get rank-synchronized random number generator.
@@ -110,6 +118,9 @@ public:
   void register_rng_type( const std::string& name );
 
 private:
+  std::vector< std::string > get_rng_types_() const;
+  void set_rng_params_( const Dictionary& );
+
   /** Available RNG types. */
   std::map< std::string, BaseRandomGeneratorFactory* > rng_types_;
 

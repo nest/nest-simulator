@@ -165,7 +165,7 @@ public:
   std::string
   get_element_type() const override
   {
-    return names::recorder;
+    return std::string( names::recorder );
   }
 
   /**

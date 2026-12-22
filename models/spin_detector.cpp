@@ -63,7 +63,7 @@ spin_detector::init_buffers_()
 void
 spin_detector::pre_run_hook()
 {
-  RecordingDevice::pre_run_hook( RecordingBackend::NO_DOUBLE_VALUE_NAMES, { names::state } );
+  RecordingDevice::pre_run_hook( RecordingBackend::NO_DOUBLE_VALUE_NAMES, { std::string( names::state ) } );
 }
 
 void

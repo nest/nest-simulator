@@ -165,7 +165,7 @@ def message(
 def get_verbosity():
     """Return numeric value for NEST verbosity"""
 
-    return int(nest.NestModule.ll_api.nestkernel.llapi_get_kernel_status()["verbosity"])
+    return int(nest.NestModule.ll_api.nestkernel.llapi_get_kernel_status("verbosity"))
 
 
 @deprecated("", "Provided for backward compatibility only. Set `nest.verbosity = nest.VerbosityLevel.XYZ` instead.")

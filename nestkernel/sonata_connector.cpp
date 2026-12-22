@@ -636,7 +636,7 @@ SonataConnector::get_syn_property_( const Dictionary& syn_spec,
   hsize_t index,
   const bool dataset_exists,
   std::vector< double >& data,
-  const std::string& name )
+  const std::string_view name )
 {
   if ( dataset_exists )
   {

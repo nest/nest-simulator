@@ -721,14 +721,14 @@ template <>
 inline std::string
 BoxMask< 2 >::get_name()
 {
-  return names::rectangular;
+  return std::string( names::rectangular );
 }
 
 template <>
 inline std::string
 BoxMask< 3 >::get_name()
 {
-  return names::box;
+  return std::string( names::box );
 }
 
 template < int D >
@@ -882,14 +882,14 @@ template <>
 inline std::string
 BallMask< 2 >::get_name()
 {
-  return names::circular;
+  return std::string( names::circular );
 }
 
 template <>
 inline std::string
 BallMask< 3 >::get_name()
 {
-  return names::spherical;
+  return std::string( names::spherical );
 }
 
 template < int D >
@@ -911,14 +911,14 @@ template <>
 inline std::string
 EllipseMask< 2 >::get_name()
 {
-  return names::elliptical;
+  return std::string( names::elliptical );
 }
 
 template <>
 inline std::string
 EllipseMask< 3 >::get_name()
 {
-  return names::ellipsoidal;
+  return std::string( names::ellipsoidal );
 }
 
 template < int D >

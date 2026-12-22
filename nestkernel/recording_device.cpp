@@ -67,7 +67,7 @@ RecordingDevice::get_label() const
 
 RecordingDevice::Parameters_::Parameters_()
   : label_()
-  , record_to_( names::memory )
+  , record_to_( std::string( names::memory ) )
 {
 }
 
@@ -186,7 +186,7 @@ RecordingDevice::get_status( Dictionary& d ) const
 
   Device::get_status( d );
 
-  d[ names::element_type ] = names::recorder;
+  d[ names::element_type ] = std::string( names::recorder );
 
   if ( get_node_id() == 0 )  // this is a model prototype, not an actual instance
   {

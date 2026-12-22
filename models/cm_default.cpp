@@ -120,7 +120,7 @@ cm_default::set_status( const Dictionary& statusdict )
    * single compartment or multiple compartments, depending on whether the
    * entry was a list of dicts or a single dict
    */
-  const auto add_compartments_list_or_dict = [ this, &statusdict ]( const std::string name )
+  const auto add_compartments_list_or_dict = [ this, &statusdict ]( const std::string_view name )
   {
     if ( std::holds_alternative< std::vector< Dictionary > >( statusdict.at( name ) ) )
     {
@@ -151,7 +151,7 @@ cm_default::set_status( const Dictionary& statusdict )
    * single receptor or multiple receptors, depending on whether the
    * entry was a list of dicts or a single dict
    */
-  const auto add_receptors_list_or_dict = [ this, &statusdict ]( const std::string name )
+  const auto add_receptors_list_or_dict = [ this, &statusdict ]( const std::string_view name )
   {
     if ( std::holds_alternative< std::vector< Dictionary > >( statusdict.at( name ) ) )
     {

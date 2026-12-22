@@ -86,8 +86,8 @@ SPManager::finalize( const bool adjust_number_of_threads_or_rng_only )
   }
 }
 
-void
-SPManager::get_status( Dictionary& d )
+Dictionary
+SPManager::get_structural_plasticity_synapses_() const
 {
   Dictionary sp_synapses;
 
@@ -104,22 +104,24 @@ SPManager::get_status( Dictionary& d )
     sp_synapses[ ( *i )->get_name() ] = sp_synapse_params;
   }
 
-  d[ names::structural_plasticity_synapses ] = sp_synapses;
-  d[ names::structural_plasticity_update_interval ] = structural_plasticity_update_interval_;
+  return sp_synapses;
+}
 
+std::vector< std::string >
+SPManager::get_growth_curves_() const
+{
   std::vector< std::string > growth_curves;
+  growth_curves.reserve( growthcurvedict_.size() );
   for ( auto const& element : growthcurvedict_ )
   {
     growth_curves.push_back( element.first );
   }
-  d[ names::growth_curves ] = growth_curves;
+  return growth_curves;
 }
 
 void
-SPManager::set_status( const Dictionary& d )
+SPManager::set_structural_plasticity_synapses_( const Dictionary& d )
 {
-  d.update_value< double >( names::structural_plasticity_update_interval, structural_plasticity_update_interval_ );
-
   if ( not d.known( names::structural_plasticity_synapses ) )
   {
     return;

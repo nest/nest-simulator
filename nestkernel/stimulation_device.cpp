@@ -171,7 +171,7 @@ StimulationDevice::get_status( Dictionary& d ) const
 
   Device::get_status( d );
 
-  d[ names::element_type ] = names::stimulator;
+  d[ names::element_type ] = std::string( names::stimulator );
 
   if ( get_node_id() == 0 )  // this is a model prototype, not an actual instance
   {

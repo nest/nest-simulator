@@ -55,16 +55,6 @@ MUSICManager::finalize( const bool )
 {
 }
 
-void
-MUSICManager::set_status( const Dictionary& )
-{
-}
-
-void
-MUSICManager::get_status( Dictionary& )
-{
-}
-
 #ifdef HAVE_MUSIC
 
 void

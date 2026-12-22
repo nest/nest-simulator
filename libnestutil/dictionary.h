@@ -24,9 +24,11 @@
 #define DICTIONARY_H
 
 #include <concepts>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -217,10 +219,10 @@ public:
   {
   }
 
-  any_type& operator[]( const std::string& key );
-  any_type& operator[]( std::string&& key );
-  any_type& at( const std::string& key );
-  const any_type& at( const std::string& key ) const;
+  any_type& operator[]( const std::string_view key );
+  void emplace_hint_end( const std::string_view key, any_type&& value );
+  any_type& at( const std::string_view key );
+  const any_type& at( const std::string_view key ) const;
 
   /**
    * @brief Check whether the dictionary is equal to another dictionary.
@@ -238,7 +240,7 @@ public:
   auto size() const;
   auto empty() const;
   void clear();
-  auto find( const std::string& key ) const;
+  auto find( const std::string_view key ) const;
 
   /**
    * Check whether there exists a value with specified key in the dictionary.
@@ -249,21 +251,21 @@ public:
    * @note This does @b not mark the entry as accessed, because we sometimes need to confirm
    * that a certain key is not in a dictionary.
    */
-  bool known( const std::string& key ) const;
+  bool known( const std::string_view key ) const;
 
   /**
    * Mark to support checking for unaccessed entries
    *
    * @todo Should be removed, see #3791
    */
-  void mark_as_accessed( const std::string& key ) const;
+  void mark_as_accessed( const std::string_view key ) const;
 
   /**
    * Return @c true if @ref mark_as_accessed has been called at least once for @ref key
    *
    * @todo Should be removed, see #3791
    */
-  bool has_been_accessed( const std::string& key ) const;
+  bool has_been_accessed( const std::string_view key ) const;
 
   /**
    * Initialize access flags to prepare for later error checking with @ref all_entries_accessed.
@@ -298,7 +300,7 @@ public:
    * @return the value at key cast to the specified type.
    */
   template < DictionaryEntryType T >
-  T get( const std::string& key ) const;
+  T get( const std::string_view key ) const;
 
   /**
    * Return reference to vector of type T stored under key.
@@ -306,7 +308,7 @@ public:
    * If key does not exist in dict, create empty vector<T> and return it.
    */
   template < typename T >
-  std::vector< T >& get_or_create_vector( const std::string& key );
+  std::vector< T >& get_or_create_vector( const std::string_view key );
 
   /**
    * @brief Update the specified non-vector value if there exists a value at key.
@@ -320,7 +322,7 @@ public:
    *       Otherwise, use @ref update_value_param .
    */
   template < typename T >
-  bool update_value( const std::string& key, T& value ) const;
+  bool update_value( const std::string_view key, T& value ) const;
 
   /**
    * @brief Update the specified value if there exists an integer value at key.
@@ -332,7 +334,7 @@ public:
    */
 
   template < Integer T >
-  bool update_integer_value( const std::string& key, T& value ) const;
+  bool update_integer_value( const std::string_view key, T& value ) const;
 
   /**
    * @brief Update the provided dictionary with all key-value pairs in this dictionary.
@@ -409,9 +411,9 @@ struct DictEntry_
  *
  * Values are stored as @ref DictEntry_ items providing access checking.
  */
-class dictionary_ : public std::map< std::string, DictEntry_ >
+class dictionary_ : public std::map< std::string, DictEntry_, std::less<> >
 {
-  using maptype_ = std::map< std::string, DictEntry_ >;
+  using maptype_ = std::map< std::string, DictEntry_, std::less<> >;
   using maptype_::maptype_;  // Inherit constructors
 
   /**
@@ -425,7 +427,7 @@ class dictionary_ : public std::map< std::string, DictEntry_ >
    */
   template < typename T >
   T
-  cast_value_( const any_type& value, const std::string& key ) const
+  cast_value_( const any_type& value, const std::string_view key ) const
   {
     try
     {
@@ -433,8 +435,8 @@ class dictionary_ : public std::map< std::string, DictEntry_ >
     }
     catch ( const std::bad_variant_access& )
     {
-      std::string msg =
-        String::compose( "Failed to cast '%1' from %2 to type %3", key, get_typename( value ), pretty_typename< T >() );
+      std::string msg = String::compose(
+        "Failed to cast '%1' from %2 to type %3", std::string( key ), get_typename( value ), pretty_typename< T >() );
       throw nest::TypeMismatch( msg );
     }
   }
@@ -449,7 +451,7 @@ class dictionary_ : public std::map< std::string, DictEntry_ >
    */
   template < Integer RetT >
   RetT
-  cast_to_integer_( const any_type& value, const std::string& key ) const
+  cast_to_integer_( const any_type& value, const std::string_view key ) const
   {
     return std::visit(
       [ key ]( auto&& arg ) -> RetT
@@ -469,8 +471,8 @@ class dictionary_ : public std::map< std::string, DictEntry_ >
         }
         else
         {
-          throw std::runtime_error(
-            String::compose( "The dictionary value with key %1 does not hold a numeric integer type.", key ) );
+          throw std::runtime_error( String::compose(
+            "The dictionary value with key %1 does not hold a numeric integer type.", std::string( key ) ) );
         }
       },
       value );
@@ -485,7 +487,7 @@ public:
    */
   template < DictionaryEntryType T >
   T
-  get( const std::string& key ) const
+  get( const std::string_view key ) const
   {
     return cast_value_< T >( at( key ), key );
   }
@@ -495,12 +497,15 @@ public:
    */
   template < typename T >
   std::vector< T >&
-  get_or_create_vector( const std::string& key )
+  get_or_create_vector( const std::string_view key )
   {
-    // try_emplace will only insert if key doesn't exist.
-    auto [ iter, success ] = maptype_::try_emplace( key, std::vector< T >() );
+    auto it = maptype_::find( key );
+    if ( it == end() )
+    {
+      it = maptype_::emplace( std::string( key ), std::vector< T >() ).first;
+    }
 
-    return std::get< std::vector< T > >( iter->second.item );
+    return std::get< std::vector< T > >( it->second.item );
   }
 
   /**
@@ -508,7 +513,7 @@ public:
    */
   template < typename T >
   bool
-  update_value( const std::string& key, T& value ) const
+  update_value( const std::string_view key, T& value ) const
   {
     auto it = find( key );
     if ( it != end() )
@@ -524,7 +529,7 @@ public:
    */
   template < Integer T >
   bool
-  update_integer_value( const std::string& key, T& value ) const
+  update_integer_value( const std::string_view key, T& value ) const
   {
     auto it = find( key );
     if ( it != end() )
@@ -552,7 +557,7 @@ public:
    * See @ref Dictionary::known
    */
   bool
-  known( const std::string& key ) const
+  known( const std::string_view key ) const
   {
     return maptype_::contains( key );
   }
@@ -561,18 +566,28 @@ public:
    * See @ref Dictionary::marked_as_accessed
    */
   void
-  mark_as_accessed( const std::string& key ) const
+  mark_as_accessed( const std::string_view key ) const
   {
-    register_access_( maptype_::at( key ) );
+    const auto it = maptype_::find( key );
+    if ( it == end() )
+    {
+      throw std::out_of_range( "dictionary_::mark_as_accessed: key not found" );
+    }
+    register_access_( it->second );
   }
 
   /**
    * See @ref Dictionary::has_been_accessed
    */
   bool
-  has_been_accessed( const std::string& key ) const
+  has_been_accessed( const std::string_view key ) const
   {
-    return maptype_::at( key ).accessed;
+    const auto it = maptype_::find( key );
+    if ( it == end() )
+    {
+      throw std::out_of_range( "dictionary_::has_been_accessed: key not found" );
+    }
+    return it->second.accessed;
   }
 
   /**
@@ -601,18 +616,18 @@ public:
   all_entries_accessed( const std::string& where, const std::string& what, const bool thread_local_dict = false ) const;
 
   // Wrappers for access flags
-  any_type& operator[]( const std::string& key );
-  any_type& operator[]( std::string&& key );
-  any_type& at( const std::string& key );
-  const any_type& at( const std::string& key ) const;
-  iterator find( const std::string& key );
-  const_iterator find( const std::string& key ) const;
+  any_type& operator[]( const std::string_view key );
+  void emplace_hint_end( const std::string_view key, any_type&& value );
+  any_type& at( const std::string_view key );
+  const any_type& at( const std::string_view key ) const;
+  iterator find( const std::string_view key );
+  const_iterator find( const std::string_view key ) const;
 };
 
 
 //! Specialization that allows passing long where double is expected
 template <>
-double dictionary_::cast_value_< double >( const any_type& value, const std::string& key ) const;
+double dictionary_::cast_value_< double >( const any_type& value, const std::string_view key ) const;
 
 inline auto
 Dictionary::begin() const
@@ -634,14 +649,14 @@ Dictionary::end() const
  */
 template <>
 std::vector< double > dictionary_::cast_value_< std::vector< double > >( const any_type& value,
-  const std::string& key ) const;
+  const std::string_view key ) const;
 
 /**
  * Specialization that allows passing empty lists where a list of strings is expected.
  */
 template <>
 std::vector< std::string > dictionary_::cast_value_< std::vector< std::string > >( const any_type& value,
-  const std::string& key ) const;
+  const std::string_view key ) const;
 
 inline bool
 Dictionary::operator==( const Dictionary& other ) const
@@ -668,25 +683,25 @@ Dictionary::clear()
 }
 
 inline auto
-Dictionary::find( const std::string& key ) const
+Dictionary::find( const std::string_view key ) const
 {
   return ( *this )->find( key );
 }
 
 inline bool
-Dictionary::known( const std::string& key ) const
+Dictionary::known( const std::string_view key ) const
 {
   return ( *this )->known( key );
 }
 
 inline void
-Dictionary::mark_as_accessed( const std::string& key ) const
+Dictionary::mark_as_accessed( const std::string_view key ) const
 {
   ( *this )->mark_as_accessed( key );
 }
 
 inline bool
-Dictionary::has_been_accessed( const std::string& key ) const
+Dictionary::has_been_accessed( const std::string_view key ) const
 {
   return ( *this )->has_been_accessed( key );
 }
@@ -707,27 +722,27 @@ Dictionary::all_entries_accessed( const std::string& where,
 
 template < DictionaryEntryType T >
 inline T
-Dictionary::get( const std::string& key ) const
+Dictionary::get( const std::string_view key ) const
 {
   return ( *this )->get< T >( key );
 }
 template < typename T >
 std::vector< T >&
-Dictionary::get_or_create_vector( const std::string& key )
+Dictionary::get_or_create_vector( const std::string_view key )
 {
   return ( *this )->get_or_create_vector< T >( key );
 }
 
 template < typename T >
 inline bool
-Dictionary::update_value( const std::string& key, T& value ) const
+Dictionary::update_value( const std::string_view key, T& value ) const
 {
   return ( *this )->update_value( key, value );
 }
 
 template < Integer T >
 inline bool
-Dictionary::update_integer_value( const std::string& key, T& value ) const
+Dictionary::update_integer_value( const std::string_view key, T& value ) const
 {
   return ( *this )->update_integer_value( key, value );
 }

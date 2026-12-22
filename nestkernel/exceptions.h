@@ -946,7 +946,7 @@ public:
    * @param property  name of property conflicting
    * @param value     value of property conflicting
    */
-  StepMultipleRequired( const std::string& model, const std::string& property, const Time& value )
+  StepMultipleRequired( const std::string& model, const std::string_view property, const Time& value )
     : KernelException( "StepMultipleRequired" )
   {
     std::ostringstream oss;
@@ -990,9 +990,9 @@ public:
    * @param value_b  value of divisor
    */
   TimeMultipleRequired( const std::string& model,
-    const std::string& name_a,
+    const std::string_view name_a,
     const Time& value_a,
-    const std::string& name_b,
+    const std::string_view name_b,
     const Time& value_b )
     : KernelException( "StepMultipleRequired" )
   {

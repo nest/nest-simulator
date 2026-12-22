@@ -154,14 +154,30 @@ set_kernel_status( const Dictionary& dict )
 }
 
 Dictionary
-get_kernel_status()
+get_kernel_status( const bool local_only )
 {
   assert( kernel().is_initialized() );
 
   Dictionary d;
-  kernel().get_status( d );
+  kernel().get_status( d, local_only );
 
   return d;
+}
+
+any_type
+get_kernel_status( const std::string& key, const bool local_only )
+{
+  assert( kernel().is_initialized() );
+
+  return kernel().get_status( std::string_view( key ), local_only );
+}
+
+std::vector< any_type >
+get_kernel_status( const std::vector< std::string >& keys, const bool local_only )
+{
+  assert( kernel().is_initialized() );
+
+  return kernel().get_status( keys, local_only );
 }
 
 // TODO: Add the possibility to filter for specific keys

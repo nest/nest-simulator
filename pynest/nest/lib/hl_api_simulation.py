@@ -236,14 +236,18 @@ def SetKernelStatus(params):
     nestkernel.llapi_set_kernel_status(params)
 
 
-def GetKernelStatus(keys=None):
+def GetKernelStatus(keys=None, local_only=False):
     """Obtain parameters of the simulation kernel.
 
     Parameters
     ----------
 
-    keys : str or list, optional
-        Single parameter name or `list` of parameter names
+    keys : str or iterable of str, optional
+        Single parameter name or iterable of parameter names.
+    local_only : bool, optional
+        If `True`, skip MPI communication when querying delay extrema.
+        Before synchronization, this returns local bounds. Once synchronized,
+        the cached global bounds are returned. Defaults to `False`.
 
     Returns
     -------
@@ -252,14 +256,17 @@ def GetKernelStatus(keys=None):
         Parameter dictionary, if called without argument
     type:
         Single parameter value, if called with single parameter name
-    list:
-        List of parameter values, if called with list of parameter names
+    tuple:
+        Tuple of parameter values, if called with iterable of parameter names
 
     Raises
     ------
 
     TypeError
         If `keys` are of the wrong type.
+    KeyError
+        If a requested key is unknown or write-only, or an iterable contains
+        a non-string key.
 
     Notes
     -----
@@ -271,14 +278,8 @@ def GetKernelStatus(keys=None):
 
     """
 
-    status_root = nestkernel.llapi_get_kernel_status()
-
-    if keys is None:
-        return status_root
-    elif isinstance(keys, str):
-        return status_root[keys]
-    elif is_iterable(keys):
-        return tuple(status_root[k] for k in keys)
+    if keys is None or isinstance(keys, str) or is_iterable(keys):
+        return nestkernel.llapi_get_kernel_status(keys, local_only=local_only)
     else:
         raise TypeError("keys should be either a string or an iterable")
 

@@ -102,12 +102,10 @@ class KernelAttribute:
         if instance is None:
             return self
 
-        status_root = nestkernel.llapi_get_kernel_status()
-
         if self._full_status:
-            return status_root
+            return nestkernel.llapi_get_kernel_status()
         else:
-            return status_root[self._name]
+            return nestkernel.llapi_get_kernel_status(self._name, local_only=self._localonly)
 
     def __set__(self, instance, value):
         if self._readonly:
@@ -159,7 +157,7 @@ def init(argv):
     initialized = True
 
     if not quiet:
-        build_info = nestkernel.llapi_get_kernel_status()["build_info"]
+        build_info = nestkernel.llapi_get_kernel_status("build_info")
         print(f"""
              -- N E S T --
 

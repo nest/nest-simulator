@@ -60,5 +60,4 @@ Event::retrieve_sender_node_id_from_source_table() const
   }
 }
 
-
-}  // std::stringspace nest
+}  // namespace nest

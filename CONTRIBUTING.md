@@ -6,7 +6,7 @@ The NEST Simulator is a scientific tool and as such it is never finished and con
 * Make sure you have a [GitHub account](https://github.com/signup)
 
 
-Visit the [contributing to NEST docs](https://nest-simulator.readthedocs.io/en/stable/developer_space/index.html) for details
+Visit the [contributing to NEST docs](https://nest-simulator.readthedocs.io/en/stable/contribute/index.html) for details
 on
 
 * development workflow

@@ -22,7 +22,9 @@
 
 #include "archiving_node.h"
 
+// C++ includes:
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <iterator>
 #include <string>
@@ -41,7 +43,7 @@ namespace nest
 // member functions for ArchivingNode
 
 ArchivingNode::ArchivingNode()
-  : StructuralPlasticityNode()
+  : AxonalDelayArchivingNode()
   , IgnoreAndSpikeMechanism()
   , n_incoming_( 0 )
   , Kminus_( 0.0 )
@@ -57,7 +59,7 @@ ArchivingNode::ArchivingNode()
 }
 
 ArchivingNode::ArchivingNode( const ArchivingNode& n )
-  : StructuralPlasticityNode( n )
+  : AxonalDelayArchivingNode( n )
   , IgnoreAndSpikeMechanism( n )
   , n_incoming_( n.n_incoming_ )
   , Kminus_( n.Kminus_ )
@@ -73,8 +75,12 @@ ArchivingNode::ArchivingNode( const ArchivingNode& n )
 }
 
 void
-ArchivingNode::register_stdp_connection( double t_first_read, double delay )
+ArchivingNode::register_stdp_connection( const double t_first_read,
+  const double dendritic_delay,
+  const double axonal_delay )
 {
+  register_axonal_delay_connection( dendritic_delay, axonal_delay );
+
   // Mark all entries in the deque, which we will not read in future as read by
   // this input, so that we safely increment the incoming number of
   // connections afterwards without leaving spikes in the history.
@@ -89,7 +95,7 @@ ArchivingNode::register_stdp_connection( double t_first_read, double delay )
 
   n_incoming_++;
 
-  max_delay_ = std::max( delay, max_delay_ );
+  max_delay_ = std::max( dendritic_delay + axonal_delay, max_delay_ );
 }
 
 double
@@ -102,8 +108,7 @@ ArchivingNode::get_K_value( double t )
     return trace_;
   }
 
-  // search for the latest post spike in the history buffer that came strictly
-  // before `t`
+  // search for the latest post spike in the history buffer that came strictly before `t`
   int i = history_.size() - 1;
   while ( i >= 0 )
   {
@@ -185,9 +190,17 @@ ArchivingNode::get_history( double t1,
 }
 
 void
-ArchivingNode::set_spiketime( Time const& t_sp, double offset )
+ArchivingNode::set_spiketime( Time const& t_sp, double offset, size_t multiplicity )
 {
-  StructuralPlasticityNode::set_spiketime( t_sp, offset );
+  if ( multiplicity == 0 )
+  {
+    return;
+  }
+
+  for ( size_t i = 0; i < multiplicity; ++i )
+  {
+    StructuralPlasticityNode::set_spiketime( t_sp, offset );
+  }
 
   const double t_sp_ms = t_sp.get_ms() - offset;
 
@@ -214,11 +227,17 @@ ArchivingNode::set_spiketime( Time const& t_sp, double offset )
         break;
       }
     }
-    // update spiking history
-    Kminus_ = Kminus_ * std::exp( ( last_spike_ - t_sp_ms ) * tau_minus_inv_ ) + 1.0;
-    Kminus_triplet_ = Kminus_triplet_ * std::exp( ( last_spike_ - t_sp_ms ) * tau_minus_triplet_inv_ ) + 1.0;
-    last_spike_ = t_sp_ms;
-    history_.push_back( histentry( last_spike_, Kminus_, Kminus_triplet_, 0 ) );
+    // Record simultaneous spikes separately.
+    for ( size_t i = 0; i < multiplicity; ++i )
+    {
+      Kminus_ = Kminus_ * std::exp( ( last_spike_ - t_sp_ms ) * tau_minus_inv_ ) + 1.0;
+      Kminus_triplet_ = Kminus_triplet_ * std::exp( ( last_spike_ - t_sp_ms ) * tau_minus_triplet_inv_ ) + 1.0;
+      last_spike_ = t_sp_ms;
+      history_.push_back( histentry( last_spike_, Kminus_, Kminus_triplet_, 0 ) );
+
+      // Each corrected connection has already processed this spike, so count one history read per connection.
+      history_.back().access_counter_ += correct_synapses_stdp_ax_delay_( t_sp );
+    }
   }
   else
   {

@@ -25,6 +25,7 @@
 
 class Dictionary;
 
+
 namespace nest
 {
 

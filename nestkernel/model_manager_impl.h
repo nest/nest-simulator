@@ -27,7 +27,7 @@
 #include "model_manager.h"
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // Includes from nestkernel:
 #include "connection_label.h"
@@ -46,7 +46,7 @@ ModelManager::register_node_model( const std::string& name, std::string deprecat
 {
   if ( modeldict_.known( name ) )
   {
-    const std::string msg = std::format( "A model called '{}' already exists. Please choose a different name!", name );
+    const std::string msg = nest::format( "A model called '{}' already exists. Please choose a different name!", name );
     throw NamingConflict( msg );
   }
 
@@ -84,14 +84,14 @@ ModelManager::register_specific_connection_model_( const std::string& name )
   if ( synapsedict_.known( name ) )
   {
     std::string msg =
-      std::format( "A synapse type called '{}' already exists.\nPlease choose a different name!", name );
+      nest::format( "A synapse type called '{}' already exists.\nPlease choose a different name!", name );
     throw NamingConflict( msg );
   }
 
   const auto new_syn_id = get_num_connection_models();
   if ( new_syn_id >= invalid_synindex )
   {
-    const std::string msg = std::format(
+    const std::string msg = nest::format(
       "CopyModel cannot generate another synapse. Maximal synapse model count of {} exceeded.", MAX_SYN_ID );
     LOG( VerbosityLevel::ERROR, "ModelManager::copy_connection_model_", msg );
     throw KernelException( "Synapse model count exceeded" );

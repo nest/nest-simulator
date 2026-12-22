@@ -29,7 +29,7 @@
 
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // Includes from libnestutil:
 #include "dict_util.h"
@@ -176,8 +176,8 @@ pp_psc_delta::Parameters_::set( const Dictionary& d, Node* node )
   if ( tau_sfa_.size() != q_sfa_.size() )
   {
     throw BadProperty(
-      std::format( "'tau_sfa' and 'q_sfa' need to have the same dimension.\nSize of "
-                   "tau_sfa: {}\nSize of q_sfa: {}",
+      nest::format( "'tau_sfa' and 'q_sfa' need to have the same dimension.\nSize of "
+                    "tau_sfa: {}\nSize of q_sfa: {}",
         tau_sfa_.size(),
         q_sfa_.size() ) );
   }

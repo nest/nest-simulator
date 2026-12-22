@@ -31,8 +31,8 @@
 #include <sys/types.h>
 
 // C++ includes:
+#include "nest_format.h"
 #include <cstdlib>
-#include <format>
 #include <ranges>
 
 // Includes from libnestutil:
@@ -177,13 +177,13 @@ IOManager::set_data_path_prefix_( const Dictionary& dict )
       switch ( errno )
       {
       case ENOTDIR:
-        msg = std::format( "'{}' is not a directory.", tmp );
+        msg = nest::format( "'{}' is not a directory.", tmp );
         break;
       case ENOENT:
-        msg = std::format( "Directory '{}' does not exist.", tmp );
+        msg = nest::format( "Directory '{}' does not exist.", tmp );
         break;
       default:
-        msg = std::format( "Errno {} received when trying to open '{}'", errno, tmp );
+        msg = nest::format( "Errno {} received when trying to open '{}'", errno, tmp );
         break;
       }
 

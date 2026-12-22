@@ -27,7 +27,7 @@
 #include "eprop_archiving_node.h"
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // Includes from nestkernel:
 #include "kernel_manager.h"
@@ -135,14 +135,14 @@ EpropArchivingNode< HistEntryT >::require_eprop_history_entry(
   if ( eprop_hist_it == eprop_history_.end() )
   {
     throw KernelException(
-      std::format( "Expected in neuron with ID {} e-prop history entry at t={}, got end of e-prop history.",
+      nest::format( "Expected in neuron with ID {} e-prop history entry at t={}, got end of e-prop history.",
         get_node_id(),
         time_step ) );
   }
 
   if ( eprop_hist_it->t_ != time_step )
   {
-    throw KernelException( std::format( "Expected in neuron with ID {} e-prop history entry at t={}, got t={}.",
+    throw KernelException( nest::format( "Expected in neuron with ID {} e-prop history entry at t={}, got t={}.",
       get_node_id(),
       time_step,
       eprop_hist_it->t_ ) );

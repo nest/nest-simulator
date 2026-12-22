@@ -26,7 +26,7 @@
 #include <sys/time.h>
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 #include <iomanip>
 #include <limits>
 #include <vector>
@@ -240,7 +240,7 @@ SimulationManager::set_status( const Dictionary& d )
         kernel().model_manager.calibrate( time_converter );
 
         std::string msg =
-          std::format( "Tics per ms and resolution changed from {} tics and {} ms to {} tics and {} ms.",
+          nest::format( "Tics per ms and resolution changed from {} tics and {} ms to {} tics and {} ms.",
             old_tpms,
             old_res,
             tics_per_ms,
@@ -276,7 +276,7 @@ SimulationManager::set_status( const Dictionary& d )
         kernel().connection_manager.calibrate( time_converter );
         kernel().model_manager.calibrate( time_converter );
 
-        std::string msg = std::format( "Temporal resolution changed from {} to {} ms.", old_res, resd );
+        std::string msg = nest::format( "Temporal resolution changed from {} to {} ms.", old_res, resd );
         LOG( VerbosityLevel::INFO, "SimulationManager::set_status", msg );
 
         // make sure that wfr communication interval is always greater or equal
@@ -602,7 +602,7 @@ SimulationManager::assert_valid_simtime( Time const& t )
   {
     LOG( VerbosityLevel::ERROR,
       "SimulationManager::run",
-      std::format( "Simulation time must be >= {} ms (one time step).", Time::get_resolution().get_ms() ) );
+      nest::format( "Simulation time must be >= {} ms (one time step).", Time::get_resolution().get_ms() ) );
     throw KernelException();
   }
 
@@ -611,7 +611,7 @@ SimulationManager::assert_valid_simtime( Time const& t )
     Time time1 = clock_ + t;
     if ( not time1.is_finite() )
     {
-      std::string msg = std::format(
+      std::string msg = nest::format(
         "A clock overflow will occur after {} of {} ms. Please reset network "
         "clock first!",
         ( Time::max() - clock_ ).get_ms(),
@@ -622,7 +622,7 @@ SimulationManager::assert_valid_simtime( Time const& t )
   }
   else
   {
-    std::string msg = std::format(
+    std::string msg = nest::format(
       "The requested simulation time exceeds the largest time NEST can handle "
       "(T_max = {} ms). Please use a shorter time!",
       Time::max().get_ms() );
@@ -1092,7 +1092,7 @@ SimulationManager::update_()
             to_step_ = old_to_step;
             if ( max_iterations_reached )
             {
-              std::string msg = std::format( "Maximum number of iterations reached at interval {}-{} ms",
+              std::string msg = nest::format( "Maximum number of iterations reached at interval {}-{} ms",
                 clock_.get_ms(),
                 clock_.get_ms() + to_step_ * Time::get_resolution().get_ms() );
               LOG( VerbosityLevel::WARNING, "SimulationManager::wfr_update", msg );

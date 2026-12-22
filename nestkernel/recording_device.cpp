@@ -21,7 +21,7 @@
  */
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // Includes from libnestutil:
 #include "kernel_manager.h"
@@ -90,7 +90,7 @@ RecordingDevice::Parameters_::set( const Dictionary& d )
   {
     if ( not kernel().io_manager.is_valid_recording_backend( record_to ) )
     {
-      std::string msg = std::format( "Unknown recording backend '{}'", record_to );
+      std::string msg = nest::format( "Unknown recording backend '{}'", record_to );
       throw BadProperty( msg );
     }
 

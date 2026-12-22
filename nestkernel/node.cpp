@@ -24,7 +24,7 @@
 #include "node.h"
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // Includes from nestkernel:
 #include "exceptions.h"
@@ -176,7 +176,7 @@ Node::set_status_base( const Dictionary& dict )
   catch ( BadProperty& e )
   {
     throw BadProperty(
-      std::format( "Setting status of a '{}' with node ID {}: {}", get_name(), get_node_id(), e.what() ) );
+      nest::format( "Setting status of a '{}' with node ID {}: {}", get_name(), get_node_id(), e.what() ) );
   }
 
   dict.update_value( names::frozen, frozen_ );

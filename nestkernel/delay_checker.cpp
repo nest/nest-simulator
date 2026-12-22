@@ -23,8 +23,8 @@
 #include "delay_checker.h"
 
 // C++ includes:
+#include "nest_format.h"
 #include <algorithm>  // min, max
-#include <format>
 
 // Includes from nestkernel:
 #include "exceptions.h"
@@ -105,7 +105,7 @@ DelayChecker::set_min_max_delay_( const double min_d, const double max_d )
     min_delay_ = new_min_delay;
     max_delay_ = new_max_delay;
 
-    std::string msg = std::format(
+    std::string msg = nest::format(
       "Minimum and maximum delays were changed to {} ms and {} ms.", min_delay_.get_ms(), max_delay_.get_ms() );
     LOG( VerbosityLevel::INFO, "DelayChecker::set_min_max_delay_", msg );
   }

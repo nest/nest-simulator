@@ -23,8 +23,8 @@
 #include "model_manager.h"
 
 // C++ includes:
+#include "nest_format.h"
 #include <algorithm>
-#include <format>
 #include <iomanip>
 #include <iostream>
 #include <vector>
@@ -213,7 +213,7 @@ ModelManager::copy_connection_model_( const size_t old_id, const std::string& ne
 
   if ( new_id == invalid_synindex )
   {
-    const std::string msg = std::format(
+    const std::string msg = nest::format(
       "CopyModel cannot generate another synapse. Maximal synapse model count of {} exceeded.", MAX_SYN_ID );
     LOG( VerbosityLevel::ERROR, "ModelManager::copy_connection_model_", msg );
     throw KernelException( "Synapse model count exceeded" );

@@ -23,7 +23,7 @@
 #include "random_manager.h"
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 #include <random>
 #include <utility>
 
@@ -167,7 +167,7 @@ RandomManager::set_status( const Dictionary& d )
     auto rng = rng_types_.find( rng_type );
     if ( rng == rng_types_.end() )
     {
-      throw BadProperty( std::format( "'{}' is not a known RNG type. See /rng_types for available types", rng_type ) );
+      throw BadProperty( nest::format( "'{}' is not a known RNG type. See /rng_types for available types", rng_type ) );
     }
 
     current_rng_type_ = rng_type;

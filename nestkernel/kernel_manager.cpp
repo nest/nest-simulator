@@ -24,7 +24,7 @@
 #include "stopwatch_impl.h"
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 #include <fstream>
 #include <sstream>
 
@@ -62,7 +62,7 @@ KernelManager::get_build_info_()
 
   build_info[ "version" ] = std::string( NEST_VERSION );
   build_info[ "exitcode" ] = EXIT_SUCCESS;
-  build_info[ "built" ] = std::format( "{} {}", __DATE__, __TIME__ );
+  build_info[ "built" ] = nest::format( "{} {}", __DATE__, __TIME__ );
   build_info[ "datadir" ] = std::string( NEST_INSTALL_PREFIX "/" NEST_INSTALL_DATADIR );
   build_info[ "docdir" ] = std::string( NEST_INSTALL_PREFIX "/" NEST_INSTALL_DOCDIR );
   build_info[ "prefix" ] = std::string( NEST_INSTALL_PREFIX );
@@ -214,7 +214,7 @@ KernelManager::initialize()
   ++fingerprint_;
   initialized_ = true;
   FULL_LOGGING_ONLY(
-    dump_.open( std::format( "dump_{}_{}.log", mpi_manager.get_num_processes(), mpi_manager.get_rank() ) ); )
+    dump_.open( nest::format( "dump_{}_{}.log", mpi_manager.get_num_processes(), mpi_manager.get_rank() ) ); )
 }
 
 void

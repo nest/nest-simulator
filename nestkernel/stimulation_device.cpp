@@ -22,7 +22,7 @@
 
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 #include "kernel_manager.h"
 #include "stimulation_device.h"
@@ -116,7 +116,7 @@ StimulationDevice::Parameters_::set( const Dictionary& d )
 
     if ( not kernel().io_manager.is_valid_stimulation_backend( stimulus_source ) )
     {
-      std::string msg = std::format( "Unknown input backend '{}'", stimulus_source );
+      std::string msg = nest::format( "Unknown input backend '{}'", stimulus_source );
       throw BadProperty( msg );
     }
     stimulus_source_ = stimulus_source;

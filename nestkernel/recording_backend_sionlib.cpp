@@ -30,7 +30,7 @@
 #include "config.h"
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // Includes from nestkernel:
 #include "recording_device.h"
@@ -199,7 +199,7 @@ RecordingBackendSIONlib::open_files_()
       std::ifstream test( filename.c_str() );
       if ( test.good() & not kernel().io_manager.overwrite_files() )
       {
-        std::string msg = std::format(
+        std::string msg = nest::format(
           "The device file '{}' exists already and will not be overwritten. "
           "Please change data_path, or data_prefix, or set /overwrite_files "
           "to true in the root node.",
@@ -586,7 +586,7 @@ RecordingBackendSIONlib::SIONBuffer::write( const char* v, size_t n )
   }
   else
   {
-    std::string msg = std::format( "SIONBuffer: buffer overflow: ptr={}, n={}, max_size={}.", ptr_, n, max_size_ );
+    std::string msg = nest::format( "SIONBuffer: buffer overflow: ptr={}, n={}, max_size={}.", ptr_, n, max_size_ );
     LOG( VerbosityLevel::ERROR, "RecordingBackendSIONlib::write()", msg );
 
     throw IOError();
@@ -640,7 +640,7 @@ RecordingBackendSIONlib::Parameters_::set( const RecordingBackendSIONlib&, const
     }
     if ( sion_n_files_long > std::numeric_limits< int >::max() )
     {
-      throw BadProperty( std::format( "sion_n_files <= {} required", std::numeric_limits< int >::max() ) );
+      throw BadProperty( nest::format( "sion_n_files <= {} required", std::numeric_limits< int >::max() ) );
     }
     sion_n_files_ = static_cast< int >( sion_n_files_long );
   }

@@ -28,7 +28,7 @@
 #endif
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 #include <sstream>
 
 // Generated includes:
@@ -40,7 +40,7 @@ namespace nest
 std::string
 UnknownModelName::compose_msg_( const std::string& model_name ) const
 {
-  std::string msg = std::format( "{} is not a known model name.", model_name );
+  std::string msg = nest::format( "{} is not a known model name.", model_name );
 #ifndef HAVE_GSL
   msg += "\nA frequent cause for this error is that NEST was compiled ";
   msg += "without the GNU Scientific Library, which is required for ";
@@ -52,7 +52,7 @@ UnknownModelName::compose_msg_( const std::string& model_name ) const
 std::string
 UnknownComponent::compose_msg_( const std::string& component_name ) const
 {
-  std::string msg = std::format( "{} is not a known component.", component_name );
+  std::string msg = nest::format( "{} is not a known component.", component_name );
 #ifndef HAVE_GSL
   msg += "\nA frequent cause for this error is that NEST was compiled ";
   msg += "without the GNU Scientific Library, which is required for ";
@@ -64,56 +64,56 @@ UnknownComponent::compose_msg_( const std::string& component_name ) const
 std::string
 NewModelNameExists::compose_msg_( const std::string& model_name ) const
 {
-  std::string msg = std::format( "Model {} is the name of an existing model and cannot be re-used.", model_name );
+  std::string msg = nest::format( "Model {} is the name of an existing model and cannot be re-used.", model_name );
   return msg;
 }
 
 std::string
 ModelInUse::compose_msg_( const std::string& model_name ) const
 {
-  std::string msg = std::format( "Model {} is in use and cannot be unloaded/uninstalled.", model_name );
+  std::string msg = nest::format( "Model {} is in use and cannot be unloaded/uninstalled.", model_name );
   return msg;
 }
 
 std::string
 UnknownSynapseType::compose_msg_( const int id ) const
 {
-  std::string msg = std::format( "Synapse with id {} does not exist.", id );
+  std::string msg = nest::format( "Synapse with id {} does not exist.", id );
   return msg;
 }
 
 std::string
 UnknownSynapseType::compose_msg_( const std::string& name ) const
 {
-  std::string msg = std::format( "Synapse with name {} does not exist.", name );
+  std::string msg = nest::format( "Synapse with name {} does not exist.", name );
   return msg;
 }
 
 std::string
 UnknownNode::compose_msg_( const int id ) const
 {
-  std::string msg = std::format( "Node with id {} does not exist.", id );
+  std::string msg = nest::format( "Node with id {} does not exist.", id );
   return msg;
 }
 
 std::string
 NoThreadSiblingsAvailable::compose_msg_( const int id ) const
 {
-  std::string msg = std::format( "Node with id {} does not have thread siblings.", id );
+  std::string msg = nest::format( "Node with id {} does not have thread siblings.", id );
   return msg;
 }
 
 std::string
 LocalNodeExpected::compose_msg_( const int id ) const
 {
-  std::string msg = std::format( "Node with id {} is not a local node.", id );
+  std::string msg = nest::format( "Node with id {} is not a local node.", id );
   return msg;
 }
 
 std::string
 NodeWithProxiesExpected::compose_msg_( const int id ) const
 {
-  std::string msg = std::format(
+  std::string msg = nest::format(
     "A node with proxies (usually a neuron) is expected, "
     "but the node with id {} is a node without proxies (usually a device).",
     id );
@@ -123,28 +123,28 @@ NodeWithProxiesExpected::compose_msg_( const int id ) const
 std::string
 UnknownCompartment::compose_msg_( const long compartment_idx, const std::string info ) const
 {
-  std::string msg = std::format( "Compartment {} {}.", compartment_idx, info );
+  std::string msg = nest::format( "Compartment {} {}.", compartment_idx, info );
   return msg;
 }
 
 std::string
 UnknownReceptorType::compose_msg_( const long receptor_type, const std::string name ) const
 {
-  std::string msg = std::format( "Receptor type {} is not available in {}.", receptor_type, name );
+  std::string msg = nest::format( "Receptor type {} is not available in {}.", receptor_type, name );
   return msg;
 }
 
 std::string
 IncompatibleReceptorType::compose_msg( const long receptor_type, const std::string name, const std::string event_type )
 {
-  std::string msg = std::format( "Receptor type {} in {} does not accept {}.", receptor_type, name, event_type );
+  std::string msg = nest::format( "Receptor type {} in {} does not accept {}.", receptor_type, name, event_type );
   return msg;
 }
 
 std::string
 UnknownPort::compose_msg_( const int id ) const
 {
-  std::string msg = std::format( "Port with id {} does not exist.", id );
+  std::string msg = nest::format( "Port with id {} does not exist.", id );
   return msg;
 }
 
@@ -152,7 +152,7 @@ std::string
 UnknownPort::compose_msg_( const int id, const std::string msg ) const
 {
   std::string msg_out;
-  msg_out = std::format( "Port with id {} does not exist. ", id );
+  msg_out = nest::format( "Port with id {} does not exist. ", id );
   msg_out += msg;
   return msg_out;
 }
@@ -174,7 +174,7 @@ MPIErrorCode::MPIErrorCode( const int error_code )
   MPI_Error_string( error_code, errmsg_, &len_ );
   std::string error_;
   error_.assign( errmsg_, len_ );
-  msg_ = std::format( "MPI Error: {}", error_ );
+  msg_ = nest::format( "MPI Error: {}", error_ );
 }
 #endif
 

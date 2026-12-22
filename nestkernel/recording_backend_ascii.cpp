@@ -24,7 +24,7 @@
 #include "recording_backend_ascii.h"
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 #include <iomanip>
 
 // Includes from nestkernel:
@@ -255,7 +255,7 @@ RecordingBackendASCII::DeviceData::open_file()
   std::ifstream test( filename.c_str() );
   if ( test.good() and not kernel().io_manager.overwrite_files() )
   {
-    std::string msg = std::format(
+    std::string msg = nest::format(
       "The file '{}' already exists and overwriting files is disabled. To overwrite files, set "
       "the kernel property overwrite_files to true. To change the name or location of the file, "
       "change the kernel properties data_path or data_prefix, or the device property label.",
@@ -269,7 +269,7 @@ RecordingBackendASCII::DeviceData::open_file()
 
   if ( not file_.good() )
   {
-    std::string msg = std::format( "I/O error while opening file '{}'.", filename );
+    std::string msg = nest::format( "I/O error while opening file '{}'.", filename );
     LOG( VerbosityLevel::ERROR, "RecordingBackendASCII::prepare()", msg );
     throw IOError();
   }

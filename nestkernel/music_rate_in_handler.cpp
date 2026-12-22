@@ -25,7 +25,7 @@
 #ifdef HAVE_MUSIC
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // Includes from libnestutil:
 #include "logging.h"
@@ -117,7 +117,7 @@ MusicRateInHandler::publish_port()
     MP_->map( &data_map );
     published_ = true;
 
-    std::string msg = std::format( "Mapping MUSIC input port '{}' with width={}.", port_name_, port_width_ );
+    std::string msg = nest::format( "Mapping MUSIC input port '{}' with width={}.", port_name_, port_width_ );
     LOG( VerbosityLevel::INFO, "music_rate_in_handler::publish_port()", msg.c_str() );
   }
 }

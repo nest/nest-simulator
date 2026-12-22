@@ -23,8 +23,8 @@
 #include "nest.h"
 
 // C++ includes:
+#include "nest_format.h"
 #include <cassert>
-#include <format>
 
 // Includes from nestkernel:
 #include "exceptions.h"
@@ -189,7 +189,7 @@ get_nc_status( NodeCollectionPTR nc )
         }
         catch ( const std::bad_variant_access& e )
         {
-          throw std::runtime_error( std::format(
+          throw std::runtime_error( nest::format(
             "result[{}] contained type {}, expected vector<any_type>.", key, get_typename( p->second.item ) ) );
         }
       }
@@ -242,7 +242,7 @@ set_nc_status( NodeCollectionPTR nc, std::vector< Dictionary >& params )
   }
   else
   {
-    std::string msg = std::format(
+    std::string msg = nest::format(
       "List of dictionaries must be the same size as the NodeCollection ({}), {} given.", nc->size(), params.size() );
     throw BadParameter( msg );
   }

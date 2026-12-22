@@ -28,7 +28,7 @@
  * @file Provide classes to be used as template arguments to Connection<T>.
  */
 
-#include <format>
+#include "nest_format.h"
 
 #include "kernel_manager.h"
 
@@ -173,8 +173,8 @@ TargetIdentifierIndex::set_target( Node* target )
   if ( target_lid > max_targetindex )
   {
     throw IllegalConnection(
-      std::format( "HPC synapses support at most {} nodes per thread. "
-                   "See Kunkel et al, Front Neuroinform 8:78 (2014), Sec 3.3.2.",
+      nest::format( "HPC synapses support at most {} nodes per thread. "
+                    "See Kunkel et al, Front Neuroinform 8:78 (2014), Sec 3.3.2.",
         max_targetindex ) );
   }
   target_ = target_lid;

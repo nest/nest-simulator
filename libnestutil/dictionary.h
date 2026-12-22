@@ -23,7 +23,7 @@
 #ifndef DICTIONARY_H
 #define DICTIONARY_H
 
-#include <format>
+#include "nest_format.h"
 
 #include <concepts>
 #include <map>
@@ -436,7 +436,7 @@ class dictionary_ : public std::map< std::string, DictEntry_ >
     catch ( const std::bad_variant_access& )
     {
       std::string msg =
-        std::format( "Failed to cast '{}' from {} to type {}", key, get_typename( value ), pretty_typename< T >() );
+        nest::format( "Failed to cast '{}' from {} to type {}", key, get_typename( value ), pretty_typename< T >() );
       throw nest::TypeMismatch( msg );
     }
   }
@@ -472,7 +472,7 @@ class dictionary_ : public std::map< std::string, DictEntry_ >
         else
         {
           throw std::runtime_error(
-            std::format( "The dictionary value with key {} does not hold a numeric integer type.", key ) );
+            nest::format( "The dictionary value with key {} does not hold a numeric integer type.", key ) );
         }
       },
       value );

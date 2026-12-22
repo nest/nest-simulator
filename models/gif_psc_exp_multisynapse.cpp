@@ -23,7 +23,7 @@
 #include "gif_psc_exp_multisynapse.h"
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // Includes from libnestutil:
 #include "dict_util.h"
@@ -152,8 +152,8 @@ gif_psc_exp_multisynapse::Parameters_::set( const Dictionary& d, Node* node )
   if ( tau_sfa_.size() != q_sfa_.size() )
   {
     throw BadProperty(
-      std::format( "'tau_sfa' and 'q_sfa' need to have the same dimensions.\nSize of "
-                   "tau_sfa: {}\nSize of q_sfa: {}",
+      nest::format( "'tau_sfa' and 'q_sfa' need to have the same dimensions.\nSize of "
+                    "tau_sfa: {}\nSize of q_sfa: {}",
         tau_sfa_.size(),
         q_sfa_.size() ) );
   }
@@ -161,8 +161,8 @@ gif_psc_exp_multisynapse::Parameters_::set( const Dictionary& d, Node* node )
   if ( tau_stc_.size() != q_stc_.size() )
   {
     throw BadProperty(
-      std::format( "'tau_stc' and 'q_stc' need to have the same dimensions.\nSize of "
-                   "tau_stc: {}\nSize of q_stc: {}",
+      nest::format( "'tau_stc' and 'q_stc' need to have the same dimensions.\nSize of "
+                    "tau_stc: {}\nSize of q_stc: {}",
         tau_stc_.size(),
         q_stc_.size() ) );
   }

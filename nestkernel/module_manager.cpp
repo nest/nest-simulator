@@ -25,7 +25,7 @@
 #ifdef HAVE_LIBLTDL
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // Includes from libnestutil:
 #include "logging.h"
@@ -52,7 +52,7 @@ ModuleManager::ModuleManager()
   {
     LOG( VerbosityLevel::ERROR,
       "ModuleManager::ModuleManager",
-      std::format( "Could not add dynamic module search directory '{}'.", module_dir ) );
+      nest::format( "Could not add dynamic module search directory '{}'.", module_dir ) );
   }
 }
 

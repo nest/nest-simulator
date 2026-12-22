@@ -20,7 +20,7 @@
  *
  */
 
-#include <format>
+#include "nest_format.h"
 
 #include <algorithm>
 #include <iomanip>
@@ -90,7 +90,7 @@ dictionary_::cast_value_< double >( const any_type& value, const std::string& ke
       }
       else
       {
-        const std::string msg = std::format( "Failed to cast '{}' from {} to type double.", key, debug_name );
+        const std::string msg = nest::format( "Failed to cast '{}' from {} to type double.", key, debug_name );
         throw nest::TypeMismatch( msg );
       }
     },
@@ -123,7 +123,7 @@ dictionary_::cast_value_< std::vector< double > >( const any_type& value, const 
   catch ( const std::bad_variant_access& )
   {
     const std::string msg =
-      std::format( "Failed to cast '{}' from {} to type std::vector<double>", key, get_typename( value ) );
+      nest::format( "Failed to cast '{}' from {} to type std::vector<double>", key, get_typename( value ) );
     throw nest::TypeMismatch( msg );
   }
 }
@@ -149,7 +149,7 @@ dictionary_::cast_value_< std::vector< std::string > >( const any_type& value, c
   catch ( const std::bad_variant_access& )
   {
     const std::string msg =
-      std::format( "Failed to cast '{}' from {} to type std::vector<string>", key, get_typename( value ) );
+      nest::format( "Failed to cast '{}' from {} to type std::vector<string>", key, get_typename( value ) );
     throw nest::TypeMismatch( msg );
   }
 }

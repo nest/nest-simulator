@@ -554,6 +554,7 @@ jobs:
                            ccache \
                            python3-all-dev \
                            jq \
+                           libfmt-dev \
                            libpcre3 libpcre3-dev \
                            pkg-config
           # not sure why these would be required:

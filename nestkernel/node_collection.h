@@ -24,7 +24,7 @@
 #define NODE_COLLECTION_H
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 #include <memory>
 #include <ostream>
 #include <stdexcept>  // out_of_range
@@ -1272,7 +1272,7 @@ NodeCollectionPrimitive::operator[]( const size_t idx ) const
   // throw exception if outside of NodeCollection
   if ( first_ + idx > last_ )
   {
-    throw std::out_of_range( std::format( "pos {} points outside of the NodeCollection", idx ) );
+    throw std::out_of_range( nest::format( "pos {} points outside of the NodeCollection", idx ) );
   }
   return first_ + idx;
 }

@@ -25,7 +25,7 @@
 #ifdef HAVE_MUSIC
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // Includes from libnestutil:
 #include "logging.h"
@@ -131,13 +131,13 @@ MusicEventHandler::publish_port()
       music_port_->map( music_perm_ind_, this, acceptable_latency_s );
     }
 
-    std::string msg = std::format( "Mapping MUSIC input port '{}' with width={} , acceptable latency={} ms",
+    std::string msg = nest::format( "Mapping MUSIC input port '{}' with width={} , acceptable latency={} ms",
       portname_,
       music_port_width,
       acceptable_latency_ );
     if ( max_buffered_ > 0 )
     {
-      msg += std::format( " and max buffered={} ticks", max_buffered_ );
+      msg += nest::format( " and max buffered={} ticks", max_buffered_ );
     }
     msg += ".";
     LOG( VerbosityLevel::INFO, "MusicEventHandler::publish_port()", msg.c_str() );

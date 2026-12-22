@@ -23,8 +23,8 @@
 #include "correlation_detector.h"
 
 // C++ includes:
-#include <cmath>  // for less
-#include <format>
+#include "nest_format.h"
+#include <cmath>       // for less
 #include <functional>  // for bind2nd
 
 // Includes from libnestutil:
@@ -361,7 +361,7 @@ correlation_detector::calibrate_time( const TimeConverter& tc )
   {
     const double old = P_.delta_tau_.get_ms();
     P_.delta_tau_ = P_.get_default_delta_tau();
-    std::string msg = std::format( "Default for delta_tau changed from {} to {} ms", old, P_.delta_tau_.get_ms() );
+    std::string msg = nest::format( "Default for delta_tau changed from {} to {} ms", old, P_.delta_tau_.get_ms() );
     LOG( VerbosityLevel::INFO, get_name(), msg );
   }
 

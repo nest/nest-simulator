@@ -30,7 +30,7 @@
 #include "config.h"
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // Includes from libnestutil:
 #include "enum_bitfield.h"
@@ -139,7 +139,7 @@ GenericConnectorModel< ConnectionT >::check_synapse_params( const Dictionary& sy
     if ( dummy.known( key ) )
     {
       throw NotImplemented(
-        std::format( "Synapse parameter \"{}\" can only be set via SetDefaults() or CopyModel().", key ) );
+        nest::format( "Synapse parameter \"{}\" can only be set via SetDefaults() or CopyModel().", key ) );
     }
   }
 
@@ -180,7 +180,7 @@ GenericConnectorModel< ConnectionT >::used_default_delay()
     catch ( BadDelay& e )
     {
       throw BadDelay( default_connection_.get_delay_ms(),
-        std::format( "Default delay of '{}' must be between min_delay {} and max_delay {}.",
+        nest::format( "Default delay of '{}' must be between min_delay {} and max_delay {}.",
           get_name(),
           Time::delay_steps_to_ms( kernel().connection_manager.get_min_delay() ),
           Time::delay_steps_to_ms( kernel().connection_manager.get_max_delay() ) ) );

@@ -23,7 +23,7 @@
 #include "music_manager.h"
 
 // C++ includes:
-#include <format>
+#include "nest_format.h"
 
 // C includes:
 #ifdef HAVE_MPI
@@ -81,7 +81,7 @@ void
 MUSICManager::enter_runtime( double h_min_delay )
 {
   publish_music_in_ports_();
-  std::string msg = std::format( "Entering MUSIC runtime with tick = {} ms", h_min_delay );
+  std::string msg = nest::format( "Entering MUSIC runtime with tick = {} ms", h_min_delay );
   LOG( VerbosityLevel::INFO, "MUSICManager::enter_runtime", msg );
 
   // MUSIC needs the step size in seconds

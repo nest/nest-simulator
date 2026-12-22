@@ -23,9 +23,9 @@
 #include "connection_manager.h"
 
 // C++ includes:
+#include "nest_format.h"
 #include <algorithm>
 #include <cassert>
-#include <format>
 #include <iomanip>
 #include <limits>
 #include <numeric>
@@ -329,7 +329,7 @@ ConnectionManager::set_synapse_status( const size_t source_node_id,
   }
   catch ( BadProperty& e )
   {
-    throw BadProperty( std::format( "Setting status of '{}' connecting from node ID {} to node ID {} via port {}: {}",
+    throw BadProperty( nest::format( "Setting status of '{}' connecting from node ID {} to node ID {} via port {}: {}",
       kernel().model_manager.get_connection_model( syn_id, tid ).get_name(),
       source_node_id,
       target_node_id,
@@ -402,7 +402,7 @@ ConnectionManager::get_conn_builder( const std::string& name,
 {
   if ( not connruledict_.known( name ) )
   {
-    throw IllegalConnection( std::format( "Unknown connection rule '{}'.", name ) );
+    throw IllegalConnection( nest::format( "Unknown connection rule '{}'.", name ) );
   }
 
   const size_t rule_id = connruledict_.get< long >( name );
@@ -422,7 +422,7 @@ ConnectionManager::get_third_conn_builder( const std::string& name,
 {
   if ( not thirdconnruledict_.known( name ) )
   {
-    throw IllegalConnection( std::format( "Unknown third-factor connection rule '{}'.", name ) );
+    throw IllegalConnection( nest::format( "Unknown third-factor connection rule '{}'.", name ) );
   }
 
   const size_t rule_id = thirdconnruledict_.get< long >( name );
@@ -475,7 +475,7 @@ ConnectionManager::connect( NodeCollectionPTR sources,
 
   if ( not connruledict_.known( rule_name ) )
   {
-    throw BadProperty( std::format( "Unknown connectivity rule: {}", rule_name ) );
+    throw BadProperty( nest::format( "Unknown connectivity rule: {}", rule_name ) );
   }
 
   ConnBuilder cb( rule_name, sources, targets, conn_spec, syn_specs );
@@ -786,7 +786,7 @@ ConnectionManager::connect_arrays( const long* sources,
             if ( *param > 1L << 31 or std::abs( *param - rtype_as_long ) > 0 )  // To avoid rounding errors
             {
               const std::string msg =
-                std::format( "Expected integer value for {}, but got double.", param_pointer_pair.first );
+                nest::format( "Expected integer value for {}, but got double.", param_pointer_pair.first );
               throw BadParameter( msg );
             }
 
@@ -1015,8 +1015,8 @@ ConnectionManager::increase_connection_count( const size_t tid, const synindex s
   {
     // MAX_LCID is used as invalid marker an can therefore not be used as a proper value
     throw KernelException(
-      std::format( "Too many connections: at most {} connections supported per virtual "
-                   "process and synapse model.",
+      nest::format( "Too many connections: at most {} connections supported per virtual "
+                    "process and synapse model.",
         MAX_LCID - 1 ) );
   }
 }

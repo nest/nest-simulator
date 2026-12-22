@@ -23,8 +23,8 @@
 #include "model.h"
 
 // C++ includes:
+#include "nest_format.h"
 #include <algorithm>
-#include <format>
 
 // Includes from nestkernel:
 #include "exceptions.h"
@@ -109,7 +109,7 @@ Model::set_status( const Dictionary& d )
   }
   catch ( BadProperty& e )
   {
-    throw BadProperty( std::format( "Setting status of model '{}': {}", get_name(), e.what() ) );
+    throw BadProperty( nest::format( "Setting status of model '{}': {}", get_name(), e.what() ) );
   }
 }
 

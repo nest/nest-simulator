@@ -354,18 +354,29 @@ struct AxonalDendriticDelay
     }
 
     // Update delay values
-    double dendritic_delay = get_dendritic_delay_ms();
+    long dendritic_delay_steps = get_dendritic_delay_steps();
+    double dendritic_delay;
     if ( d.update_value( names::dendritic_delay, dendritic_delay ) )
     {
-      set_dendritic_delay_ms( dendritic_delay );
+      dendritic_delay_steps = Time::delay_ms_to_steps( dendritic_delay );
     }
-    double axonal_delay = get_axonal_delay_ms();
-    if ( d.update_value( names::axonal_delay, axonal_delay ) )
+    if ( dendritic_delay_steps < 1 )
     {
-      set_axonal_delay_ms( axonal_delay );
+      throw BadProperty( "Dendritic delay has to be at least one time step (resolution)." );
     }
 
-    kernel().connection_manager.get_delay_checker().assert_valid_delay_ms( get_delay_ms() );
+    long axonal_delay_steps = get_axonal_delay_steps();
+    double axonal_delay;
+    if ( d.update_value( names::axonal_delay, axonal_delay ) )
+    {
+      axonal_delay_steps = Time::delay_ms_to_steps( axonal_delay );
+    }
+
+    kernel().connection_manager.get_delay_checker().assert_valid_delay_ms(
+      Time::delay_steps_to_ms( axonal_delay_steps + dendritic_delay_steps ) );
+
+    set_dendritic_delay_steps( dendritic_delay_steps );
+    set_axonal_delay_steps( axonal_delay_steps );
   }
 };
 

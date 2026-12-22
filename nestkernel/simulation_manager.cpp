@@ -35,6 +35,7 @@
 #include "numerics.h"
 
 // Includes from nestkernel:
+#include "axonal_delay_archiving_node.h"
 #include "event_delivery_manager.h"
 #include "kernel_manager.h"
 #include "stopwatch_impl.h"
@@ -1184,6 +1185,16 @@ SimulationManager::update_()
           if ( not( node )->is_frozen() )
           {
             ( node )->update( clock_, from_step_, to_step_ );
+          }
+        }
+
+        // Retire expired entries before advance_time_() rotates the buffer indices.
+        // Frozen nodes still receive spikes, so include them here.
+        if ( kernel().node_manager.has_axonal_delay_nodes() )
+        {
+          for ( AxonalDelayArchivingNode* node : kernel().node_manager.get_axonal_delay_nodes_on_thread( tid ) )
+          {
+            node->retire_correction_entries_stdp_ax_delay( from_step_, to_step_ );
           }
         }
 

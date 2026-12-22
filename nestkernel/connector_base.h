@@ -170,7 +170,7 @@ public:
    */
   virtual void correct_weight_stdp_ax_delay( const size_t tid,
     CorrectionEntrySTDPAxDelay& entry,
-    const double t_spike_critical_interval_end,
+    const Time& t_spike_critical_interval_end,
     const double t_post_spike ) = 0;
 
   virtual void
@@ -437,6 +437,11 @@ public:
     typename ConnectionT::CommonPropertiesType const& cp =
       static_cast< GenericConnectorModel< ConnectionT >* >( cm[ syn_id_ ] )->get_common_properties();
 
+    // Non-local sender -> receiver retrieves ID of sender Node from SourceTable based on tid, syn_id, lcid.
+    // Required for discrete-state neurons. All connections visited below share the sender, so one call per spike
+    // suffices and keeps the call out of the loop over the connections (see #4069).
+    e.set_sender_node_id_info( tid, syn_id_, lcid );
+
     size_t lcid_offset = 0;
 
     while ( true )
@@ -451,11 +456,11 @@ public:
         {
           if ( axonal_delay_correction_required_ )
           {
-            // non-local sender -> receiver retrieves ID of sender Node from SourceTable based on tid, syn_id, lcid
-            // only if needed, as this is computationally costly
+            // the correction of long axonal delays needs the precise local connection id of each connection
             e.set_sender_node_id_info( tid, syn_id_, lcid + lcid_offset );
           }
         }
+
         // Some synapses, e.g., bernoulli_synapse, may not send an event after all
         const bool event_sent = conn.send( e, tid, cp );
         if ( event_sent )
@@ -475,7 +480,7 @@ public:
 
   void correct_weight_stdp_ax_delay( const size_t tid,
     CorrectionEntrySTDPAxDelay& entry,
-    const double t_spike_critical_interval_end,
+    const Time& t_spike_critical_interval_end,
     const double t_post_spike ) override;
 
   // Implemented in connector_base_impl.h

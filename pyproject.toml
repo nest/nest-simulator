@@ -198,9 +198,7 @@ before-all = """
     fi
 
     # Install dependencies and configure OpenMP
-    brew install llvm libomp gsl libtool open-mpi graphviz ncurses cmake hdf5
-    brew install boost@1.85
-    brew link boost@1.85 --force
+    brew install llvm libomp gsl libtool open-mpi graphviz ncurses cmake hdf5 boost
     brew link --force libomp
 
     # Get actual Homebrew prefix and verify it matches expected

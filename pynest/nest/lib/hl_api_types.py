@@ -617,22 +617,6 @@ class NodeCollection:
             self.set({attr: value})
 
 
-class SynapseCollectionIterator:
-    """
-    Iterator class for SynapseCollection.
-    """
-
-    def __init__(self, synapse_collection):
-        self._iter = iter(synapse_collection._datum)
-        self._version = synapse_collection._version
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        return SynapseCollection(next(self._iter), self._version)
-
-
 class SynapseCollection:
     """
     Class for Connections.
@@ -671,7 +655,8 @@ class SynapseCollection:
             )
 
     def __iter__(self):
-        return SynapseCollectionIterator(self)
+        for i in range(len(self)):
+            yield self[i]
 
     def __len__(self):
         if self._datum is None:

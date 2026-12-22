@@ -288,37 +288,34 @@ EventStream::set_status( const Dictionary& params )
   }
   std::lock_guard< std::mutex > lock( mtx_ );
 
-  params.update_value( names::origin, origin_ );
-  long tmp;
-  if ( params.update_value( names::time_origin, tmp ) )
-  {
-    time_origin_ = tmp;
-  }
-  if ( params.update_value( names::timeout, timeout_ ) and timeout_ <= 0 )
-  {
-    throw BadProperty( "timeout must be positive." );
-  }
-  if ( params.update_value( names::max_queue_size, tmp ) )
-  {
-    if ( tmp < 1 )
-    {
-      throw BadProperty( "max_queue_size must be positive." );
-    }
-    max_queue_size_ = tmp;
-  }
-  if ( params.update_value( names::clock_tolerance, tmp ) )
-  {
-    if ( tmp < 0 )
-    {
-      throw BadProperty( "clock_tolerance must be non-negative." );
-    }
-    clock_tolerance_ = tmp;
-  }
+  double origin = origin_;
+  long time_origin = time_origin_;
+  double timeout = timeout_;
+  long max_queue_size = max_queue_size_;
+  long clock_tolerance = clock_tolerance_;
   bool closed = false;
-  if ( params.update_value( names::closed, closed ) and closed )
+  params.update_value( names::origin, origin );
+  params.update_value( names::time_origin, time_origin );
+  if ( params.update_value( names::timeout, timeout ) and ( not std::isfinite( timeout ) or timeout <= 0 ) )
   {
-    closed_ = true;
+    throw BadProperty( "timeout must be finite and positive." );
   }
+  if ( params.update_value( names::max_queue_size, max_queue_size ) and max_queue_size < 1 )
+  {
+    throw BadProperty( "max_queue_size must be positive." );
+  }
+  if ( params.update_value( names::clock_tolerance, clock_tolerance ) and clock_tolerance < 0 )
+  {
+    throw BadProperty( "clock_tolerance must be non-negative." );
+  }
+  params.update_value( names::closed, closed );
+
+  origin_ = origin;
+  time_origin_ = time_origin;
+  timeout_ = timeout;
+  max_queue_size_ = max_queue_size;
+  clock_tolerance_ = clock_tolerance;
+  closed_ = closed_ or closed;
   cv_.notify_all();
 }
 
@@ -401,7 +398,6 @@ EventStream::push( const uint64_t* t,
 
   uint64_t latest = 0;
   uint64_t earliest = std::numeric_limits< uint64_t >::max();
-  queue_.reserve( queue_.size() + n );
   for ( size_t i = 0; i < n; ++i )
   {
     const uint32_t pixel = ( y[ i ] / binning_ ) * grid_width_ + x[ i ] / binning_;

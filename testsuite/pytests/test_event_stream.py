@@ -221,6 +221,7 @@ def test_rejects_events_outside_sensor():
     "field, values, match",
     [
         ("t", [-1], "t must lie in"),
+        ("t", np.array([2**63], dtype=np.uint64), "t must lie in"),
         ("t", [1.5], "whole numbers"),
         ("x", [-1], "x must lie in"),
         ("y", [70000], "y must lie in"),
@@ -235,10 +236,26 @@ def test_rejects_values_the_cast_would_change(field, values, match):
     assert stream.get("events_pushed") == 0
 
 
-def test_rejects_negative_clock():
+@pytest.mark.parametrize("clock", [-5, 1.5, 2**63])
+def test_rejects_invalid_clock(clock):
     on, off, sr, stream = build()
     with pytest.raises(ValueError, match="clock"):
-        stream.push(clock=-5)
+        stream.push(clock=clock)
+
+
+def test_rejects_missing_times():
+    on, off, sr, stream = build()
+    with pytest.raises(ValueError, match="needs t"):
+        stream.push(x=[1], y=[1], on=[True])
+
+
+@pytest.mark.parametrize("timeout", [-1.0, np.inf, np.nan])
+def test_invalid_timeout_leaves_stream_unchanged(timeout):
+    on, off, sr, stream = build(timeout=2.0)
+    with pytest.raises(nest.NESTError, match="timeout"):
+        stream.set(origin=5.0, timeout=timeout)
+    assert stream.get("origin") == 0.0
+    assert stream.get("timeout") == 2.0
 
 
 def test_live_is_read_only():

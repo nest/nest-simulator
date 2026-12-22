@@ -598,20 +598,22 @@ def llapi_create_event_stream(object params):
     return create_event_stream(params_dict)
 
 
-def _event_array(name, values, dtype):
+def _event_array(name, values, dtype, upper_bound=None):
     """Contiguous array of an unsigned integer dtype; rejects values the cast would change."""
     arr = numpy.asarray(values)
-    if arr.size and arr.dtype != dtype:
+    if arr.size and (arr.dtype != dtype or upper_bound is not None):
         if arr.dtype.kind == "f" and not numpy.all(numpy.floor(arr) == arr):
             raise ValueError(f"{name} must hold whole numbers.")
-        limits = numpy.iinfo(dtype)
-        if arr.min().item() < limits.min or arr.max().item() > limits.max:
-            raise ValueError(f"{name} must lie in [{limits.min}, {limits.max}].")
+        if upper_bound is None:
+            upper_bound = numpy.iinfo(dtype).max
+        if (arr.dtype.kind != "u" and arr.min().item() < 0) or arr.max().item() > upper_bound:
+            raise ValueError(f"{name} must lie in [0, {upper_bound}].")
     return numpy.ascontiguousarray(arr, dtype=dtype)
 
 
 def llapi_push_event_stream_events(long stream_id, t, x, y, on, int64_t clock):
-    cdef const uint64_t[::1] t_mv = _event_array("t", t, numpy.uint64)
+    # The stream stores the clock and time origin as signed microseconds.
+    cdef const uint64_t[::1] t_mv = _event_array("t", t, numpy.uint64, numpy.iinfo(numpy.int64).max)
     cdef const uint16_t[::1] x_mv = _event_array("x", x, numpy.uint16)
     cdef const uint16_t[::1] y_mv = _event_array("y", y, numpy.uint16)
     cdef const uint8_t[::1] on_mv = numpy.ascontiguousarray(numpy.asarray(on) != 0, dtype=numpy.uint8)

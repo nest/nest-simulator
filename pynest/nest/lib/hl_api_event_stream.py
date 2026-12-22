@@ -139,7 +139,8 @@ class EventStream:
             Fields ``t``, ``x``, ``y`` and ``on`` (bool) or ``p`` (> 0 for ON). Alternative to ``t``, ``x``,
             ``y``, ``on``.
         t, x, y, on : array_like, optional
-            Event times (us), pixel coordinates and polarities.
+            Event times (us), pixel coordinates and polarities. Times and the clock must be
+            non-negative integers that fit in a signed 64-bit value.
         clock : int, optional
             Camera clock (us): later pushes contain no events before it. Default: the latest event time
             minus ``clock_tolerance``.
@@ -162,12 +163,12 @@ class EventStream:
                 on = events["p"] > 0
             else:
                 raise ValueError("events needs a field 'on' or 'p' with the polarity.")
-        elif t is None:
+        elif t is None and x is None and y is None and on is None:
             t = x = y = on = numpy.empty(0, dtype=numpy.uint64)
-        if on is None or x is None or y is None:
+        if t is None or on is None or x is None or y is None:
             raise ValueError("push() needs t, x, y and on.")
-        if clock is not None and clock < 0:
-            raise ValueError("clock must be non-negative.")
+        if clock is not None and not (0 <= clock < 2**63 and clock == int(clock)):
+            raise ValueError("clock must be a non-negative integer that fits in a signed 64-bit value.")
         nestkernel.llapi_push_event_stream_events(self._id, t, x, y, on, -1 if clock is None else int(clock))
 
     def set(self, **params):

@@ -37,7 +37,7 @@ git config --global --add safe.directory /nest
 
 for arg in "$@"; do
     if [ "$arg" = "--fix" ]; then
-        required="$(sed -n 's/^ *CLANG_REQUIRE_VERSION: *//p' .github/workflows/nestbuildmatrix.yml | head -n 1)"
+        required="$(sed -n 's/^ *CLANG_REQUIRE_VERSION: *//p' .github/workflows/nestbuildmatrix.yml | tr -d '\r' | head -n 1)"
         python3 -m pip install -q --break-system-packages "clang-format==$required"
     fi
 done
@@ -71,5 +71,5 @@ GITHUB_STEP_SUMMARY="$BUILD_DIR/summary.md" build_support/check_iwyu.sh "${opts[
 # Files written in the container belong to root; give them back to the caller.
 owner="${HOST_UID:-0}:${HOST_GID:-0}"
 chown -R "$owner" build/iwyu-container
-git diff --name-only -z | xargs -0 -r chown "$owner"
+git diff --name-only --diff-filter=d -z | xargs -0 -r chown "$owner" --
 exit "$rc"

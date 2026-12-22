@@ -23,12 +23,14 @@
 #include "iaf_bw_2001.h"
 
 #include <cmath>
-#include <gsl/gsl_errno.h>
 
 #include "connection_manager.h"
 #include "event_delivery_manager.h"
 
 #ifdef HAVE_GSL
+
+// Includes from GSL:
+#include <gsl/gsl_errno.h>
 #ifdef HAVE_BOOST
 
 // Includes from standard library

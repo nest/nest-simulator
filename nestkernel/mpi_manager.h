@@ -74,7 +74,7 @@ public:
   {
     return concat( status_entry< &MPIManager::num_processes_ >( names::num_processes ),
       status_entry< &MPIManager::rank_ >( names::mpi_rank ),
-      status_entry< &MPIManager::adaptive_target_buffers_ >( names::adaptive_target_buffers, StatusAccess::ReadWrite ),
+      read_write_entry< &MPIManager::adaptive_target_buffers_ >( names::adaptive_target_buffers ),
       status_entry< &MPIManager::max_buffer_size_target_data_, &MPIManager::set_max_buffer_size_target_data_ >(
         names::max_buffer_size_target_data ),
       status_entry< &MPIManager::buffer_size_target_data_, &MPIManager::set_buffer_size_target_data_from_dict_ >(
@@ -85,8 +85,7 @@ public:
         names::send_buffer_size_secondary_events ),
       status_entry< &MPIManager::get_recv_buffer_size_secondary_events_in_int >(
         names::recv_buffer_size_secondary_events ),
-      status_entry< &MPIManager::growth_factor_buffer_spike_data_ >(
-        names::growth_factor_buffer_spike_data, StatusAccess::ReadWrite ),
+      read_write_entry< &MPIManager::growth_factor_buffer_spike_data_ >( names::growth_factor_buffer_spike_data ),
       status_entry< &MPIManager::growth_factor_buffer_target_data_,
         &MPIManager::set_growth_factor_buffer_target_data_ >( names::growth_factor_buffer_target_data ),
       write_only_entry< MPIManager, &MPIManager::set_shrink_factor_buffer_spike_data_ >(

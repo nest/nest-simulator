@@ -177,13 +177,7 @@ get_kernel_status( const std::vector< std::string >& keys, const bool local_only
 {
   assert( kernel().is_initialized() );
 
-  std::vector< std::string_view > views;
-  views.reserve( keys.size() );
-  for ( const auto& key : keys )
-  {
-    views.emplace_back( key );
-  }
-  return kernel().get_status( views, local_only );
+  return kernel().get_status( keys, local_only );
 }
 
 // TODO: Add the possibility to filter for specific keys

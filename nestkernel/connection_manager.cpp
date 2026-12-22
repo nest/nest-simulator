@@ -235,12 +235,6 @@ ConnectionManager::get_max_delay_ms_() const
 }
 
 long
-ConnectionManager::get_num_connections_long_() const
-{
-  return static_cast< long >( get_num_connections() );
-}
-
-long
 ConnectionManager::get_num_corrections_() const
 {
   return static_cast< long >( std::accumulate( num_corrections_.begin(), num_corrections_.end(), size_t( 0 ) ) );

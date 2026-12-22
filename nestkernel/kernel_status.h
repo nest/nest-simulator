@@ -38,13 +38,6 @@
 namespace nest
 {
 
-enum class StatusAccess : uint8_t
-{
-  ReadOnly,
-  ReadWrite,
-  WriteOnly
-};
-
 enum class DelaySync : uint8_t
 {
   None,
@@ -197,7 +190,6 @@ struct ManagerStatusEntry
   std::string_view key {};
   any_type ( *getter )( const Owner& ) = nullptr;
   void ( *setter )( Owner&, const Dictionary&, std::string_view ) = nullptr;
-  StatusAccess access = StatusAccess::ReadOnly;
   DelaySync delay_sync = DelaySync::None;
   bool shares_setter_with_prev = false;
 };
@@ -212,7 +204,6 @@ status_entry( const std::string_view key, const DelaySync delay_sync = DelaySync
     key,
     &detail::invoke_getter< GetterPtr, Owner >,
     nullptr,
-    StatusAccess::ReadOnly,
     delay_sync,
     false,
   } };
@@ -220,29 +211,15 @@ status_entry( const std::string_view key, const DelaySync delay_sync = DelaySync
 
 template < auto MemberPtr >
 consteval auto
-status_entry( const std::string_view key, const StatusAccess access, const DelaySync delay_sync = DelaySync::None )
+read_write_entry( const std::string_view key )
 {
   using Traits = detail::MemberPointerTraits< decltype( MemberPtr ) >;
   using Owner = typename Traits::Owner;
-  static_assert( not Traits::is_method, "ReadWrite member status_entry requires a data member pointer" );
-  if ( access == StatusAccess::ReadOnly )
-  {
-    return std::array< ManagerStatusEntry< Owner >, 1 > { ManagerStatusEntry< Owner > {
-      key,
-      &detail::invoke_getter< MemberPtr, Owner >,
-      nullptr,
-      StatusAccess::ReadOnly,
-      delay_sync,
-      false,
-    } };
-  }
+  static_assert( not Traits::is_method, "read_write_entry requires a data member pointer" );
   return std::array< ManagerStatusEntry< Owner >, 1 > { ManagerStatusEntry< Owner > {
     key,
     &detail::invoke_getter< MemberPtr, Owner >,
     &detail::update_member_from_dict< MemberPtr, Owner >,
-    StatusAccess::ReadWrite,
-    delay_sync,
-    false,
   } };
 }
 
@@ -256,7 +233,6 @@ status_entry( const std::string_view key, const DelaySync delay_sync = DelaySync
     key,
     &detail::invoke_getter< GetterPtr, Owner >,
     &detail::invoke_custom_setter< SetterPtr, Owner >,
-    StatusAccess::ReadWrite,
     delay_sync,
     false,
   } };
@@ -270,7 +246,6 @@ write_only_entry( const std::string_view key )
     key,
     nullptr,
     &detail::invoke_custom_setter< SetterPtr, Owner >,
-    StatusAccess::WriteOnly,
     DelaySync::None,
     false,
   } };
@@ -289,7 +264,6 @@ status_pair( const std::string_view key_a, const std::string_view key_b, const D
       key_a,
       &detail::invoke_getter< GetterA, Owner >,
       &detail::invoke_custom_setter< SetterPtr, Owner >,
-      StatusAccess::ReadWrite,
       delay_sync,
       false,
     },
@@ -297,7 +271,6 @@ status_pair( const std::string_view key_a, const std::string_view key_b, const D
       key_b,
       &detail::invoke_getter< GetterB, Owner >,
       &detail::invoke_custom_setter< SetterPtr, Owner >,
-      StatusAccess::ReadWrite,
       delay_sync,
       true,
     },
@@ -319,7 +292,6 @@ stopwatch_entries( const std::string_view wall_key, const std::string_view cpu_k
         wall_key,
         +[]( const Owner& owner ) -> any_type { return ( owner.*MemberPtr ).get_walltime_any(); },
         nullptr,
-        StatusAccess::ReadOnly,
         DelaySync::None,
         false,
       },
@@ -327,7 +299,6 @@ stopwatch_entries( const std::string_view wall_key, const std::string_view cpu_k
         cpu_key,
         +[]( const Owner& owner ) -> any_type { return ( owner.*MemberPtr ).get_cputime_any(); },
         nullptr,
-        StatusAccess::ReadOnly,
         DelaySync::None,
         false,
       },
@@ -364,7 +335,6 @@ struct KernelStatusEntry
 
   std::string_view key {};
   any_type ( *getter )( const KernelT& ) = nullptr;
-  StatusAccess access = StatusAccess::ReadOnly;
   DelaySync delay_sync = DelaySync::None;
   uint16_t set_slot = kNoSetter;
 };
@@ -407,17 +377,6 @@ struct KernelStatusTable
 namespace detail
 {
 
-template < typename KernelT >
-struct LiftedStatusEntry
-{
-  std::string_view key {};
-  any_type ( *getter )( const KernelT& ) = nullptr;
-  void ( *setter )( KernelT&, const Dictionary&, std::string_view ) = nullptr;
-  StatusAccess access = StatusAccess::ReadOnly;
-  DelaySync delay_sync = DelaySync::None;
-  bool shares_setter_with_prev = false;
-};
-
 template < typename KernelT, auto MgrPtr, size_t I >
 struct LiftedEntryBuilder
 {
@@ -437,7 +396,7 @@ struct LiftedEntryBuilder
     raw.setter( Adapter::mutable_owner( km ), dict, key );
   }
 
-  static consteval LiftedStatusEntry< KernelT >
+  static consteval ManagerStatusEntry< KernelT >
   build()
   {
     any_type ( *g )( const KernelT& ) = nullptr;
@@ -450,11 +409,10 @@ struct LiftedEntryBuilder
     {
       s = &LiftedEntryBuilder::set;
     }
-    return LiftedStatusEntry< KernelT > {
+    return ManagerStatusEntry< KernelT > {
       raw.key,
       g,
       s,
-      raw.access,
       raw.delay_sync,
       raw.shares_setter_with_prev,
     };
@@ -470,26 +428,10 @@ lift_manager_entries()
   constexpr size_t M = Owner::status_entries().size();
   return []< size_t... Is >( std::index_sequence< Is... > ) consteval
   {
-    return std::array< LiftedStatusEntry< KernelT >, sizeof...( Is ) > {
+    return std::array< ManagerStatusEntry< KernelT >, sizeof...( Is ) > {
       LiftedEntryBuilder< KernelT, MgrPtr, Is >::build()...,
     };
   }( std::make_index_sequence< M > {} );
-}
-
-template < typename KernelT, auto... MgrPtrs >
-consteval size_t
-count_setter_slots()
-{
-  constexpr auto raw = concat( lift_manager_entries< KernelT, MgrPtrs >()... );
-  size_t count = 0;
-  for ( const auto& e : raw )
-  {
-    if ( e.setter != nullptr and not e.shares_setter_with_prev )
-    {
-      ++count;
-    }
-  }
-  return count;
 }
 
 }  // namespace detail
@@ -500,7 +442,9 @@ build_kernel_status_table()
 {
   constexpr auto raw = concat( detail::lift_manager_entries< KernelT, MgrPtrs >()... );
   constexpr size_t N = raw.size();
-  constexpr size_t NumSetters = detail::count_setter_slots< KernelT, MgrPtrs... >();
+  constexpr size_t NumSetters = std::count_if( raw.begin(),
+    raw.end(),
+    []( const auto& entry ) { return entry.setter != nullptr and not entry.shares_setter_with_prev; } );
   constexpr size_t Cap = std::bit_ceil( N == 0 ? 1 : N * 2 );
 
   KernelStatusTable< KernelT, N, NumSetters, Cap > table {};
@@ -531,7 +475,6 @@ build_kernel_status_table()
     table.entries[ i ] = KernelStatusEntry< KernelT > {
       raw[ i ].key,
       raw[ i ].getter,
-      raw[ i ].access,
       raw[ i ].delay_sync,
       slot,
     };

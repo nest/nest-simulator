@@ -62,7 +62,7 @@ public:
   {
     return concat( status_pair< &IOManager::data_path_, &IOManager::data_prefix_, &IOManager::set_data_path_prefix_ >(
                      names::data_path, names::data_prefix ),
-      status_entry< &IOManager::overwrite_files_ >( names::overwrite_files, StatusAccess::ReadWrite ),
+      read_write_entry< &IOManager::overwrite_files_ >( names::overwrite_files ),
       status_entry< &IOManager::get_recording_backends_ >( names::recording_backends ),
       status_entry< &IOManager::get_stimulation_backends_ >( names::stimulation_backends ) );
   }

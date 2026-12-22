@@ -401,7 +401,7 @@ KernelManager::get_status( const std::string_view key, const bool local_only )
 }
 
 std::vector< any_type >
-KernelManager::get_status( const std::vector< std::string_view >& keys, const bool local_only )
+KernelManager::get_status( const std::vector< std::string >& keys, const bool local_only )
 {
   assert( is_initialized() );
 

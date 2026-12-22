@@ -63,8 +63,8 @@ public:
   static constexpr auto
   status_entries()
   {
-    return concat( status_entry< &SPManager::structural_plasticity_update_interval_ >(
-                     names::structural_plasticity_update_interval, StatusAccess::ReadWrite ),
+    return concat( read_write_entry< &SPManager::structural_plasticity_update_interval_ >(
+                     names::structural_plasticity_update_interval ),
       status_entry< &SPManager::get_structural_plasticity_synapses_, &SPManager::set_structural_plasticity_synapses_ >(
         names::structural_plasticity_synapses ),
       status_entry< &SPManager::get_growth_curves_ >( names::growth_curves ) );

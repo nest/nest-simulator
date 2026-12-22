@@ -59,7 +59,7 @@ public:
     constexpr auto base =
       concat( status_entry< &SimulationManager::get_biological_time_ms_, &SimulationManager::set_biological_time_ >(
                 names::biological_time ),
-        status_entry< &SimulationManager::print_time_ >( names::print_time, StatusAccess::ReadWrite ),
+        read_write_entry< &SimulationManager::print_time_ >( names::print_time ),
         status_pair< &SimulationManager::get_tics_per_ms_,
           &SimulationManager::get_resolution_ms_,
           &SimulationManager::set_time_representation_ >( names::tics_per_ms, names::resolution ),
@@ -77,8 +77,7 @@ public:
           names::eprop_update_interval ),
         status_entry< &SimulationManager::eprop_learning_window_, &SimulationManager::set_eprop_learning_window_ >(
           names::eprop_learning_window ),
-        status_entry< &SimulationManager::eprop_reset_neurons_on_update_ >(
-          names::eprop_reset_neurons_on_update, StatusAccess::ReadWrite ),
+        read_write_entry< &SimulationManager::eprop_reset_neurons_on_update_ >( names::eprop_reset_neurons_on_update ),
         status_entry< &SimulationManager::get_ms_per_tic_ >( names::ms_per_tic ),
         status_entry< &SimulationManager::get_tics_per_step_ >( names::tics_per_step ),
         status_entry< &SimulationManager::get_t_min_ms_ >( names::T_min ),

@@ -212,7 +212,7 @@ public:
   void set_status( const Dictionary& );
   void get_status( Dictionary&, const bool local_only = false );
   any_type get_status( const std::string_view key, const bool local_only = false );
-  std::vector< any_type > get_status( const std::vector< std::string_view >& keys, const bool local_only = false );
+  std::vector< any_type > get_status( const std::vector< std::string >& keys, const bool local_only = false );
 
   static constexpr auto
   status_entries()

@@ -54,9 +54,8 @@ public:
   static constexpr auto
   status_entries()
   {
-    return concat(
-      status_entry< &LoggingManager::dict_miss_is_error_ >( names::dict_miss_is_error, StatusAccess::ReadWrite ),
-      status_entry< &LoggingManager::logging_level_ >( names::verbosity, StatusAccess::ReadWrite ) );
+    return concat( read_write_entry< &LoggingManager::dict_miss_is_error_ >( names::dict_miss_is_error ),
+      read_write_entry< &LoggingManager::logging_level_ >( names::verbosity ) );
   }
 
   /**

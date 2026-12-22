@@ -69,8 +69,7 @@ public:
   static constexpr auto
   status_entries()
   {
-    return concat(
-      status_entry< &EventDeliveryManager::off_grid_spiking_ >( names::off_grid_spiking, StatusAccess::ReadWrite ),
+    return concat( read_write_entry< &EventDeliveryManager::off_grid_spiking_ >( names::off_grid_spiking ),
       status_entry< &EventDeliveryManager::get_local_spike_counter_ >( names::local_spike_counter ),
       status_entry< &EventDeliveryManager::send_recv_buffer_shrink_limit_,
         &EventDeliveryManager::set_spike_buffer_shrink_limit_ >( names::spike_buffer_shrink_limit ),

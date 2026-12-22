@@ -89,9 +89,9 @@ public:
         &ConnectionManager::set_delay_extrema_ >( names::min_delay, names::max_delay, DelaySync::Required ),
       status_entry< &ConnectionManager::keep_source_table_, &ConnectionManager::set_keep_source_table_ >(
         names::keep_source_table ),
-      status_entry< &ConnectionManager::use_compressed_spikes_ >(
-        names::use_compressed_spikes, StatusAccess::ReadWrite ),
-      status_entry< &ConnectionManager::get_num_connections_long_ >( names::num_connections ),
+      read_write_entry< &ConnectionManager::use_compressed_spikes_ >( names::use_compressed_spikes ),
+      status_entry< static_cast< size_t ( ConnectionManager::* )() const >( &ConnectionManager::get_num_connections ) >(
+        names::num_connections ),
       status_entry< &ConnectionManager::get_num_corrections_ >( names::num_corrections ),
       stopwatch_entries< &ConnectionManager::sw_construction_connect >(
         names::time_construction_connect, names::time_construction_connect_cpu ),
@@ -555,7 +555,6 @@ private:
 
   double get_min_delay_ms_() const;
   double get_max_delay_ms_() const;
-  long get_num_connections_long_() const;
   long get_num_corrections_() const;
   std::vector< std::string > get_connection_rules_() const;
   void set_delay_extrema_( const Dictionary& );

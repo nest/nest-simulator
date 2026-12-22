@@ -242,11 +242,12 @@ def GetKernelStatus(keys=None, local_only=False):
     Parameters
     ----------
 
-    keys : str or list, optional
-        Single parameter name or `list` of parameter names
+    keys : str or iterable of str, optional
+        Single parameter name or iterable of parameter names.
     local_only : bool, optional
-        If `True`, compute delay extrema using only local connections without
-        MPI communication. Defaults to `False`.
+        If `True`, skip MPI communication when querying delay extrema.
+        Before synchronization, this returns local bounds. Once synchronized,
+        the cached global bounds are returned. Defaults to `False`.
 
     Returns
     -------
@@ -263,6 +264,9 @@ def GetKernelStatus(keys=None, local_only=False):
 
     TypeError
         If `keys` are of the wrong type.
+    KeyError
+        If a requested key is unknown or write-only, or an iterable contains
+        a non-string key.
 
     Notes
     -----

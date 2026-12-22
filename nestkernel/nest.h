@@ -74,6 +74,13 @@ Dictionary get_kernel_status( const bool local_only = false );
 any_type get_kernel_status( const std::string& key, const bool local_only = false );
 std::vector< any_type > get_kernel_status( const std::vector< std::string >& keys, const bool local_only = false );
 
+// Prevent a string literal from selecting the bool overload.
+inline any_type
+get_kernel_status( const char* key, const bool local_only = false )
+{
+  return get_kernel_status( std::string( key ), local_only );
+}
+
 Dictionary get_nc_status( NodeCollectionPTR node_collection );
 void set_nc_status( NodeCollectionPTR nc, std::vector< Dictionary >& params );
 

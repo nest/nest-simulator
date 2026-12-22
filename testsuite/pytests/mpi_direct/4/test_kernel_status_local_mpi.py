@@ -50,3 +50,9 @@ def test_local_queries_without_collective_deadlock():
     # Collective queries across all ranks must synchronize global extrema cleanly afterwards
     assert nest.GetKernelStatus("min_delay") == 1.5
     assert nest.GetKernelStatus("max_delay") == 3.0
+
+    # Rank-local queries reuse synchronized bounds without triggering another collective.
+    if nest.Rank() == 0:
+        assert nest.GetKernelStatus(["min_delay", "max_delay"], local_only=True) == (1.5, 3.0)
+
+    assert nest.GetKernelStatus(["min_delay", "max_delay"]) == (1.5, 3.0)

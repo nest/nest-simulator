@@ -439,10 +439,9 @@ EventDeliveryManager::collocate_group( const size_t g )
   // same order as before and results stay bitwise identical. Every register lies in the cache of the core whose thread
   // wrote it. Its cache lines are requested in two batches, first all vector headers, then the first data line of each
   // register, so that the transfers from the cores of the group overlap instead of following one another (group
-  // prefetching); the copy then finds the lines in the cache. In a micro-benchmark with 256 threads the bitmap with the
-  // two batches shortened the time from the last arrival to the release by 1-2 us on an Intel Xeon 6980P node and by
-  // 1-7 us on an AMD EPYC 9754 node against visiting all registers one after the other. The batches are bounded by the
-  // threads of the group.
+  // prefetching); the copy then finds the lines in the cache. In a micro-benchmark, the bitmap with the two batches
+  // shortened the time from the last arrival to the release against visiting all registers one after the other
+  // (measurements in the description of the pull request). The batches are bounded by the threads of the group.
   auto& marked = group_buffers_[ g ].marked_;
   marked.clear();
   for ( size_t w = 0; w * OccupancyWord_::NUM_BITS < last - first; ++w )

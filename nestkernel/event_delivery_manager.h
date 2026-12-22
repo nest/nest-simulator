@@ -379,9 +379,8 @@ private:
    *
    * The collocating threads on other cores wrote the buffers, so every cache line of them is a transfer between cores.
    * Up to MAX_PREFETCHED_GROUP_BUFFERS buffers, their cache lines are requested in two batches before the copy, first
-   * the vector headers, then the data of the non-empty buffers, so that the transfers overlap. Measured on two nodes
-   * (PD14, one process per node): the copy took 0.84-1.35 us without the prefetches and 0.51-0.57 us with them on AMD
-   * EPYC 9754 nodes with 2 and 4 groups, 0.99-1.18 and 0.51 us on JUPITER; real-time factor -2.6 % with 4 groups.
+   * the vector headers, then the data of the non-empty buffers, so that the transfers overlap. On two nodes, the
+   * prefetches shortened the copy on AMD and Arm nodes (measurements in the description of the pull request).
    */
   template < typename SpikeDataT >
   void concatenate_group_buffers_( SendBufferPosition& send_buffer_position,
@@ -459,9 +458,8 @@ private:
    * shared line are spread over the arrival times of the threads. The words of different groups lie on different
    * lines, so the groups do not interfere.
    *
-   * Do not split a word into words for fewer threads without measuring: on an Intel Xeon 6980P node with 4 groups of
-   * 64 threads, reading and clearing the words of a group took about 0.5 us, and a word per 8 threads made PD14
-   * slower (+5.8 % against +4.6 % of this layout, both against visiting all registers).
+   * Do not split a word into words for fewer threads without measuring: on an Intel node with 4 groups of 64 threads,
+   * a word per 8 threads made PD14 slower than this layout (measurements in the description of the pull request).
    */
   struct alignas( 64 ) OccupancyWord_  // 64 bytes: cache line of the server processors, as TreeBarrier::Padded_
   {

@@ -128,6 +128,7 @@ BipartiteConnBuilder::BipartiteConnBuilder( NodeCollectionPTR sources,
   , allow_multapses_( true )
   , make_symmetric_( false )
   , creates_symmetric_connections_( false )
+  , long_range_( false )
   , exceptions_raised_( kernel().vp_manager.get_num_threads() )
   , use_structural_plasticity_( false )
   , parameters_requiring_skipping_()
@@ -139,6 +140,21 @@ BipartiteConnBuilder::BipartiteConnBuilder( NodeCollectionPTR sources,
   conn_spec.update_value< bool >( names::allow_autapses, allow_autapses_ );
   conn_spec.update_value< bool >( names::allow_multapses, allow_multapses_ );
   conn_spec.update_value< bool >( names::make_symmetric, make_symmetric_ );
+  conn_spec.update_value< bool >( names::long_range, long_range_ );
+#ifdef HAVE_MORPH
+  // Checked here on every process; the check per connection runs only on the processes that own targets.
+  if ( long_range_ and not kernel().connection_manager.is_morph_active() )
+  {
+    throw IllegalConnection( "long_range connections require the kernel parameter threshold_delay." );
+  }
+#else
+  if ( long_range_ )
+  {
+    throw KernelException(
+      "Connection property 'long_range' requires morph: NEST was built without morph "
+      "(-Dwith-morph=ON)." );
+  }
+#endif
 
   if ( make_symmetric_ and third_out_ )
   {
@@ -444,7 +460,8 @@ BipartiteConnBuilder::single_connect_( size_t snode_id, Node& target, size_t tar
       delay,
       dendritic_delay,
       axonal_delay,
-      weight );
+      weight,
+      long_range_ );
   }
 
   // We connect third-party only once per source-target pair, not per collocated synapse type

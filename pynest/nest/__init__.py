@@ -201,7 +201,7 @@ class NestModule(types.ModuleType):
     )
     tree_barrier_fan_in = KernelAttribute(
         "int",
-        "Number of consecutive threads that form a group of the tree barrier (a core complex or socket)",
+        "Consecutive threads per group of the tree barrier, ideally the cores that share a last-level cache",
         default=8,
     )
     single_cycle_barrier = KernelAttribute(

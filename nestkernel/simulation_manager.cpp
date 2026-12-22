@@ -580,7 +580,8 @@ SimulationManager::prepare()
   // We must do this here once before the first simulation round because WFR otherwise
   // cannot do its pre-step in the first time slice.
   if ( not simulated_
-    and ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed() ) )
+    and ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed()
+      or kernel().connection_manager.compressed_spike_data_copies_changed() ) )
   {
 #pragma omp parallel
     {
@@ -642,8 +643,9 @@ SimulationManager::check_connection_changes_()
   {
     kernel().connection_manager.set_connections_have_changed();
   }
-  assert( kernel().mpi_manager.equal_cross_ranks(
-    kernel().node_manager.have_nodes_changed() + 2 * kernel().connection_manager.connections_have_changed() ) );
+  assert( kernel().mpi_manager.equal_cross_ranks( kernel().node_manager.have_nodes_changed()
+    + 2 * kernel().connection_manager.connections_have_changed()
+    + 4 * kernel().connection_manager.compressed_spike_data_copies_changed() ) );
 
   // The correction entries of neurons with predominantly axonal delays refer to synapses by their local connection
   // index, which the rebuild of the connection infrastructure after a change renumbers, and their buffers are sized
@@ -1006,7 +1008,8 @@ SimulationManager::update_()
           // The spikes and secondary events of the previous slice have been delivered through the tables they were
           // sent with, so the connection infrastructure can be rebuilt now (#3489). Rebuilding before the
           // waveform-relaxation iterations and the structural-plasticity update lets both use the new tables.
-          if ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed() )
+          if ( kernel().node_manager.have_nodes_changed() or kernel().connection_manager.connections_have_changed()
+            or kernel().connection_manager.compressed_spike_data_copies_changed() )
           {
             update_connection_infrastructure( tid );
           }

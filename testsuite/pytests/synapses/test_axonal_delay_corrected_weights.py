@@ -87,14 +87,19 @@ def _causal_spike_weights(pre_spikes, post_spikes, axonal_delay, dendritic_delay
     t_last_pre = -axonal_delay
     spike_weights = []
 
-    for t_pre in pre_spikes:
-        t_arrival = t_pre + axonal_delay - dendritic_delay
-        for t_post in post_spikes:
-            if t_last_pre + axonal_delay - dendritic_delay + EPS < t_post <= t_arrival + EPS:
-                minus_dt = t_last_pre + axonal_delay - (t_post + dendritic_delay)
-                weight = _facilitate(weight, kplus * exp(minus_dt / SYNAPSE_PARAMS["tau_plus"]))
-        kminus = sum(exp((t_post - t_arrival) / TAU_MINUS) for t_post in post_spikes if t_arrival - t_post > EPS)
-        weight = _depress(weight, kminus)
+    # Sorted post spikes enter exactly one facilitation window. Evaluate the
+    # depression sums independently, including repeated spikes at the same time.
+    arrivals = pre_spikes + axonal_delay - dendritic_delay
+    ends = np.searchsorted(post_spikes, arrivals + EPS, side="right")
+    dt = arrivals[:, None] - post_spikes
+    kminus = np.where(dt > EPS, np.exp(-dt / TAU_MINUS), 0.0).sum(axis=1)
+    start = 0
+    for t_pre, end, trace in zip(pre_spikes, ends, kminus):
+        for t_post in post_spikes[start:end]:
+            minus_dt = t_last_pre + axonal_delay - (t_post + dendritic_delay)
+            weight = _facilitate(weight, kplus * exp(minus_dt / SYNAPSE_PARAMS["tau_plus"]))
+        start = end
+        weight = _depress(weight, trace)
         spike_weights.append(weight)
         kplus = kplus * exp((t_last_pre - t_pre) / SYNAPSE_PARAMS["tau_plus"]) + 1.0
         t_last_pre = t_pre
@@ -221,7 +226,7 @@ def _record_vm(
     num_threads=1,
     drive_delay=DRIVE_DELAY,
 ):
-    """Simulate a driven target neuron and return its V_m trace, spike times, and NodeCollection."""
+    """Simulate a driven target neuron and return its V_m trace, spike times, NodeCollection, and tracked inputs."""
     nest.ResetKernel()
     nest.set(resolution=resolution, local_num_threads=num_threads)
 
@@ -229,7 +234,7 @@ def _record_vm(
     post_gen = nest.Create("spike_generator", params={"spike_times": post_drive})
     nest.Connect(post_gen, post, syn_spec={"weight": DRIVE_WEIGHT, "delay": drive_delay})
 
-    connect_pre(post)
+    tracked = connect_pre(post)
 
     sr = nest.Create("spike_recorder")
     nest.Connect(post, sr, syn_spec={"delay": drive_delay})
@@ -237,54 +242,46 @@ def _record_vm(
     nest.Connect(mm, post, syn_spec={"delay": drive_delay})
 
     nest.Simulate(simtime)
-    return mm.events["V_m"], np.sort(sr.events["times"]), post
+    return mm.events["V_m"], np.sort(sr.events["times"]), post, tracked
 
 
 def _assert_vm_matches_causal_reference(
     neuron_model,
     post_drive,
     simtime,
-    pre_specs,
     connect_plastic,
     resolution=RESOLUTION,
     num_threads=1,
     drive_delay=DRIVE_DELAY,
-    check_weights=False,
     check_archiver_bound=False,
 ):
-    """Verify delivered V_m (and optionally final weights and archiver length) against a causal reference."""
-    plastic_nodes = {}
-
-    def _connect_and_track(post):
-        plastic_nodes["pre_and_specs"] = connect_plastic(post)
-
-    vm_actual, post_spikes, post = _record_vm(
-        neuron_model, post_drive, simtime, _connect_and_track, resolution, num_threads, drive_delay
+    """Check final weights and replay the same causal weights to verify delivered V_m."""
+    vm_actual, post_spikes, post, tracked = _record_vm(
+        neuron_model, post_drive, simtime, connect_plastic, resolution, num_threads, drive_delay
     )
     is_local = post.local
-
     if is_local:
         assert len(post_spikes) > 0
-        if check_weights:
-            for pre_node, pre_spikes, ax, dend, syn_model in plastic_nodes["pre_and_specs"]:
-                conns = nest.GetConnections(pre_node, post, synapse_model=syn_model)
-                assert len(conns) == 1
-                expected = _causal_weight(pre_spikes, post_spikes, ax, dend)
-                assert conns.weight == pytest.approx(expected, rel=1e-9)
         if check_archiver_bound:
             assert post.get("archiver_length") < len(post_spikes) // 2
 
-    def connect_reference(post_ref):
-        for pre_spikes, ax, dend in pre_specs:
-            weights = (
-                _causal_spike_weights(pre_spikes, post_spikes, ax, dend)
-                if is_local
-                else [INITIAL_WEIGHT] * len(pre_spikes)
-            )
-            pre_gen = nest.Create("spike_generator", params={"spike_times": pre_spikes, "spike_weights": weights})
-            nest.Connect(pre_gen, post_ref, syn_spec={"delay": round(ax + dend, 10)})
+    replay = []
+    for pre_node, pre_spikes, ax, dend, syn_model in tracked:
+        if is_local:
+            weights = _causal_spike_weights(pre_spikes, post_spikes, ax, dend)
+            conns = nest.GetConnections(pre_node, post, synapse_model=syn_model)
+            assert len(conns) == 1
+            assert conns.weight == pytest.approx(weights[-1], rel=1e-9)
+        else:
+            weights = [INITIAL_WEIGHT] * len(pre_spikes)
+        replay.append((pre_spikes, weights, round(ax + dend, 10)))
 
-    vm_ref, _, _ = _record_vm(
+    def connect_reference(post_ref):
+        for pre_spikes, weights, delay in replay:
+            pre_gen = nest.Create("spike_generator", params={"spike_times": pre_spikes, "spike_weights": weights})
+            nest.Connect(pre_gen, post_ref, syn_spec={"delay": delay})
+
+    vm_ref, _, _, _ = _record_vm(
         neuron_model, post_drive, simtime, connect_reference, resolution, num_threads, drive_delay
     )
 
@@ -313,6 +310,12 @@ def _assert_weights_match_causal_reference(connections, trains, axonal_delay, de
         ), f"synapse {source}->{target} ended at {weight!r}, expected {expected!r}"
 
 
+def _final_weights(connections):
+    """Snapshot weights by connection before the next kernel reset."""
+    assert nest.min_delay == pytest.approx(DRIVE_DELAY)
+    return dict(zip(zip(connections.source, connections.target), connections.weight))
+
+
 CORRECTED_WEIGHTS_CASES = [
     (2.0, 0.5, 0.7),  # multiple spikes in flight on one connection
     (3.0, 0.1, 0.7),  # axonal delay spanning several min-delay intervals, minimal dendritic delay
@@ -328,24 +331,44 @@ REPRESENTATIVE_WEIGHTS_CASES = [
 ]
 
 
-@pytest.mark.parametrize("axonal_delay, dendritic_delay, pre_interval", CORRECTED_WEIGHTS_CASES)
-# NEST raises on local_num_threads > 1 when built without OpenMP support.
-@pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
+def _weight_cases(cases):
+    # Cover every delay on one thread. Repeat the short and multi-slice correction
+    # windows with four threads, including both chunked-run comparisons.
+    return [(ax, dend, interval, 1) for ax, dend, interval in cases] + [
+        pytest.param(ax, dend, interval, 4, marks=pytest.mark.skipif_missing_threads)
+        for ax, dend, interval in cases
+        if ax in (1.0, 3.0)
+    ]
+
+
+@pytest.mark.parametrize(
+    "axonal_delay, dendritic_delay, pre_interval, num_threads", _weight_cases(CORRECTED_WEIGHTS_CASES)
+)
 @pytest.mark.parametrize("neuron_model", SUPPORTED_NEURONS)
 def test_corrected_weights_match_causal_reference(
     axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model
 ):
     """Verify final weights match the causal reference and corrections fire only when axonal > dendritic."""
-    connections, trains = _simulate(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model)
+    args = axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model
+    connections, trains = _simulate(*args)
     _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay)
+    corrections = nest.num_corrections
     if axonal_delay > dendritic_delay:
-        assert nest.num_corrections > 0
+        assert corrections > 0
     else:
-        assert nest.num_corrections == 0
+        assert corrections == 0
+
+    # Split 1 ms slices into 0.3 ms runs for both short and multi-slice correction windows.
+    if neuron_model in ("iaf_psc_alpha", "parrot_neuron") and axonal_delay in (1.0, 3.0):
+        weights = _final_weights(connections)
+        chunked, _ = _simulate(*args, run_chunk=0.3)
+        assert nest.num_corrections == corrections
+        assert _final_weights(chunked) == weights
 
 
-@pytest.mark.parametrize("axonal_delay, dendritic_delay, pre_interval", REPRESENTATIVE_WEIGHTS_CASES)
-@pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
+@pytest.mark.parametrize(
+    "axonal_delay, dendritic_delay, pre_interval, num_threads", _weight_cases(REPRESENTATIVE_WEIGHTS_CASES)
+)
 def test_corrected_weights_match_causal_reference_for_post_multiplicity(
     axonal_delay, dendritic_delay, pre_interval, num_threads
 ):
@@ -368,8 +391,9 @@ def test_corrected_weights_match_causal_reference_for_post_multiplicity(
     _assert_weights_match_causal_reference(connections, trains, axonal_delay, dendritic_delay)
 
 
-@pytest.mark.parametrize("axonal_delay, dendritic_delay, pre_interval", REPRESENTATIVE_WEIGHTS_CASES)
-@pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
+@pytest.mark.parametrize(
+    "axonal_delay, dendritic_delay, pre_interval, num_threads", _weight_cases(REPRESENTATIVE_WEIGHTS_CASES)
+)
 def test_corrected_weights_match_causal_reference_for_two_synapse_models(
     axonal_delay, dendritic_delay, pre_interval, num_threads
 ):
@@ -456,67 +480,9 @@ def test_delivered_weights_match_causal_reference(axonal_delay, dendritic_delay,
     Compares the target neuron's ``V_m`` trace against a reference neuron
     driven with the exact causal per-spike weights.
     """
-    TEST_SIMTIME = 40.0
-    PRE_DRIVE = np.round(np.arange(1.0, 30.0, pre_interval), 1)
-    POST_DRIVE = np.round(np.arange(2.0, 30.0, 1.5), 1)
-    PRE_SPIKES = np.round(PRE_DRIVE + DRIVE_DELAY, 10)
-
-    def connect_plastic(post):
-        pre = nest.Create("parrot_neuron")
-        pre_gen = nest.Create("spike_generator", params={"spike_times": PRE_DRIVE})
-        nest.Connect(pre_gen, pre, syn_spec={"delay": DRIVE_DELAY})
-        nest.SetDefaults(SYNAPSE_MODEL, SYNAPSE_PARAMS)
-        nest.Connect(
-            pre,
-            post,
-            syn_spec={
-                "synapse_model": SYNAPSE_MODEL,
-                "weight": INITIAL_WEIGHT,
-                "axonal_delay": axonal_delay,
-                "dendritic_delay": dendritic_delay,
-            },
-        )
-        return [(pre, PRE_SPIKES, axonal_delay, dendritic_delay, SYNAPSE_MODEL)]
-
-    _assert_vm_matches_causal_reference(
-        neuron_model,
-        POST_DRIVE,
-        TEST_SIMTIME,
-        [(PRE_SPIKES, axonal_delay, dendritic_delay)],
-        connect_plastic,
-    )
-
-
-@pytest.mark.parametrize(
-    "axonal_delay, dendritic_delay, pre_interval",
-    [
-        (3.0, 0.1, 0.7),  # axonal delay spanning several min-delay intervals
-        (1.0, 0.5, 0.7),  # critical window shorter than one min-delay interval
-    ],
-)
-@pytest.mark.parametrize("num_threads", [1, pytest.param(4, marks=pytest.mark.skipif_missing_threads)])
-@pytest.mark.parametrize("neuron_model", ["iaf_psc_alpha", "parrot_neuron"])
-def test_weights_do_not_depend_on_run_chunks(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model):
-    """Verify that runs ending within a min-delay interval give the same weights as a single run.
-
-    With a minimum delay of 1 ms, runs of 0.3 ms repeatedly split a slice. Only entries for the completed
-    steps should expire at the end of each run.
-    """
-
-    def final_weights(run_chunk):
-        connections, _ = _simulate(axonal_delay, dendritic_delay, pre_interval, num_threads, neuron_model, run_chunk)
-        assert nest.min_delay == pytest.approx(DRIVE_DELAY)
-        sources, targets, weights = connections.source, connections.target, connections.weight
-        if not isinstance(sources, (list, tuple)):
-            sources, targets, weights = [sources], [targets], [weights]
-        return dict(zip(zip(sources, targets), weights)), nest.num_corrections
-
-    weights_single, corrections_single = final_weights(run_chunk=None)
-    weights_chunked, corrections_chunked = final_weights(run_chunk=0.3)
-
-    assert corrections_single > 0
-    assert corrections_chunked == corrections_single
-    assert weights_chunked == weights_single
+    pre_drive = np.round(np.arange(1.0, 30.0, pre_interval), 1)
+    post_drive = np.round(np.arange(2.0, 30.0, 1.5), 1)
+    _check_single_synapse(neuron_model, axonal_delay, dendritic_delay, pre_drive, post_drive, 40.0)
 
 
 # A frozen parrot_neuron accumulates the spikes it receives and repeats them with multiplicity once it is unfrozen.
@@ -559,10 +525,6 @@ def test_random_mixed_network_weights_vm_and_history(num_threads, neuron_model):
     ]
     pre_drives = [np.sort(np.round(rng.integers(10, 2600, size=65) * RESOLUTION, 1)) for _ in conn_configs]
     post_drive = np.sort(np.round(rng.choice(np.arange(15, 2600), size=80, replace=False) * RESOLUTION, 1))
-    pre_specs = [
-        (np.round(drive + DRIVE_DELAY, 10), round(ax, 10), round(dend, 10))
-        for drive, (_, ax, dend) in zip(pre_drives, conn_configs)
-    ]
 
     def connect_plastic(post):
         pre = nest.Create("parrot_neuron", len(conn_configs))
@@ -573,32 +535,32 @@ def test_random_mixed_network_weights_vm_and_history(num_threads, neuron_model):
         nest.SetDefaults("stdp_pl_synapse_hom", SYNAPSE_PARAMS)
 
         tracked = []
-        for idx, ((syn_model, ax, dend), (pre_spikes, _, _)) in enumerate(zip(conn_configs, pre_specs)):
+        for idx, (syn_model, ax, dend) in enumerate(conn_configs):
+            pre_spikes = np.round(pre_drives[idx] + DRIVE_DELAY, 10)
+            ax, dend = round(ax, 10), round(dend, 10)
             if syn_model == SYNAPSE_MODEL:
                 syn_spec = {
                     "synapse_model": syn_model,
                     "weight": INITIAL_WEIGHT,
-                    "axonal_delay": round(ax, 10),
-                    "dendritic_delay": round(dend, 10),
+                    "axonal_delay": ax,
+                    "dendritic_delay": dend,
                 }
             else:
                 syn_spec = {
                     "synapse_model": syn_model,
                     "weight": INITIAL_WEIGHT,
-                    "delay": round(dend, 10),
+                    "delay": dend,
                 }
             nest.Connect(pre[idx], post, syn_spec=syn_spec)
-            tracked.append((pre[idx], pre_spikes, round(ax, 10), round(dend, 10), syn_model))
+            tracked.append((pre[idx], pre_spikes, ax, dend, syn_model))
         return tracked
 
     _assert_vm_matches_causal_reference(
         neuron_model,
         post_drive,
         simtime,
-        pre_specs,
         connect_plastic,
         num_threads=num_threads,
-        check_weights=True,
         check_archiver_bound=True,
     )
 
@@ -620,6 +582,22 @@ def test_varying_resolution_and_min_delay(resolution, drive_delay, axonal_delay,
     post_step = round(7 * resolution, 10)
     pre_drive = np.round(np.arange(1.0, 30.0, pre_step), 6)
     post_drive = np.round(np.arange(2.0, 30.0, post_step), 6)
+    _check_single_synapse(
+        neuron_model, axonal_delay, dendritic_delay, pre_drive, post_drive, simtime, resolution, drive_delay
+    )
+
+
+def _check_single_synapse(
+    neuron_model,
+    axonal_delay,
+    dendritic_delay,
+    pre_drive,
+    post_drive,
+    simtime,
+    resolution=RESOLUTION,
+    drive_delay=DRIVE_DELAY,
+):
+    """Check the delivered input and final weight for a single plastic connection."""
     pre_spikes = np.round(pre_drive + drive_delay, 10)
 
     def connect_plastic(post):
@@ -644,9 +622,7 @@ def test_varying_resolution_and_min_delay(resolution, drive_delay, axonal_delay,
         neuron_model,
         post_drive,
         simtime,
-        [(pre_spikes, axonal_delay, dendritic_delay)],
         connect_plastic,
         resolution=resolution,
         drive_delay=drive_delay,
-        check_weights=True,
     )

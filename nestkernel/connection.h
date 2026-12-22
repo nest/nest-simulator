@@ -176,7 +176,7 @@ public:
    */
   void correct_weight_stdp_ax_delay( const size_t tid,
     CorrectionEntrySTDPAxDelay& entry,
-    const double t_spike_critical_interval_end,
+    const Time& t_spike_critical_interval_end,
     const double t_post_spike,
     const CommonSynapseProperties& );
 

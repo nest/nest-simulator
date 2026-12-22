@@ -257,6 +257,9 @@ Connector< ConnectionT >::send( const size_t tid,
   typename ConnectionT::CommonPropertiesType const& cp =
     static_cast< GenericConnectorModel< ConnectionT >* >( cm[ syn_id_ ] )->get_common_properties();
 
+  // All connections share the sender. Set its ID once per spike for discrete-state neurons.
+  e.set_sender_node_id_info( tid, syn_id_, lcid );
+
   size_t lcid_offset = 0;
 
   while ( true )
@@ -271,8 +274,7 @@ Connector< ConnectionT >::send( const size_t tid,
       {
         if ( axonal_delay_correction_required_ )
         {
-          // non-local sender -> receiver retrieves ID of sender Node from SourceTable based on tid, syn_id, lcid
-          // only if needed, as this is computationally costly
+          // Axonal delay correction needs the precise local connection id of each connection.
           e.set_sender_node_id_info( tid, syn_id_, lcid + lcid_offset );
         }
       }
@@ -330,7 +332,7 @@ template < typename ConnectionT >
 void
 Connector< ConnectionT >::correct_weight_stdp_ax_delay( const size_t tid,
   CorrectionEntrySTDPAxDelay& entry,
-  const double t_spike_critical_interval_end,
+  const Time& t_spike_critical_interval_end,
   const double t_post_spike )
 {
   typename ConnectionT::CommonPropertiesType const& cp = static_cast< GenericConnectorModel< ConnectionT >* >(

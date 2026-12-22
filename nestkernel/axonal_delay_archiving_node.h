@@ -76,6 +76,16 @@ public:
     return syn_id_;
   }
 
+  /**
+   * Whether the spike was transmitted by the connection with the given synapse type and local connection index. Local
+   * connection indices are only unique among the connections of one synapse type, so both are needed.
+   */
+  bool
+  is_from_connection( const synindex syn_id, const size_t lcid ) const
+  {
+    return syn_id_ == syn_id and lcid_ == lcid;
+  }
+
   //! Time of the last pre-synaptic spike before this spike.
   double
   get_t_last_pre_spike() const
@@ -117,8 +127,7 @@ public:
   }
 
   /**
-   * Whether another spike of the same connection has been buffered after this one. If so, that spike has to revert to
-   * the weight this entry ends up with.
+   * Whether another spike on this connection follows this one, including spikes in the same slot.
    */
   bool
   has_next() const
@@ -169,13 +178,16 @@ using success_correction_entry_size = StaticAssert< sizeof( CorrectionEntrySTDPA
  * NESTML-generated models do, which derive from StructuralPlasticityNode and generate their own archiving
  * code).
  *
- * A model that derives from this class only supports being the target of a synapse with predominantly axonal
- * delay if it additionally
- *  - calls clear_expired_correction_entries_stdp_ax_delay_() for every lag in update(),
- *  - calls correct_synapses_stdp_ax_delay_() whenever it emits a spike, and accounts for the returned number
- *    of corrections in whatever spike archive it maintains,
- *  - handles WeightCorrectionEvent, and
- *  - overrides supports_axonal_delay_corrections() to return true.
+ * To support incoming synapses with predominantly axonal delays, derived models must call pre_run_hook_()
+ * from pre_run_hook(), accept and handle WeightCorrectionEvent (via handles_test_event() and handle()),
+ * and return true from supports_axonal_delay_corrections().
+ *
+ * ArchivingNode::set_spiketime() calls correct_synapses_stdp_ax_delay_() once per emitted spike. Models with
+ * their own spike archive must make these calls themselves and count the returned number of connections as
+ * history reads for each spike.
+ *
+ * During preparation, pre_run_hook_() registers affected nodes with the NodeManager.
+ * The SimulationManager retires expired entries after each update, including those of frozen nodes.
  */
 class AxonalDelayArchivingNode : public StructuralPlasticityNode
 {
@@ -214,40 +226,40 @@ public:
     const double time_while_critical );
 
   /**
-   * In case a correction is applied for a pre-synaptic spike, any other pre-synaptic spikes from the same synapse need
-   * to be informed of the new base weight to revert to for the correction.
+   * Retire correction entries for lags in [from, to) of the current slice.
+   *
+   * The last spike on a connection in each slot passes its final weight to the first entry of that
+   * connection in its next slot. The SimulationManager retires slots after the update; a post-synaptic
+   * spike can retire earlier slots during the update, leaving them empty so retiring [from, to) again
+   * is a no-op.
    */
-  void update_weight_revert( const size_t lcid, const double weight_revert );
+  void retire_correction_entries_stdp_ax_delay( const long from, const long to );
 
 protected:
-  //! Allocate or resize the correction buffer if the delay extrema changed since the last run. The buffer is only
-  //! allocated for nodes with incoming connections with predominantly axonal delay.
-  void pre_run_hook_();
-
   /**
-   * Retire the correction entries which are no longer critical in the given time slot.
-   *
-   * Called by update() for every lag of every neuron; the check is inline, so that neurons without incoming
-   * connections with predominantly axonal delays pay only for testing the flags. Defined in
-   * axonal_delay_archiving_node_impl.h, which models calling it include.
+   * For nodes with incoming STDP connections that have predominantly axonal delays, resize the correction
+   * buffer as needed and register the node with the NodeManager.
    */
-  void clear_expired_correction_entries_stdp_ax_delay_( const size_t lag );
+  void pre_run_hook_();
 
   /**
    * Triggered when this neuron spikes, to correct all relevant incoming STDP synapses with predominantly axonal delays
    * and corresponding received spikes.
    *
+   * Each call accounts for a single post-synaptic spike, so a spike with multiplicity m requires m calls.
+   *
    * @returns the number of corrected synapses, i.e., the number of incoming STDP connections which have seen
-   * this spike through a correction rather than through the regular spike history.
+   * this spike through a correction rather than through the regular spike history. A connection with several spikes
+   * in flight is corrected for each of them, but counts once.
    */
   size_t correct_synapses_stdp_ax_delay_( const Time& t_spike );
 
 private:
-  //! Work of clear_expired_correction_entries_stdp_ax_delay_() for nodes with predominantly axonal delays.
-  void retire_correction_entries_stdp_ax_delay_( const size_t lag );
+  //! Retire the correction entries of the time slot of the given step of the current slice.
+  void retire_correction_slot_stdp_ax_delay_( const long lag );
 
   /**
-   * Buffer of correction entries sorted by t_spike_pre + delay (i.e., the actual arrival time at this neuron).
+   * Correction entries grouped by the end of the critical interval (t_pre + axonal delay - dendritic delay).
    */
   std::vector< std::vector< CorrectionEntrySTDPAxDelay > > correction_entries_stdp_ax_delay_;
 

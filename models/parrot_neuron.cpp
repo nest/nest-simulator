@@ -24,7 +24,6 @@
 #include "parrot_neuron.h"
 
 // Includes from nestkernel:
-#include "axonal_delay_archiving_node_impl.h"
 #include "event_delivery_manager.h"
 #include "genericmodel_impl.h"
 #include "kernel_manager.h"
@@ -80,8 +79,6 @@ parrot_neuron::update( Time const& origin, const long from, const long to )
       kernel::manager< EventDeliveryManager >.send( *this, se, lag );
       set_last_event_time( t );
     }
-
-    clear_expired_correction_entries_stdp_ax_delay_( lag );
   }
 }
 

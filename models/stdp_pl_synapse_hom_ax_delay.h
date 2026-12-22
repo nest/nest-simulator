@@ -203,7 +203,7 @@ public:
    */
   void correct_weight_stdp_ax_delay( const size_t tid,
     CorrectionEntrySTDPAxDelay& entry,
-    const double t_spike_critical_interval_end,
+    const Time& t_spike_critical_interval_end,
     const double t_post_spike,
     const STDPPLHomAxDelayCommonProperties& cp );
 
@@ -244,6 +244,11 @@ public:
     ConnTestDummyNode dummy_target;
 
     ConnectionBase::check_connection_( dummy_target, s, t, syn_id, receptor_type );
+
+    if ( get_dendritic_delay_steps() < 1 )
+    {
+      throw BadProperty( "Dendritic delay has to be at least one time step (resolution)." );
+    }
 
     if ( get_axonal_delay_ms() + get_dendritic_delay_ms() < kernel::manager< ConnectionManager >.get_stdp_eps() )
     {
@@ -418,24 +423,19 @@ template < typename targetidentifierT >
 void
 stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay( const size_t tid,
   CorrectionEntrySTDPAxDelay& entry,
-  const double t_spike_critical_interval_end,
+  const Time& t_spike_critical_interval_end,
   const double t_post_spike,
   const STDPPLHomAxDelayCommonProperties& cp )
 {
   const double wrong_weight = entry.get_new_weight();  // weight the target currently holds for this spike
   Node* target = get_target( tid );
 
-  // Read everything required from the entry up front, since updating the weights to revert to below also modifies
-  // this entry.
-  const size_t lcid = entry.get_lcid();
   const double t_last_spike = entry.get_t_last_pre_spike();
   const double weight_revert = entry.get_weight_revert();
   const double K_plus_revert = entry.get_K_plus_revert();
 
   const double axonal_delay_ms = get_axonal_delay_ms();
-  double dendritic_delay_ms = get_dendritic_delay_ms();
-
-  const double t_spike = t_spike_critical_interval_end + dendritic_delay_ms - axonal_delay_ms;
+  const double dendritic_delay_ms = get_dendritic_delay_ms();
 
   // facilitation due to new post-synaptic spike
   const double minus_dt = t_last_spike + axonal_delay_ms - ( t_post_spike + dendritic_delay_ms );
@@ -445,18 +445,15 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay(
   {
     weight_ = facilitate_( weight_revert, K_plus_revert * std::exp( minus_dt * cp.tau_plus_inv_ ), cp );
 
-    // Hand this in-progress weight to the connection's other entries now, instead of waiting for this
-    // entry to expire. The same post-synaptic spike can also correct a later spike of this connection,
-    // and that correction happens in this same scan -- long before the hand-off in
-    // clear_expired_correction_entries_stdp_ax_delay_(), which only runs once this entry leaves the buffer. The
-    // two are therefore not alternatives: dropping this call makes 10 of the 13 cases in
-    // test_axonal_delay_corrected_weights fail. Note that test_stdp_pl_synapse_hom still passes all 48 of
-    // its cases without it, because the weights it compares are the transmitted, pre-correction ones.
-    static_cast< AxonalDelayArchivingNode& >( *target ).update_weight_revert( lcid, weight_ );
+    // Record the facilitated weight on this entry so a subsequent post-synaptic spike before it
+    // expires builds on this facilitation rather than reverting it. Later buffered entries on this
+    // connection cannot facilitate during this traversal (their t_last_pre_spike is at least t_spike)
+    // and receive this entry's post-depression weight when this slot retires.
+    entry.set_weight_revert( weight_ );
   }
 
   // depression taking into account new post-synaptic spike
-  const double K_minus = target->get_K_value( t_spike + axonal_delay_ms - dendritic_delay_ms );
+  const double K_minus = target->get_K_value( t_spike_critical_interval_end.get_ms() );
   weight_ = depress_( weight_, K_minus, cp );
 
   entry.set_new_weight( weight_ );
@@ -468,7 +465,9 @@ stdp_pl_synapse_hom_ax_delay< targetidentifierT >::correct_weight_stdp_ax_delay(
   e.set_new_weight( weight_ );
   e.set_delay_steps( get_delay_steps() );
   e.set_rport( get_rport() );
-  e.set_stamp( Time::ms_stamp( t_spike ) );
+  const long t_spike_steps =
+    t_spike_critical_interval_end.get_steps() + get_dendritic_delay_steps() - get_axonal_delay_steps();
+  e.set_stamp( Time::step( t_spike_steps ) );
   e();
 }
 

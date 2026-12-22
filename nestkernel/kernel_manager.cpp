@@ -23,10 +23,11 @@
 #include "kernel_manager.h"
 
 #include <assert.h>
+#include <new>
 #include <stdexcept>
 #include <stdlib.h>
 
-// Manager headers (forward-declared in kernel_manager.h):
+// Manager headers:
 #include "compose.hpp"
 #include "config.h"
 #include "connection_manager.h"

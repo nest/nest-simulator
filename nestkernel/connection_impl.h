@@ -97,7 +97,7 @@ template < typename targetidentifierT, typename DelayTypeT >
 void
 Connection< targetidentifierT, DelayTypeT >::correct_weight_stdp_ax_delay( const size_t,
   CorrectionEntrySTDPAxDelay&,
-  const double,
+  const Time&,
   const double,
   const CommonSynapseProperties& )
 {

@@ -32,17 +32,21 @@
 namespace nest
 {
 
+long
+detail::ring_buffer_min_delay()
+{
+  return kernel::manager< ConnectionManager >.get_min_delay();
+}
+
 RingBuffer::RingBuffer()
-  : min_delay_( kernel::manager< ConnectionManager >.get_min_delay() )
-  , buffer_( min_delay_ + kernel::manager< ConnectionManager >.get_max_delay(), 0.0 )
+  : buffer_( detail::ring_buffer_min_delay() + kernel::manager< ConnectionManager >.get_max_delay(), 0.0 )
 {
 }
 
 void
 RingBuffer::resize()
 {
-  min_delay_ = kernel::manager< ConnectionManager >.get_min_delay();
-  const size_t size = min_delay_ + kernel::manager< ConnectionManager >.get_max_delay();
+  const size_t size = detail::ring_buffer_min_delay() + kernel::manager< ConnectionManager >.get_max_delay();
   if ( buffer_.size() != size )
   {
     buffer_.resize( size );
@@ -59,16 +63,14 @@ RingBuffer::clear()
 
 
 MultRBuffer::MultRBuffer()
-  : min_delay_( kernel::manager< ConnectionManager >.get_min_delay() )
-  , buffer_( min_delay_ + kernel::manager< ConnectionManager >.get_max_delay(), 0.0 )
+  : buffer_( detail::ring_buffer_min_delay() + kernel::manager< ConnectionManager >.get_max_delay(), 0.0 )
 {
 }
 
 void
 MultRBuffer::resize()
 {
-  min_delay_ = kernel::manager< ConnectionManager >.get_min_delay();
-  const size_t size = min_delay_ + kernel::manager< ConnectionManager >.get_max_delay();
+  const size_t size = detail::ring_buffer_min_delay() + kernel::manager< ConnectionManager >.get_max_delay();
   if ( buffer_.size() != size )
   {
     buffer_.resize( size );
@@ -84,16 +86,14 @@ MultRBuffer::clear()
 
 
 ListRingBuffer::ListRingBuffer()
-  : min_delay_( kernel::manager< ConnectionManager >.get_min_delay() )
-  , buffer_( min_delay_ + kernel::manager< ConnectionManager >.get_max_delay() )
+  : buffer_( detail::ring_buffer_min_delay() + kernel::manager< ConnectionManager >.get_max_delay() )
 {
 }
 
 void
 ListRingBuffer::resize()
 {
-  min_delay_ = kernel::manager< ConnectionManager >.get_min_delay();
-  const size_t size = min_delay_ + kernel::manager< ConnectionManager >.get_max_delay();
+  const size_t size = detail::ring_buffer_min_delay() + kernel::manager< ConnectionManager >.get_max_delay();
   if ( buffer_.size() != size )
   {
     buffer_.resize( size );

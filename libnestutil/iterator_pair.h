@@ -23,10 +23,20 @@
 #ifndef ITERATOR_PAIR_H_
 #define ITERATOR_PAIR_H_
 
-#include <boost/iterator/iterator_adaptor.hpp>
-#include <boost/tuple/tuple.hpp>
+#include "config.h"
 
-#include "source.h"
+#ifdef HAVE_BOOST
+#include <boost/iterator/iterator_adaptor.hpp>
+#include <boost/static_assert.hpp>
+#include <boost/tuple/tuple.hpp>
+#include <cstddef>
+#include <iterator>
+#include <memory>
+
+namespace nest
+{
+class Source;
+}  // namespace nest
 
 namespace boost
 {
@@ -240,4 +250,5 @@ IteratorPair< sort_iter_type_, perm_iter_type_ >::distance_to( IteratorPair cons
   return ( other.sort_iter_ - sort_iter_ );
 }
 
+#endif  // HAVE_BOOST
 #endif

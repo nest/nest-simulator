@@ -23,9 +23,10 @@
 #ifndef ARCHIVING_NODE_H
 #define ARCHIVING_NODE_H
 
-// C++ includes:
-#include <algorithm>
 #include <deque>
+
+#include <cstddef>
+// C++ includes:
 
 // Includes from nestkernel:
 #include "axonal_delay_archiving_node.h"
@@ -33,8 +34,7 @@
 #include "ignore_and_spike_mechanism.h"
 #include "nest_time.h"
 #include "nest_types.h"
-#include "node.h"
-
+#include "structural_plasticity_node.h"
 
 #define DEBUG_ARCHIVER 1
 
@@ -107,7 +107,7 @@ protected:
   /**
    * Return most recent spike time in ms
    */
-  inline double get_spiketime_ms() const;
+  double get_spiketime_ms() const;
 
   /**
    * Clear spike history

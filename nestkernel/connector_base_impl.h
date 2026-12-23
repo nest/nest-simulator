@@ -61,7 +61,7 @@ Connector< ConnectionT >::send_direct_( const size_t tid,
   // The index advances unconditionally and the flag only decides whether the loop continues: the address of the next
   // connection must not depend on data of the current one, so that the loads of consecutive connections can overlap.
   size_t i = lcid;
-  bool more_targets;
+  bool more_targets = true;
   do
   {
     assert( i < C_.size() );

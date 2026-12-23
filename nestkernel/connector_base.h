@@ -40,6 +40,7 @@
 #include "connection_id.h"
 #include "connection_label.h"
 #include "connector_model.h"
+#include "direct_spike_delivery.h"
 #include "event.h"
 #include "nest_names.h"
 #include "node.h"
@@ -222,6 +223,13 @@ public:
    * Remove disabled connections from the connector.
    */
   virtual void remove_disabled_connections( const size_t first_disabled_index ) = 0;
+
+  /**
+   * Discard the input-buffer addresses of the targets used by direct spike delivery.
+   *
+   * Called by SimulationManager::prepare(), because input buffers may be reallocated there.
+   */
+  virtual void clear_direct_spike_table() = 0;
 };
 
 /**
@@ -232,6 +240,13 @@ class Connector : public ConnectorBase
 {
 private:
   BlockVector< ConnectionT > C_;
+
+  /**
+   * Input-buffer addresses of the targets, indexed by target index.
+   *
+   * Only used for hpc connections with ConnectionT::supports_direct_delivery, see send_direct_().
+   */
+  DirectSpikeTable direct_table_;
   const synindex syn_id_;
 
   /**
@@ -439,8 +454,20 @@ public:
 
     // Non-local sender -> receiver retrieves ID of sender Node from SourceTable based on tid, syn_id, lcid.
     // Required for discrete-state neurons. All connections visited below share the sender, so one call per spike
-    // suffices and keeps the call out of the loop over the connections (see #4069).
+    // suffices and keeps the call out of the loop over the connections (see #4069). The direct path needs it as
+    // well: it hands targets without direct input to the regular Connection::send().
     e.set_sender_node_id_info( tid, syn_id_, lcid );
+
+    if constexpr ( ConnectionT::supports_direct_delivery )
+    {
+      // send_direct_() sets no sender information per connection, which the axonal-delay correction would need
+      static_assert( not ConnectionT::requires_axonal_delay_correction );
+      const size_t n_targets = send_direct_( tid, lcid, cp, e );
+      if ( n_targets > 0 )
+      {
+        return n_targets;
+      }
+    }
 
     size_t lcid_offset = 0;
 
@@ -482,6 +509,39 @@ public:
     CorrectionEntrySTDPAxDelay& entry,
     const Time& t_spike_critical_interval_end,
     const double t_post_spike ) override;
+
+  /**
+   * Deliver a spike to the targets of the segment starting at lcid directly into their input buffers.
+   *
+   * Adds the weight directly to the input buffer of the target, bypassing Connection::send(),
+   * SpikeEvent::operator() and the virtual Node::handle( SpikeEvent& ). Targets whose model does not
+   * support this are served by the regular path. Has the same effect as the regular path, see
+   * Node::get_direct_spike_input() for the contract.
+   *
+   * Returns 0 and does nothing unless the kernel parameter direct_spike_delivery is set and the connections
+   * have no weight recorder. Otherwise returns the number of connections of the segment (the return value
+   * of send()), which is at least 1.
+   *
+   * @note The event is a plain SpikeEvent of multiplicity 1: for spiking synapse types, deliver_events() is
+   * the only caller of send(), and send_remote() unrolls multiplicities. This is asserted, not tested at run
+   * time: a test would cost time on every call and suggest to the reader a case that cannot occur.
+   *
+   * @note The loop over the segment advances the connection index unconditionally and uses
+   * source_has_more_targets() only as the loop condition. Do not derive the index from the flag (for
+   * example `lcid_offset += more_targets`): the address of the next connection would then depend on data of
+   * the current one, the loads of consecutive connections could no longer overlap, and PD14 became 1 to 2 %
+   * slower (measured 2026-10-29, 2 x 64 threads, Zen3).
+   *
+   * Implemented in connector_base_impl.h
+   */
+  size_t
+  send_direct_( const size_t tid, const size_t lcid, const typename ConnectionT::CommonPropertiesType& cp, Event& e );
+
+  void
+  clear_direct_spike_table() override
+  {
+    direct_table_.clear();
+  }
 
   // Implemented in connector_base_impl.h
   void

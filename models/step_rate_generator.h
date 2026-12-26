@@ -69,7 +69,7 @@ which typically would not fall onto simulation time steps.
 .. include:: ../models/stimulation_device.rst
 
 amplitude_times
-    Times at which current changes (list of ms)
+    Times at which current changes (list of ms). Must lie strictly in the future.
 
 amplitude_values
     Amplitudes of step current current (list of pA)

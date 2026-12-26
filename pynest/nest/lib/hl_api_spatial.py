@@ -1074,12 +1074,12 @@ def PlotLayer(layer, fig=None, nodecolor="b", nodesize=20):
             plt.show()
     """
 
+    if not HAVE_MPL:
+        raise ImportError("Matplotlib could not be imported")
+
     # import pyplot here and not at toplevel to avoid preventing users
     # from changing matplotlib backend after importing nest
     import matplotlib.pyplot as plt
-
-    if not HAVE_MPL:
-        raise ImportError("Matplotlib could not be imported")
 
     if not isinstance(layer, NodeCollection):
         raise TypeError("layer must be a NodeCollection.")
@@ -1217,12 +1217,12 @@ def PlotTargets(
             plt.show()
     """
 
+    if not HAVE_MPL:
+        raise ImportError("Matplotlib could not be imported")
+
     # import pyplot here and not at toplevel to avoid preventing users
     # from changing matplotlib backend after importing nest
     import matplotlib.pyplot as plt
-
-    if not HAVE_MPL:
-        raise ImportError("Matplotlib could not be imported")
 
     if not isinstance(src_nrn, NodeCollection) or len(src_nrn) != 1:
         raise TypeError("src_nrn must be a single element NodeCollection.")
@@ -1605,12 +1605,12 @@ def PlotProbabilityParameter(
         a new one is created.
     """
 
+    if not HAVE_MPL:
+        raise ImportError("Matplotlib could not be imported")
+
     # import pyplot here and not at toplevel to avoid preventing users
     # from changing matplotlib backend after importing nest
     import matplotlib.pyplot as plt
-
-    if not HAVE_MPL:
-        raise ImportError("Matplotlib could not be imported")
 
     if parameter is None and mask is None:
         raise ValueError("At least one of parameter or mask must be specified")

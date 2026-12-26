@@ -147,6 +147,11 @@ step_rate_generator::Parameters_::validate_time_( double t, const Time& t_previo
 
   assert( t_amp.is_grid_time() );
 
+  if ( t_amp <= kernel().simulation_manager.get_time() )
+  {
+    throw BadProperty( "Amplitude times must lie strictly in the future." );
+  }
+
   // t_amp is now the correct time stamp given the chosen options
   if ( t_amp <= t_previous )
   {

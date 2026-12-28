@@ -94,6 +94,32 @@ Table of OpenMP settings
 
    For general details on pinning in HPC systems see `the HPC wiki article <https://hpc-wiki.info/hpc/Binding/Pinning>`_.
 
+.. _many_threads:
+
+Many threads per process
+------------------------
+
+In every simulation cycle, all threads of a process meet at barriers. With few threads per process this takes little
+time. With many threads per process, and in particular when the threads of one process run on several sockets or chips,
+the barriers become a large part of the cycle. The following kernel parameters reduce this part. They do not change the
+results of a simulation, only how fast it runs. They are off by default; whether they pay off depends on the model and
+the system, so compare the run times. They assume that every thread has a core of its own and that the threads are bound
+to their cores (see :ref:`pinning_threads`).
+
+``tree_barrier``
+   Replaces the OpenMP barriers of the simulation loop by a barrier in which the threads arrive in small groups, like the
+   branches of a tree, and wait by spinning instead of sleeping. Do not use it when there are more threads than cores,
+   since a spinning thread then takes the core away from a thread that has work to do.
+
+   ``tree_barrier_fan_in`` sets the size of the groups. Set it to the number of cores that share a last-level cache,
+   for example 8 for the core complexes of AMD EPYC processors. How to find this number depends on the system. On many
+   Linux systems, ``lscpu --caches`` gives the size of one cache of each level and of all caches of that level together
+   (for the L3 of a node with 256 cores, for example, 16 MB and 512 MB: 32 caches, so 8 cores per cache), and a modern
+   Linux system may expose the cores that share the last-level cache with core 0 at a location like
+   ``/sys/devices/system/cpu/cpu0/cache/index3/shared_cpu_list``. Where all cores of a socket share one cache, or where
+   this information is not available, keep the default of 8: larger groups make the tree shallower, but more threads
+   then write the same counter.
+
 
 
 

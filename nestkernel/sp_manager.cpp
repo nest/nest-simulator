@@ -24,6 +24,10 @@
 
 // C++ includes:
 #include <algorithm>
+#include <cmath>
+#include <map>
+#include <numeric>
+#include <string>
 
 // Includes from nestkernel:
 #include "conn_builder.h"
@@ -31,8 +35,10 @@
 #include "connector_base.h"
 #include "connector_model.h"
 #include "kernel_manager.h"
+#include "layer_impl.h"
 #include "nest_names.h"
 #include "sp_manager_impl.h"
+#include "spatial.h"
 
 namespace nest
 {
@@ -41,6 +47,9 @@ SPManager::SPManager()
   : ManagerInterface()
   , structural_plasticity_update_interval_( 10000. )
   , structural_plasticity_enabled_( false )
+  , spatial_kernel_()
+  , spatial_mask_()
+  , spatial_nodes_()
   , sp_conn_builders_()
   , growthcurve_factories_()
   , growthcurvedict_()
@@ -64,6 +73,9 @@ SPManager::initialize( const bool adjust_number_of_threads_or_rng_only )
 
   structural_plasticity_update_interval_ = 10000.;
   structural_plasticity_enabled_ = false;
+  spatial_kernel_ = ParameterPTR();
+  spatial_mask_ = MaskPTR();
+  spatial_nodes_.clear();
 }
 
 void
@@ -125,9 +137,7 @@ SPManager::set_status( const Dictionary& d )
     return;
   }
 
-  Dictionary syn_specs;
-  Dictionary conn_spec;
-
+  Dictionary sp_specs;
   NodeCollectionPTR sources( new NodeCollectionPrimitive() );
   NodeCollectionPTR targets( new NodeCollectionPrimitive() );
 
@@ -137,17 +147,23 @@ SPManager::set_status( const Dictionary& d )
   }
   sp_conn_builders_.clear();
 
-  d.update_value< Dictionary >( names::structural_plasticity_synapses, syn_specs );
-  for ( auto& [ key, entry ] : syn_specs )
+  d.update_value< Dictionary >( names::structural_plasticity_synapses, sp_specs );
+  for ( auto& [ key, entry ] : sp_specs )
   {
-    const auto syn_spec = syn_specs.get< Dictionary >( key );
+    Dictionary conn_spec;
+    const auto syn_spec = sp_specs.get< Dictionary >( key );
     if ( syn_spec.known( names::allow_autapses ) )
     {
       conn_spec[ names::allow_autapses ] = syn_spec.get< bool >( names::allow_autapses );
     }
     if ( syn_spec.known( names::allow_multapses ) )
     {
-      conn_spec[ names::allow_multapses ] = syn_spec.get< bool >( names::allow_multapses );
+      const bool allow_multapses = syn_spec.get< bool >( names::allow_multapses );
+      if ( not allow_multapses )
+      {
+        throw NotImplemented( "Structural plasticity currently does not support allow_multapses=false." );
+      }
+      conn_spec[ names::allow_multapses ] = allow_multapses;
     }
 
     // We use a ConnBuilder with dummy values to check the synapse parameters
@@ -165,6 +181,118 @@ SPManager::set_status( const Dictionary& d )
     }
     sp_conn_builders_.push_back( conn_builder );
   }
+}
+
+template < int D >
+void
+SPManager::add_layer_positions_( NodeCollectionPTR layer_nc,
+  const AbstractLayerPTR& layer,
+  std::map< size_t, SpatialNode >& nodes )
+{
+  auto& typed_layer = dynamic_cast< Layer< D >& >( *layer );
+
+  // The returned vector is a cache that the next call for any D-dimensional layer frees, so copy at once.
+  for ( const auto& [ position, node_id ] : *typed_layer.get_global_positions_vector( layer_nc ) )
+  {
+    nodes.emplace( node_id, SpatialNode { position.get_vector(), layer } );
+  }
+}
+
+std::map< size_t, SPManager::SpatialNode >
+SPManager::gather_spatial_nodes_() const
+{
+  std::map< size_t, SpatialNode > nodes;
+
+  // Visit each node collection. Every rank knows all of them, so all
+  // ranks visit the layers in the same order, as the MPI exchange in get_global_positions_vector() requires.
+  const size_t max_node_id = kernel().node_manager.size();
+  for ( size_t node_id = 1; node_id <= max_node_id; )
+  {
+    const NodeCollectionPTR nc = kernel().node_manager.node_id_to_node_collection( node_id );
+    node_id += nc->size();
+
+    const auto* const layer_meta = dynamic_cast< const LayerMetadata* >( nc->get_metadata().get() );
+    if ( not layer_meta )
+    {
+      continue;  // Not spatially distributed.
+    }
+
+    const AbstractLayerPTR layer = layer_meta->get_layer();
+    if ( layer->get_num_dimensions() == 2 )
+    {
+      add_layer_positions_< 2 >( nc, layer, nodes );
+    }
+    else
+    {
+      add_layer_positions_< 3 >( nc, layer, nodes );
+    }
+  }
+
+  if ( nodes.empty() )
+  {
+    throw KernelException(
+      "A spatial kernel or mask for structural plasticity requires spatially distributed neurons." );
+  }
+
+  return nodes;
+}
+
+const SPManager::SpatialNode&
+SPManager::get_spatial_node_( const size_t node_id ) const
+{
+  const auto it = spatial_nodes_.find( node_id );
+  if ( it == spatial_nodes_.end() )
+  {
+    throw KernelException( "Node " + std::to_string( node_id )
+      + " has no position. With a spatial kernel or mask, all neurons taking part in structural plasticity must "
+        "be spatially distributed when EnableStructuralPlasticity() is called." );
+  }
+  return it->second;
+}
+
+
+// Method to perform roulette wheel selection
+size_t
+SPManager::roulette_wheel_selection( const std::vector< size_t >& ids,
+  const std::vector< double >& weights,
+  RngPtr rng )
+{
+  if ( weights.empty() )
+  {
+    throw KernelException( "Weight vector is empty." );
+  }
+  if ( ids.size() != weights.size() )
+  {
+    throw KernelException( "Each candidate ID needs exactly one weight." );
+  }
+
+  std::vector< double > cumulative( weights.size() );
+  std::partial_sum( weights.begin(), weights.end(), cumulative.begin() );
+
+  const double sum = cumulative.back();
+  if ( not std::isfinite( sum ) or sum <= 0.0 )
+  {
+    throw KernelException( "Sum of selection weights must be finite and greater than zero." );
+  }
+
+  // Generate a random number in the range [0, sum)
+  const double random_value = rng->drand() * sum;
+
+  // upper_bound returns the first entry strictly greater than random_value. A zero weight repeats the
+  // cumulative sum of the entry before it (or is 0 at the front, which is never greater than random_value),
+  // so upper_bound always stops at an earlier, positive-weight entry: zero weights cannot be selected.
+  const auto it = std::upper_bound( cumulative.begin(), cumulative.end(), random_value );
+  if ( it == cumulative.end() )
+  {
+    // Only reached if rounding makes random_value equal to sum; fall back to the last positive weight.
+    size_t idx = weights.size() - 1;
+    while ( idx > 0 and weights[ idx ] <= 0.0 )
+    {
+      --idx;
+    }
+    return ids[ idx ];
+  }
+  return ids[ std::distance( cumulative.begin(), it ) ];
 }
 
 long
@@ -410,22 +538,38 @@ SPManager::create_synapses( std::vector< size_t >& pre_id,
   serialize_id( pre_id, pre_n, pre_id_rnd );
   serialize_id( post_id, post_n, post_id_rnd );
 
-  // Shuffle only the largest vector
-  if ( pre_id_rnd.size() > post_id_rnd.size() )
+  std::vector< size_t > pre_ids_results;
+  std::vector< size_t > post_ids_results;
+
+  if ( not uses_spatial_matching() )
   {
-    // randomly select n elements
-    get_rank_synced_rng()->partial_shuffle( pre_id_rnd, post_id_rnd.size() );
+    // Shuffle only the largest vector
+    if ( pre_id_rnd.size() > post_id_rnd.size() )
+    {
+      // randomly select n elements
+      get_rank_synced_rng()->partial_shuffle( pre_id_rnd, post_id_rnd.size() );
+    }
+    else
+    {
+      // randomly select n elements
+      get_rank_synced_rng()->partial_shuffle( post_id_rnd, pre_id_rnd.size() );
+    }
+
+    pre_ids_results = pre_id_rnd;
+    post_ids_results = post_id_rnd;
   }
   else
   {
-    // randomly select n elements
-    get_rank_synced_rng()->partial_shuffle( post_id_rnd, pre_id_rnd.size() );
+    // The matching below is sequential, so the serving order must be random.
+    get_rank_synced_rng()->partial_shuffle( pre_id_rnd, pre_id_rnd.size() );
+    match_vacant_elements_spatially(
+      pre_id_rnd, post_id_rnd, pre_ids_results, post_ids_results, sp_conn_builder->allows_autapses() );
   }
 
   // create synapse
-  sp_conn_builder->sp_connect( pre_id_rnd, post_id_rnd );
+  sp_conn_builder->sp_connect( pre_ids_results, post_ids_results );
 
-  return not pre_id_rnd.empty();
+  return not pre_ids_results.empty();
 }
 
 void
@@ -633,7 +777,102 @@ SPManager::serialize_id( std::vector< size_t >& id, std::vector< int >& n, std::
 }
 
 void
-SPManager::enable_structural_plasticity()
+SPManager::match_vacant_elements_spatially( std::vector< size_t >& pre_ids,
+  std::vector< size_t >& post_ids,
+  std::vector< size_t >& pre_ids_results,
+  std::vector< size_t >& post_ids_results,
+  bool allow_autapses )
+{
+  RngPtr rng = get_rank_synced_rng();
+
+  while ( not pre_ids.empty() and not post_ids.empty() )
+  {
+    const size_t pre_id = pre_ids.back();
+    pre_ids.pop_back();
+
+    const std::vector< double >& pre_pos = get_spatial_node_( pre_id ).position;
+
+    std::vector< double > weights;
+    std::vector< size_t > valid_post_ids;
+
+    for ( size_t post_id : post_ids )
+    {
+      if ( post_id == pre_id and not allow_autapses )
+      {
+        continue;  // Skip self-connections
+      }
+
+      const SpatialNode& post_node = get_spatial_node_( post_id );
+      const std::vector< double >& post_pos = post_node.position;
+
+      // Displacements and kernel values are computed by the target's layer, which knows its extent and
+      // whether it has periodic boundary conditions.
+      const AbstractLayer& post_layer = *post_node.layer;
+
+      // The layer reads both positions up to its own number of dimensions, so they must match.
+      if ( pre_pos.size() != post_pos.size() )
+      {
+        throw BadProperty( "Target layer must have same number of dimensions as source layer (source node "
+          + std::to_string( pre_id ) + ", target node " + std::to_string( post_id ) + ")." );
+      }
+
+      if ( spatial_mask_ )
+      {
+        const unsigned int num_dimensions = post_layer.get_num_dimensions();
+        std::vector< double > displacement( num_dimensions );
+        for ( unsigned int dim = 0; dim < num_dimensions; ++dim )
+        {
+          displacement[ dim ] = post_layer.compute_displacement( pre_pos, post_pos, dim );
+        }
+        if ( not spatial_mask_->inside( displacement ) )
+        {
+          continue;  // Outside the mask.
+        }
+      }
+
+      // Without a kernel, the candidates admitted by the mask are equally likely.
+      double weight = 1.0;
+      if ( spatial_kernel_ )
+      {
+        weight = spatial_kernel_->value( rng, pre_pos, post_pos, post_layer, nullptr );
+
+        if ( not std::isfinite( weight ) or weight < 0.0 )
+        {
+          throw BadProperty(
+            "The structural plasticity spatial kernel must evaluate to a finite, non-negative value for every "
+            "candidate pair." );
+        }
+      }
+
+      if ( weight > 0.0 )
+      {
+        weights.push_back( weight );
+        valid_post_ids.push_back( post_id );
+      }
+    }
+
+    if ( weights.empty() )
+    {
+      continue;  // No admissible partner; the element stays vacant.
+    }
+
+    // Select a post-synaptic neuron using roulette wheel selection
+    const size_t selected_post_id = roulette_wheel_selection( valid_post_ids, weights, rng );
+
+    // Remove the selected post-synaptic neuron from the list
+    const auto post_it = std::find( post_ids.begin(), post_ids.end(), selected_post_id );
+    if ( post_it != post_ids.end() )
+    {
+      post_ids.erase( post_it );
+    }
+
+    pre_ids_results.push_back( pre_id );
+    post_ids_results.push_back( selected_post_id );
+  }
+}
+
+void
+SPManager::enable_structural_plasticity( ParameterPTR spatial_kernel, MaskPTR spatial_mask )
 {
   if ( kernel().vp_manager.get_num_threads() > 1 )
   {
@@ -651,6 +890,15 @@ SPManager::enable_structural_plasticity()
       "Structural plasticity can not be enabled if use_compressed_spikes "
       "has been set to false." );
   }
+
+  // Both the kernel and the mask need positions. If gathering them fails, the previous configuration is kept.
+  if ( spatial_kernel or spatial_mask )
+  {
+    spatial_nodes_ = gather_spatial_nodes_();
+  }
+
+  spatial_kernel_ = spatial_kernel;
+  spatial_mask_ = spatial_mask;
   structural_plasticity_enabled_ = true;
 }
 

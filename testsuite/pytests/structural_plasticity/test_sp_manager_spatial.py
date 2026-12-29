@@ -352,7 +352,7 @@ def test_spatial_matching_requires_positions():
         {"synaptic_elements": {"Axon_ex": {"z": 1.0, "growth_rate": 0.0}, "Den_ex": {"z": 1.0, "growth_rate": 0.0}}},
     )
 
-    with pytest.raises(RuntimeError, match="No neurons with valid positions found"):
+    with pytest.raises(nest.NESTErrors.KernelException, match="requires spatially distributed neurons"):
         nest.EnableStructuralPlasticity(spatial_kernel=gaussian_kernel(std=1.0))
 
 

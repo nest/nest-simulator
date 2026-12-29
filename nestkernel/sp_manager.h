@@ -24,6 +24,8 @@
 #define SP_MANAGER_H
 
 // C++ includes:
+#include <map>
+#include <memory>
 #include <vector>
 
 // Includes from libnestutil:
@@ -43,6 +45,8 @@ namespace nest
 class Node;
 
 class SPBuilder;
+
+class AbstractLayer;
 
 /**
  * The SPManager class is in charge of managing the dynamic creation and
@@ -210,11 +214,6 @@ public:
     bool allow_autapses );
 
   /**
-   * Gather global neuron positions and IDs from all nodes.
-   */
-  void gather_global_positions_and_ids();
-
-  /**
    * Select a node ID at random, with probability proportional to its weight.
    *
    * @param ids Candidate node IDs.
@@ -225,18 +224,43 @@ public:
    */
   size_t roulette_wheel_selection( const std::vector< size_t >& ids, const std::vector< double >& weights, RngPtr rng );
 
-  /**
-   * Global list of neuron IDs used for structural plasticity computations.
-   */
-  std::vector< int > global_ids;
-
-  /**
-   * Global list of neuron positions used for spatial computations in
-   * structural plasticity.
-   */
-  std::vector< double > global_positions;
-
 private:
+  //! Position of a spatially distributed node and the layer it belongs to.
+  struct SpatialNode
+  {
+    std::vector< double > position;
+    std::shared_ptr< AbstractLayer > layer;
+  };
+
+  /**
+   * Collect the positions of all spatially distributed nodes from their layers.
+   *
+   * Exchanges positions between MPI ranks, so it must be called on all ranks.
+   *
+   * @return Position and layer of every spatially distributed node, by node ID.
+   * @throws KernelException if there are no spatially distributed nodes.
+   */
+  std::map< size_t, SpatialNode > gather_spatial_nodes_() const;
+
+  /**
+   * Add the positions of the nodes of one D-dimensional layer to nodes.
+   *
+   * @param layer_nc Node collection of the layer.
+   * @param layer The layer itself.
+   * @param nodes Map to add the positions to.
+   */
+  template < int D >
+  static void add_layer_positions_( NodeCollectionPTR layer_nc,
+    const std::shared_ptr< AbstractLayer >& layer,
+    std::map< size_t, SpatialNode >& nodes );
+
+  /**
+   * Return the position and layer of a node.
+   *
+   * @throws KernelException if the node is not spatially distributed.
+   */
+  const SpatialNode& get_spatial_node_( size_t node_id ) const;
+
   /**
    * Time interval for structural plasticity update (creation/deletion of
    * synapses).
@@ -255,10 +279,8 @@ private:
   //! Optional spatial mask excluding candidate partners; null means no spatial restriction.
   MaskPTR spatial_mask_;
 
-  /**
-   * Dimensionality of the neuron positions
-   */
-  int pos_dim;
+  //! Spatially distributed nodes by node ID; filled when a spatial kernel or mask is enabled.
+  std::map< size_t, SpatialNode > spatial_nodes_;
 
   std::vector< SPBuilder* > sp_conn_builders_;
 

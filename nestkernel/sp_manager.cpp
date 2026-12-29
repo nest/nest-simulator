@@ -25,8 +25,9 @@
 // C++ includes:
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numeric>
-#include <stdexcept>
+#include <string>
 
 // Includes from nestkernel:
 #include "conn_builder.h"
@@ -34,6 +35,7 @@
 #include "connector_base.h"
 #include "connector_model.h"
 #include "kernel_manager.h"
+#include "layer_impl.h"
 #include "nest_names.h"
 #include "sp_manager_impl.h"
 #include "spatial.h"
@@ -47,7 +49,7 @@ SPManager::SPManager()
   , structural_plasticity_enabled_( false )
   , spatial_kernel_()
   , spatial_mask_()
-  , pos_dim( 0 )
+  , spatial_nodes_()
   , sp_conn_builders_()
   , growthcurve_factories_()
   , growthcurvedict_()
@@ -73,6 +75,7 @@ SPManager::initialize( const bool adjust_number_of_threads_or_rng_only )
   structural_plasticity_enabled_ = false;
   spatial_kernel_ = ParameterPTR();
   spatial_mask_ = MaskPTR();
+  spatial_nodes_.clear();
 }
 
 void
@@ -180,87 +183,71 @@ SPManager::set_status( const Dictionary& d )
   }
 }
 
+template < int D >
 void
-SPManager::gather_global_positions_and_ids()
+SPManager::add_layer_positions_( NodeCollectionPTR layer_nc,
+  const AbstractLayerPTR& layer,
+  std::map< size_t, SpatialNode >& nodes )
 {
-  std::vector< double > local_positions;
-  std::vector< int > local_ids;
-  std::vector< int > displacements;
+  auto& typed_layer = dynamic_cast< Layer< D >& >( *layer );
 
-  // Collect local positions and IDs
-  for ( size_t tid = 0; tid < kernel().vp_manager.get_num_threads(); ++tid )
+  // The returned vector is a cache that the next call for any D-dimensional layer frees, so copy at once.
+  for ( const auto& [ position, node_id ] : *typed_layer.get_global_positions_vector( layer_nc ) )
   {
-    const SparseNodeArray& local_nodes = kernel().node_manager.get_local_nodes( tid );
+    nodes.emplace( node_id, SpatialNode { position.get_vector(), layer } );
+  }
+}
 
-    for ( auto node_it = local_nodes.begin(); node_it < local_nodes.end(); ++node_it )
+std::map< size_t, SPManager::SpatialNode >
+SPManager::gather_spatial_nodes_() const
+{
+  std::map< size_t, SpatialNode > nodes;
+
+  // Visit each node collection. Every rank knows all of them, so all
+  // ranks visit the layers in the same order, as the MPI exchange in get_global_positions_vector() requires.
+  const size_t max_node_id = kernel().node_manager.size();
+  for ( size_t node_id = 1; node_id <= max_node_id; )
+  {
+    const NodeCollectionPTR nc = kernel().node_manager.node_id_to_node_collection( node_id );
+    node_id += nc->size();
+
+    const auto* const layer_meta = dynamic_cast< const LayerMetadata* >( nc->get_metadata().get() );
+    if ( not layer_meta )
     {
-      const size_t node_id = node_it->get_node_id();
-      if ( node_id < 1 )
-      {
-        throw std::runtime_error( "Invalid neuron ID (must be >= 1)." );
-      }
+      continue;  // Not spatially distributed.
+    }
 
-      std::vector< double > pos = get_position( node_id );
-
-      if ( std::none_of( pos.begin(), pos.end(), []( double v ) { return std::isnan( v ); } ) )
-      {
-        local_ids.push_back( node_id );
-        local_positions.insert( local_positions.end(), pos.begin(), pos.end() );
-      }
+    const AbstractLayerPTR layer = layer_meta->get_layer();
+    if ( layer->get_num_dimensions() == 2 )
+    {
+      add_layer_positions_< 2 >( nc, layer, nodes );
+    }
+    else
+    {
+      add_layer_positions_< 3 >( nc, layer, nodes );
     }
   }
 
-  // Communicate positions and IDs
-  kernel().mpi_manager.communicate( local_positions, global_positions, displacements );
-  kernel().mpi_manager.communicate( local_ids, global_ids, displacements );
-
-  // Validate global_positions size consistency with global_ids
-  size_t num_neurons = global_ids.size();
-  size_t total_positions = global_positions.size();
-
-  if ( num_neurons == 0 )
+  if ( nodes.empty() )
   {
-    throw std::runtime_error(
-      "No neurons with valid positions found. Please provide valid positions, or disable distance dependency." );
-  }
-  if ( total_positions == 0 )
-  {
-    throw std::runtime_error( "No positions found. Please provide positions, or disable distance dependency." );
+    throw KernelException(
+      "A spatial kernel or mask for structural plasticity requires spatially distributed neurons." );
   }
 
-  if ( total_positions % num_neurons != 0 )
+  return nodes;
+}
+
+const SPManager::SpatialNode&
+SPManager::get_spatial_node_( const size_t node_id ) const
+{
+  const auto it = spatial_nodes_.find( node_id );
+  if ( it == spatial_nodes_.end() )
   {
-    throw std::runtime_error( "Mismatch in global positions dimensionality." );
+    throw KernelException( "Node " + std::to_string( node_id )
+      + " has no position. With a spatial kernel or mask, all neurons taking part in structural plasticity must "
+        "be spatially distributed when EnableStructuralPlasticity() is called." );
   }
-
-  pos_dim = total_positions / num_neurons;
-
-  // Pair global_ids with their positions
-  std::vector< std::pair< int, std::vector< double > > > id_pos_pairs;
-  id_pos_pairs.reserve( num_neurons );
-  for ( size_t i = 0; i < num_neurons; ++i )
-  {
-    int node_id = global_ids[ i ];
-    std::vector< double > pos( global_positions.begin() + i * pos_dim, global_positions.begin() + ( i + 1 ) * pos_dim );
-    id_pos_pairs.emplace_back( node_id, pos );
-  }
-
-  // Sort id_pos_pairs based on node_id
-  std::sort( id_pos_pairs.begin(),
-    id_pos_pairs.end(),
-    []( const std::pair< int, std::vector< double > >& a, const std::pair< int, std::vector< double > >& b ) -> bool
-    { return a.first < b.first; } );
-
-  // Assign sorted IDs and positions
-  std::vector< double > temp_positions( num_neurons * pos_dim, 0.0 );
-  for ( size_t i = 0; i < num_neurons; ++i )
-  {
-    global_ids[ i ] = id_pos_pairs[ i ].first;
-    std::copy( id_pos_pairs[ i ].second.begin(), id_pos_pairs[ i ].second.end(), temp_positions.begin() + i * pos_dim );
-  }
-
-  // Update global_positions with sorted positions
-  global_positions = std::move( temp_positions );
+  return it->second;
 }
 
 
@@ -796,20 +783,6 @@ SPManager::match_vacant_elements_spatially( std::vector< size_t >& pre_ids,
   std::vector< size_t >& post_ids_results,
   bool allow_autapses )
 {
-
-  const auto get_global_position = [ this ]( const size_t node_id )
-  {
-    const auto id_it = std::lower_bound( global_ids.begin(), global_ids.end(), node_id );
-    if ( id_it == global_ids.end() or static_cast< size_t >( *id_it ) != node_id )
-    {
-      throw std::runtime_error( "Position for neuron ID not found." );
-    }
-
-    const size_t position_idx = std::distance( global_ids.begin(), id_it );
-    return std::vector< double >(
-      global_positions.begin() + position_idx * pos_dim, global_positions.begin() + ( position_idx + 1 ) * pos_dim );
-  };
-
   RngPtr rng = get_rank_synced_rng();
 
   while ( not pre_ids.empty() and not post_ids.empty() )
@@ -817,7 +790,7 @@ SPManager::match_vacant_elements_spatially( std::vector< size_t >& pre_ids,
     const size_t pre_id = pre_ids.back();
     pre_ids.pop_back();
 
-    const std::vector< double > pre_pos = get_global_position( pre_id );
+    const std::vector< double >& pre_pos = get_spatial_node_( pre_id ).position;
 
     std::vector< double > weights;
     std::vector< size_t > valid_post_ids;
@@ -829,19 +802,27 @@ SPManager::match_vacant_elements_spatially( std::vector< size_t >& pre_ids,
         continue;  // Skip self-connections
       }
 
-      const std::vector< double > post_pos = get_global_position( post_id );
+      const SpatialNode& post_node = get_spatial_node_( post_id );
+      const std::vector< double >& post_pos = post_node.position;
 
       // Displacements and kernel values are computed by the target's layer, which knows its extent and
       // whether it has periodic boundary conditions.
-      const AbstractLayerPTR post_layer = get_layer( kernel().node_manager.node_id_to_node_collection( post_id ) );
+      const AbstractLayer& post_layer = *post_node.layer;
+
+      // The layer reads both positions up to its own number of dimensions, so they must match.
+      if ( pre_pos.size() != post_pos.size() )
+      {
+        throw BadProperty( "Target layer must have same number of dimensions as source layer (source node "
+          + std::to_string( pre_id ) + ", target node " + std::to_string( post_id ) + ")." );
+      }
 
       if ( spatial_mask_ )
       {
-        const unsigned int num_dimensions = post_layer->get_num_dimensions();
+        const unsigned int num_dimensions = post_layer.get_num_dimensions();
         std::vector< double > displacement( num_dimensions );
         for ( unsigned int dim = 0; dim < num_dimensions; ++dim )
         {
-          displacement[ dim ] = post_layer->compute_displacement( pre_pos, post_pos, dim );
+          displacement[ dim ] = post_layer.compute_displacement( pre_pos, post_pos, dim );
         }
         if ( not spatial_mask_->inside( displacement ) )
         {
@@ -853,7 +834,7 @@ SPManager::match_vacant_elements_spatially( std::vector< size_t >& pre_ids,
       double weight = 1.0;
       if ( spatial_kernel_ )
       {
-        weight = spatial_kernel_->value( rng, pre_pos, post_pos, *post_layer, nullptr );
+        weight = spatial_kernel_->value( rng, pre_pos, post_pos, post_layer, nullptr );
 
         if ( not std::isfinite( weight ) or weight < 0.0 )
         {
@@ -910,10 +891,10 @@ SPManager::enable_structural_plasticity( ParameterPTR spatial_kernel, MaskPTR sp
       "has been set to false." );
   }
 
-  // Both the kernel and the mask need positions.
+  // Both the kernel and the mask need positions. If gathering them fails, the previous configuration is kept.
   if ( spatial_kernel or spatial_mask )
   {
-    gather_global_positions_and_ids();
+    spatial_nodes_ = gather_spatial_nodes_();
   }
 
   spatial_kernel_ = spatial_kernel;

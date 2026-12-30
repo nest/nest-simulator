@@ -314,7 +314,7 @@ iaf_psc_exp::update( const Time& origin, const long from, const long to )
 
     // get read access to the correct input-buffer slot
     const size_t input_buffer_slot = kernel().event_delivery_manager.get_modulo( lag );
-    auto& input = B_.input_buffer_.get_values_all_channels( input_buffer_slot );
+    const auto input = B_.input_buffer_.get_values_all_channels( input_buffer_slot );
 
     // the spikes arriving at T+1 have an immediate effect on the state of the
     // neuron

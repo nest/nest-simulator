@@ -492,6 +492,18 @@ The different variants are indicated by specific suffixes:
    indices internally. Use this version if you are running very large
    simulations.
 
+   With the kernel parameter ``direct_spike_delivery`` set to ``True``, ``static_synapse_hpc``
+   adds the weight of a spike directly to the input buffer of the target neuron. The generic call
+   of the spike handler of the target is skipped. This applies to targets of the models
+   ``iaf_psc_alpha``, ``iaf_psc_exp`` and ``iaf_psc_exp_hpc``. Spikes to other models take the
+   regular route. The results of a simulation stay the same. The parameter is off by default.
+   Whether it makes a simulation faster depends on the network and the processor, so compare the
+   run times with and without it. If no target supports it, switching it on costs a little time.
+
+   .. code-block:: python
+
+      nest.set(direct_spike_delivery=True)
+
  ``_hom``
    denotes `homogeneous synapses` that store certain parameters like
    `weight` and `delay` only once for all synapses of the same type

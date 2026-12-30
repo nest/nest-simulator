@@ -30,8 +30,9 @@ namespace nest
 
 template < unsigned int num_channels >
 MultiChannelInputBuffer< num_channels >::MultiChannelInputBuffer()
-  : buffer_( kernel().connection_manager.get_min_delay() + kernel().connection_manager.get_max_delay(),
-      std::array< double, num_channels >() )
+  : buffer_(
+      ( kernel().connection_manager.get_min_delay() + kernel().connection_manager.get_max_delay() ) * num_channels,
+      0.0 )
 {
 }
 
@@ -39,10 +40,10 @@ template < unsigned int num_channels >
 void
 MultiChannelInputBuffer< num_channels >::resize()
 {
-  const size_t size = kernel().connection_manager.get_min_delay() + kernel().connection_manager.get_max_delay();
-  if ( buffer_.size() != size )
+  const size_t slots = kernel().connection_manager.get_min_delay() + kernel().connection_manager.get_max_delay();
+  if ( size() != slots )
   {
-    buffer_.resize( size, std::array< double, num_channels >() );
+    buffer_.resize( slots * num_channels, 0.0 );
   }
 }
 
@@ -52,10 +53,7 @@ MultiChannelInputBuffer< num_channels >::clear()
 {
   resize();  // does nothing if size is fine
   // set all elements to 0.0
-  for ( size_t slot = 0; slot < buffer_.size(); ++slot )
-  {
-    reset_values_all_channels( slot );
-  }
+  std::fill( buffer_.begin(), buffer_.end(), 0.0 );
 }
 
 }  // namespace nest

@@ -549,6 +549,7 @@ SimulationManager::prepare()
 
   kernel().node_manager.update_thread_local_node_data();
   kernel().node_manager.prepare_nodes();
+  kernel().connection_manager.clear_direct_spike_tables();  // input buffers may have been reallocated
 
   // Nodes created after a Simulate() that ended inside a slice are updated, and can spike, before the connection
   // infrastructure is rebuilt at the start of the next slice; the target table must have their entries by then.

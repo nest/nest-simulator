@@ -24,8 +24,9 @@
 #define RING_BUFFER_H
 
 // C++ includes:
-#include <array>
+#include <algorithm>
 #include <list>
+#include <span>
 #include <vector>
 
 // Includes from nestkernel:
@@ -373,7 +374,7 @@ public:
 
   void add_value( const size_t slot, const size_t channel, const double value );
 
-  const std::array< double, num_channels >& get_values_all_channels( const size_t slot ) const;
+  std::span< const double, num_channels > get_values_all_channels( const size_t slot ) const;
   void reset_values_all_channels( const size_t slot );
 
   void clear();
@@ -382,44 +383,57 @@ public:
 
   size_t size() const;
 
+  //! Number of doubles per slot, i.e., distance between the first values of consecutive slots.
+  static constexpr size_t SLOT_STRIDE = num_channels;
+
+  //! Pointer to the first double of slot 0, nullptr if the buffer is empty. Valid until the next resize().
+  double* slot_data();
+
 private:
   /**
-   * Buffered data stored in a vector of arrays of double values
+   * Buffered data, the channels of a slot next to each other: channel c of slot s is element s * num_channels + c.
    *
-   * 1st dimension: ring buffer slot (index into outer vector)
-   * 2nd dimension: channel (index into inner array)
+   * One flat vector instead of a vector of arrays, so that a pointer to its first element may reach all slots, see
+   * slot_data().
    */
-  std::vector< std::array< double, num_channels > > buffer_;
+  std::vector< double > buffer_;
 };
 
 template < unsigned int num_channels >
 inline void
 MultiChannelInputBuffer< num_channels >::reset_values_all_channels( const size_t slot )
 {
-  assert( slot < buffer_.size() );
-  buffer_[ slot ].fill( 0.0 );
+  assert( slot < size() );
+  std::fill_n( buffer_.begin() + slot * num_channels, num_channels, 0.0 );
 }
 
 template < unsigned int num_channels >
 inline void
 MultiChannelInputBuffer< num_channels >::add_value( const size_t slot, const size_t channel, const double value )
 {
-  buffer_[ slot ][ channel ] += value;
+  buffer_[ slot * num_channels + channel ] += value;
 }
 
 template < unsigned int num_channels >
-inline const std::array< double, num_channels >&
+inline std::span< const double, num_channels >
 MultiChannelInputBuffer< num_channels >::get_values_all_channels( const size_t slot ) const
 {
-  assert( slot < buffer_.size() );
-  return buffer_[ slot ];
+  assert( slot < size() );
+  return std::span< const double, num_channels >( buffer_.data() + slot * num_channels, num_channels );
 }
 
 template < unsigned int num_channels >
 inline size_t
 MultiChannelInputBuffer< num_channels >::size() const
 {
-  return buffer_.size();
+  return buffer_.size() / num_channels;
+}
+
+template < unsigned int num_channels >
+inline double*
+MultiChannelInputBuffer< num_channels >::slot_data()
+{
+  return buffer_.empty() ? nullptr : buffer_.data();
 }
 
 }  // namespace nest

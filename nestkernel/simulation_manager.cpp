@@ -26,6 +26,7 @@
 #include <sys/time.h>
 
 // C++ includes:
+#include <atomic>
 #include <iomanip>
 #include <limits>
 #include <vector>
@@ -925,6 +926,7 @@ SimulationManager::update_()
   // End of variables updated by master thread
 
   std::vector< std::exception_ptr > exceptions_raised( kernel().vp_manager.get_num_threads() );
+  std::atomic< bool > any_exception_raised = false;
 
 #ifdef CYCLE_TIMERS
   double start_current_communicate = kernel().event_delivery_manager.get_sw_communicate_spike_data().elapsed();
@@ -936,8 +938,30 @@ SimulationManager::update_()
   {
     const size_t tid = kernel().vp_manager.get_thread_id();
 
+    // If one thread left the loop with an exception, the others would wait for it at the next barrier forever. The
+    // delivery of events, the waveform-relaxation update and the update of the nodes therefore run through this
+    // function: the thread remembers its first exception, skips such work from then on and stays in step with the
+    // others. All threads leave the loop together after the next barrier at which they read the flag.
+    const auto catch_exception = [ &exceptions_raised, &any_exception_raised, tid ]( const auto& work )
+    {
+      if ( exceptions_raised[ tid ] )
+      {
+        return;
+      }
+      try
+      {
+        work();
+      }
+      catch ( ... )
+      {
+        exceptions_raised[ tid ] = std::current_exception();
+        any_exception_raised = true;
+      }
+    };
+
     // We update in a parallel region. Therefore, we need to catch
     // exceptions here and then handle them after the parallel region.
+    // Exceptions outside catch_exception() end here. If only one thread throws there, the others still wait for it.
     try
     {
       do
@@ -960,7 +984,7 @@ SimulationManager::update_()
           if ( kernel().connection_manager.secondary_connections_exist() )
           {
             sw_deliver_secondary_data_.start();
-            kernel().event_delivery_manager.deliver_secondary_events( tid, false );
+            catch_exception( [ tid ]() { kernel().event_delivery_manager.deliver_secondary_events( tid, false ); } );
             sw_deliver_secondary_data_.stop();
           }
 
@@ -968,7 +992,7 @@ SimulationManager::update_()
           {
             sw_deliver_spike_data_.start();
             // Deliver spikes from receive buffer to ring buffers.
-            kernel().event_delivery_manager.deliver_events( tid );
+            catch_exception( [ tid ]() { kernel().event_delivery_manager.deliver_events( tid ); } );
 
             sw_deliver_spike_data_.stop();
           }
@@ -1040,12 +1064,14 @@ SimulationManager::update_()
 
             // this loop may be empty for those threads
             // that do not have any nodes requiring wfr_update
-            for ( std::vector< Node* >::const_iterator i = thread_local_wfr_nodes.begin();
-              i != thread_local_wfr_nodes.end();
-              ++i )
-            {
-              done_p = wfr_update_( *i ) and done_p;
-            }
+            catch_exception(
+              [ & ]()
+              {
+                for ( Node* node : thread_local_wfr_nodes )
+                {
+                  done_p = wfr_update_( node ) and done_p;
+                }
+              } );
 
 // add done value of thread p to done vector
 #pragma omp critical
@@ -1056,6 +1082,12 @@ SimulationManager::update_()
             kernel().get_omp_synchronization_simulation_stopwatch().start();
 #pragma omp barrier
             kernel().get_omp_synchronization_simulation_stopwatch().stop();
+
+            if ( any_exception_raised )
+            {
+              max_iterations_reached = false;  // no warning, the iteration ends because of the exception
+              break;
+            }
 
 // the following block is executed by a single thread
 // the other threads wait at the end of the block
@@ -1077,7 +1109,8 @@ SimulationManager::update_()
             }
 
             // deliver SecondaryEvents generated during wfr_update
-            // returns the done value over all threads
+            // returns the done value over all threads; not run through catch_exception(), because the threads could
+            // then disagree on done_p and on leaving this loop
             done_p = kernel().event_delivery_manager.deliver_secondary_events( tid, true );
 
             if ( done_p )
@@ -1142,24 +1175,28 @@ SimulationManager::update_()
         sw_update_.start();
         const SparseNodeArray& thread_local_nodes = kernel().node_manager.get_local_nodes( tid );
 
-        for ( SparseNodeArray::const_iterator n = thread_local_nodes.begin(); n != thread_local_nodes.end(); ++n )
-        {
-          Node* node = n->get_node();
-          if ( not( node )->is_frozen() )
+        catch_exception(
+          [ & ]()
           {
-            ( node )->update( clock_, from_step_, to_step_ );
-          }
-        }
+            for ( SparseNodeArray::const_iterator n = thread_local_nodes.begin(); n != thread_local_nodes.end(); ++n )
+            {
+              Node* node = n->get_node();
+              if ( not( node )->is_frozen() )
+              {
+                ( node )->update( clock_, from_step_, to_step_ );
+              }
+            }
 
-        // Retire expired entries before advance_time_() rotates the buffer indices.
-        // Frozen nodes still receive spikes, so include them here.
-        if ( kernel().node_manager.has_axonal_delay_nodes() )
-        {
-          for ( AxonalDelayArchivingNode* node : kernel().node_manager.get_axonal_delay_nodes_on_thread( tid ) )
-          {
-            node->retire_correction_entries_stdp_ax_delay( from_step_, to_step_ );
-          }
-        }
+            // Retire expired entries before advance_time_() rotates the buffer indices.
+            // Frozen nodes still receive spikes, so include them here.
+            if ( kernel().node_manager.has_axonal_delay_nodes() )
+            {
+              for ( AxonalDelayArchivingNode* node : kernel().node_manager.get_axonal_delay_nodes_on_thread( tid ) )
+              {
+                node->retire_correction_entries_stdp_ax_delay( from_step_, to_step_ );
+              }
+            }
+          } );
 
         sw_update_.stop();
 
@@ -1167,6 +1204,11 @@ SimulationManager::update_()
         kernel().get_omp_synchronization_simulation_stopwatch().start();
 #pragma omp barrier
         kernel().get_omp_synchronization_simulation_stopwatch().stop();
+
+        if ( any_exception_raised )
+        {
+          break;
+        }
 
         // the following block is executed by the master thread only
         // the other threads are enforced to wait at the end of the block
@@ -1245,19 +1287,26 @@ SimulationManager::update_()
 
       } while ( to_do_ > 0 );
 
-      // End of the slice, we update the number of synaptic elements
-      for ( SparseNodeArray::const_iterator i = kernel().node_manager.get_local_nodes( tid ).begin();
-        i != kernel().node_manager.get_local_nodes( tid ).end();
-        ++i )
+      if ( not any_exception_raised )
       {
-        Node* node = i->get_node();
-        node->update_synaptic_elements( Time( Time::step( clock_.get_steps() + to_step_ ) ).get_ms() );
+        // End of the slice, we update the number of synaptic elements
+        for ( SparseNodeArray::const_iterator i = kernel().node_manager.get_local_nodes( tid ).begin();
+          i != kernel().node_manager.get_local_nodes( tid ).end();
+          ++i )
+        {
+          Node* node = i->get_node();
+          node->update_synaptic_elements( Time( Time::step( clock_.get_steps() + to_step_ ) ).get_ms() );
+        }
       }
     }
     catch ( ... )
     {
-      // Capture the current exception object and create an std::exception_ptr
-      exceptions_raised.at( tid ) = std::current_exception();
+      // Capture the current exception object and create an std::exception_ptr,
+      // unless the thread has already stored an earlier exception.
+      if ( not exceptions_raised.at( tid ) )
+      {
+        exceptions_raised.at( tid ) = std::current_exception();
+      }
     }
   }  // of omp parallel
 
